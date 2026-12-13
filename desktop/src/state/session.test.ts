@@ -25,12 +25,12 @@ vi.mock('../host/client', () => {
   return { HostCallError, host: () => h };
 });
 vi.mock('../platform', () => ({
-  platform: () => ({ log: () => {}, sidecarSave: async () => '' }),
+  platform: () => ({ log: () => {}, sidecarSave: async () => '', storeRead: async () => null, storeWrite: async () => {} }),
   baseName: (p: string) => p.split(/[\\/]/).pop() ?? p,
   dirName: (p: string) => p,
 }));
 
-import { applyLook, beginGesture, endGesture, jumpTo, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setParams, undo } from './session';
+import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setParams, undo } from './session';
 import type { HelloResult } from '@shared/protocol';
 import { settingsStore } from './settings';
 import { newSidecar } from '@shared/sidecar';
@@ -51,6 +51,7 @@ beforeEach(() => {
       { label: 'Open', params: opened.params, adjustments: opened.adjustments, geometry: opened.geometry, decode: opened.decode },
     ],
     historyIndex: 0,
+    marks: {},
     batchExporting: false,
   });
   settingsStore.getState().set('recalculateEffectsAfterCrop', true);
@@ -157,5 +158,24 @@ describe('a saved look', () => {
     expect(s.sidecar.params.filmStock).toBe('kodak_ektar_100');
     undo();
     expect(sessionStore.getState().sidecar.params.filmStock).toBe(before);
+  });
+});
+
+describe('stars and flags', () => {
+  it('apply to the picked set, else the open frame', () => {
+    sessionStore.setState({ picked: [] });
+    rateSelection(4);
+    expect(sessionStore.getState().marks['/x/a.cr2']?.rating).toBe(4);
+    flagSelection('pick');
+    expect(sessionStore.getState().marks['/x/a.cr2']?.flag).toBe('pick');
+
+    sessionStore.setState({ picked: ['/x/a.cr2', '/x/b.cr2'] });
+    rateSelection(2);
+    expect(sessionStore.getState().marks['/x/b.cr2']?.rating).toBe(2);
+    expect(sessionStore.getState().marks['/x/a.cr2']?.rating).toBe(2);
+
+    rateSelection(0);
+    flagSelection('none');
+    expect(sessionStore.getState().marks['/x/a.cr2']).toBeUndefined();
   });
 });

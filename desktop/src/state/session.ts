@@ -30,6 +30,7 @@ import {
 import { type Adjustments, ADJUSTMENTS_DEFAULT } from '@shared/adjustments';
 import { type Geometry, GEOMETRY_DEFAULT, outputSize } from '@shared/geometry';
 import { type DecodeSettings, type Sidecar, decodeSidecar, encodeSidecar, newSidecar } from '@shared/sidecar';
+import { type FrameMark, type MarkFlag, MARK_DEFAULT, decodeMarks } from '@shared/library';
 import { decodeWire, isRawPath, modeOf } from '@shared/whiteBalance';
 import { type ClipboardGroup, type SettingsClip, CLIPBOARD_GROUPS, applyClip, clipChanges } from '@shared/clipboard';
 import { EMPTY_CATALOG, type StockCatalog, loadCatalog } from '@shared/stocks';
@@ -76,6 +77,8 @@ export interface SessionState {
   selection: string | null;
   picked: string[];
   savedGeometry: Record<string, Geometry>;
+  /** Stars and picks, by image path (the Library store, not the sidecar). */
+  marks: Record<string, FrameMark>;
   thumbVersion: number;
   // the open frame
   sidecar: Sidecar;
@@ -129,6 +132,7 @@ const INITIAL: SessionState = {
   selection: null,
   picked: [],
   savedGeometry: {},
+  marks: {},
   thumbVersion: 0,
   sidecar: newSidecar(),
   engineSession: null,
@@ -682,8 +686,13 @@ async function setLibrary(folder: string, files: FileEntry[]) {
   thumbs.reset();
   frameImages.print = null;
   frameImages.original = null;
-  set({ folder, frames: files, selection: null, picked: [], savedGeometry: {}, thumbVersion: get().thumbVersion + 1, imageVersion: get().imageVersion + 1, badge: null });
+  set({ folder, frames: files, selection: null, picked: [], savedGeometry: {}, marks: {}, thumbVersion: get().thumbVersion + 1, imageVersion: get().imageVersion + 1, badge: null });
   void platform().setTitle(`Bromoil — ${baseName(folder)}`);
+  void platform()
+    .storeRead('Library', 'marks.json')
+    // A mark the user made while the store read was in flight wins.
+    .then((raw) => set({ marks: { ...decodeMarks(raw), ...get().marks } }))
+    .catch(() => {});
   // The thumbnails' crop masks come from each frame's saved geometry.
   void Promise.all(
     files.map(async (f) => {
@@ -944,6 +953,47 @@ export async function syncSettings() {
 // --------------------------------------------------------------------- view
 
 export const ZOOM_STEPS = [0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 2, 3, 4, 8, 16];
+
+let markTimer: ReturnType<typeof setTimeout> | null = null;
+function saveMarks() {
+  if (markTimer) clearTimeout(markTimer);
+  markTimer = setTimeout(() => {
+    markTimer = null;
+    void platform().storeWrite('Library', 'marks.json', get().marks).catch(() => {});
+  }, 400);
+}
+
+/** The frames a mark applies to: the picked set, else the open one. */
+export function markTargets(): string[] {
+  const s = get();
+  return s.picked.length ? s.picked : s.selection ? [s.selection] : [];
+}
+
+export function rateSelection(rating: number) {
+  const targets = markTargets();
+  if (!targets.length) return;
+  const n = Math.max(0, Math.min(5, Math.round(rating)));
+  const marks = { ...get().marks };
+  for (const p of targets) marks[p] = { ...(marks[p] ?? MARK_DEFAULT), rating: n };
+  set({ marks, status: n ? tz(`Rated ${n}`, `评为 ${n} 星`) : tz('Rating cleared', '已清除评级') });
+  saveMarks();
+}
+
+export function flagSelection(flag: MarkFlag) {
+  const targets = markTargets();
+  if (!targets.length) return;
+  const marks = { ...get().marks };
+  for (const p of targets) {
+    const next = { ...(marks[p] ?? MARK_DEFAULT), flag };
+    if (next.rating === 0 && next.flag === 'none') delete marks[p];
+    else marks[p] = next;
+  }
+  set({
+    marks,
+    status: flag === 'pick' ? tz('Picked', '已标记保留') : flag === 'reject' ? tz('Rejected', '已标记排除') : tz('Flag cleared', '已清除旗标'),
+  });
+  saveMarks();
+}
 
 export function setPickingWB(on: boolean) {
   set({ pickingWB: on });

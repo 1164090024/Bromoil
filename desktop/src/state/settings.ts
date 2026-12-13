@@ -9,6 +9,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { LanguageSetting } from '../i18n';
 import type { SideUnit } from '@shared/params';
+import { type MarkFlag, type SortOrder, SORT_ORDERS } from '@shared/library';
 
 export type InterfaceScale = 100 | 115 | 130;
 export const INTERFACE_SCALES: InterfaceScale[] = [100, 115, 130];
@@ -50,6 +51,10 @@ export interface Settings {
   cropGrid: CropGrid;
   /** Mark clipped highlights (red) and shadows (blue) on the canvas. */
   clipWarn: boolean;
+  /** Filmstrip view: stars, flags and order. */
+  minRating: number;
+  flagFilter: MarkFlag | 'all';
+  sortOrder: SortOrder;
   collapsedSections: Record<string, boolean>;
   lastFolder: string | null;
   settingsPage: 'general' | 'rendering' | 'diagnostics';
@@ -74,6 +79,9 @@ export const SETTINGS_DEFAULT: Settings = {
   leftTab: 'film',
   cropGrid: 'thirds',
   clipWarn: false,
+  minRating: 0,
+  flagFilter: 'all',
+  sortOrder: 'name',
   collapsedSections: {},
   lastFolder: null,
   settingsPage: 'general',
@@ -101,6 +109,9 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
     s.filmstripHeight = clampTo(s.filmstripHeight, FILMSTRIP_HEIGHT, SETTINGS_DEFAULT.filmstripHeight);
     if (!LEFT_TAB_ORDER.includes(s.leftTab)) s.leftTab = SETTINGS_DEFAULT.leftTab;
     if (!CROP_GRIDS.includes(s.cropGrid)) s.cropGrid = SETTINGS_DEFAULT.cropGrid;
+    s.minRating = clampTo(s.minRating, [0, 5], SETTINGS_DEFAULT.minRating);
+    if (!['all', 'none', 'pick', 'reject'].includes(s.flagFilter)) s.flagFilter = SETTINGS_DEFAULT.flagFilter;
+    if (!SORT_ORDERS.includes(s.sortOrder)) s.sortOrder = SETTINGS_DEFAULT.sortOrder;
     return s;
   } catch {
     return SETTINGS_DEFAULT;

@@ -12,15 +12,22 @@ import { click, selectRelative, useSession } from '../state/session';
 import { thumbs } from '../state/thumbs';
 import { type Geometry, GEOMETRY_DEFAULT } from '@shared/geometry';
 import { thumbnailGeometryPlan } from '@shared/surfaces';
-import { t } from '../i18n';
+import { t, tz } from '../i18n';
+import { markOf, visibleFrames } from '@shared/library';
+import { useSettings } from '../state/settings';
 
 export function Filmstrip() {
   const frames = useSession((s) => s.frames);
+  const marks = useSession((s) => s.marks);
   const selection = useSession((s) => s.selection);
   const picked = useSession((s) => s.picked);
   const live = useSession((s) => s.sidecar.geometry);
   const saved = useSession((s) => s.savedGeometry);
   const batch = useSession((s) => s.batchExporting);
+  const minRating = useSettings((s) => s.minRating);
+  const flagFilter = useSettings((s) => s.flagFilter);
+  const sortOrder = useSettings((s) => s.sortOrder);
+  const shown = visibleFrames(frames, marks, { minRating, flag: flagFilter, sort: sortOrder });
   useSyncExternalStore(
     (cb) => thumbs.onChange(cb),
     () => thumbVersion(),
@@ -37,18 +44,31 @@ export function Filmstrip() {
       </button>
       <div className="filmstrip-cells" ref={strip}>
         {frames.length === 0 && <span className="caption">{t('statusEmptyFilmstrip').replace('⌘O', 'Ctrl+O')}</span>}
-        {frames.map((f) => (
-          <div
-            key={f.path}
-            className={'thumb' + (f.path === selection ? ' open' : '') + (picked.includes(f.path) ? ' picked' : '')}
-            onClick={(e) => click(f.path, e.ctrlKey || e.metaKey)}
-            title={f.name}
-            data-path={f.path}
-          >
-            <Thumb path={f.path} geometry={f.path === selection ? live : (saved[f.path] ?? GEOMETRY_DEFAULT)} />
-            <span className="thumb-name">{f.name}</span>
-          </div>
-        ))}
+        {frames.length > 0 && shown.length === 0 && (
+          <span className="caption">{tz('No frame matches the filter.', '没有符合筛选的照片。')}</span>
+        )}
+        {shown.map((f) => {
+          const mark = markOf(marks, f.path);
+          return (
+            <div
+              key={f.path}
+              className={'thumb' + (f.path === selection ? ' open' : '') + (picked.includes(f.path) ? ' picked' : '')}
+              onClick={(e) => click(f.path, e.ctrlKey || e.metaKey)}
+              title={f.name}
+              data-path={f.path}
+            >
+              <Thumb path={f.path} geometry={f.path === selection ? live : (saved[f.path] ?? GEOMETRY_DEFAULT)} />
+              {(mark.rating > 0 || mark.flag !== 'none') && (
+                <span className="thumb-mark" aria-label={tz('Rating and flag', '评分与旗标')}>
+                  {mark.flag === 'pick' && <span className="thumb-flag pick">●</span>}
+                  {mark.flag === 'reject' && <span className="thumb-flag reject">×</span>}
+                  {mark.rating > 0 && <span className="thumb-stars">{'★'.repeat(mark.rating)}</span>}
+                </span>
+              )}
+              <span className="thumb-name">{f.name}</span>
+            </div>
+          );
+        })}
       </div>
       <button className="strip-chevron" onClick={() => selectRelative(1)} disabled={batch} aria-label="Next">
         <ChevronRight />

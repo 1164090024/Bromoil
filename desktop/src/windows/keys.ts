@@ -8,7 +8,7 @@
 // characters, arrows and delete to a focused editable element. Ctrl/Alt
 // combinations and Return/Enter/Esc/Tab are not typing keys.
 
-import { setGeometry, selectRelative, setOriginal, setPickingWB, setTool, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages } from '../state/session';
+import { setGeometry, selectRelative, setOriginal, setPickingWB, setTool, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages, rateSelection, flagSelection } from '../state/session';
 import { turned } from '@shared/geometry';
 import { openDialog, openExport, restartHost } from './actions';
 import { settingsStore } from '../state/settings';
@@ -85,6 +85,15 @@ export function shortcutTable(): Record<string, Action> {
     y: toggleCompare,
     j: () => settingsStore.getState().set('clipWarn', !settingsStore.getState().clipWarn),
     w: () => setPickingWB(!sessionStore.getState().pickingWB),
+    '0': () => rateSelection(0),
+    '1': () => rateSelection(1),
+    '2': () => rateSelection(2),
+    '3': () => rateSelection(3),
+    '4': () => rateSelection(4),
+    '5': () => rateSelection(5),
+    p: () => flagSelection('pick'),
+    x: () => flagSelection('reject'),
+    u: () => flagSelection('none'),
     ',': zoomToFit,
     '.': () => zoomTo(1),
     arrowleft: () => selectRelative(-1),

@@ -358,6 +358,56 @@ input {
 .status-text:hover {
   color: var(--text);
 }
+.status-marks {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+.status-marks .star {
+  width: 13px;
+  height: 18px;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 1;
+}
+.status-marks .star.on {
+  color: var(--accent);
+}
+.status-marks .star:hover {
+  color: var(--text);
+}
+.status-marks .mark-flag {
+  width: 16px;
+  height: 18px;
+  color: var(--dim);
+  font-size: 10px;
+  line-height: 1;
+}
+.status-marks .mark-flag.pick.on {
+  color: var(--accent);
+}
+.status-marks .mark-flag.reject.on {
+  color: var(--hist-r);
+}
+.status-filter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-sm);
+  color: var(--dim);
+  font-size: var(--fs-small);
+}
+.status-filter:hover:not(:disabled) {
+  background: var(--pill);
+  color: var(--text);
+}
+.status-filter.active {
+  color: var(--accent);
+}
 .status-pixel {
   flex: none;
   color: var(--secondary-text);
@@ -692,6 +742,29 @@ input {
   width: 120px;
   height: 80px;
   background: var(--pill);
+}
+.thumb-mark {
+  position: absolute;
+  left: 2px;
+  top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(5, 5, 6, 0.72);
+  font-size: 8px;
+  line-height: 12px;
+}
+.thumb-flag.pick {
+  color: var(--accent);
+}
+.thumb-flag.reject {
+  color: var(--hist-r);
+}
+.thumb-stars {
+  color: var(--accent);
+  letter-spacing: -0.06em;
 }
 .thumb-name {
   position: absolute;
@@ -1220,6 +1293,17 @@ input {
   display: flex;
   flex-direction: column;
 }
+.export-progress {
+  height: 2px;
+  flex: none;
+  background: var(--rule-region);
+}
+.export-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s ease-out;
+}
 .export-body {
   flex: 1;
   min-height: 0;
@@ -1264,6 +1348,18 @@ input {
 }
 .export-cell.open canvas {
   outline: 2px solid var(--accent);
+}
+.export-state {
+  font-size: var(--fs-small);
+}
+.export-state.written {
+  color: var(--accent);
+}
+.export-state.skipped {
+  color: var(--dim);
+}
+.export-state.failed {
+  color: var(--hist-r);
 }
 .recipe-list {
   min-height: 90px;

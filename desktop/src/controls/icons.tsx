@@ -73,6 +73,11 @@ export const BeforeAfter = ({ size, ...p }: P) => (
     <rect x="12.5" y="1.5" width="11.5" height="13" fill="currentColor" />
   </svg>
 );
+export const Funnel = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 12, p)}>
+    <path d="M2.5 3.5h11L9.5 8.7v4.2l-3 1V8.7z" />
+  </svg>
+);
 export const Eyedropper = ({ size, ...p }: P) => (
   <svg {...base(size ?? 12, p)}>
     <path d="M10.6 2.2l3.2 3.2" />

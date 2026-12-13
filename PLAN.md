@@ -227,6 +227,14 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   5×5 平均、经 `rgb_cam` 逆矩阵还原相机响应，再由 `cam_xyz` 反解出 Temperature/Tint；
   非 RAW/裁剪/拼接/双重曝光拒绝）。Z8 HE\* NEF 冒烟实测：湖心拾取 6515 K、
   tint −1.4，host smoke 0 失败。
+- **P3 库与批量**：星级 0–5（键 1–5 / 0）与旗标（P 保留 / X 排除 / U 清除），
+  作用于已选多张或当前照片；状态栏可直接点星与旗标，缩略图显示星标与旗色。
+  标记存应用数据 `Library/marks.json`（按绝对路径；与相边车分开，保持 Mac
+  侧车兼容），加载时与内存中的新标记合并。状态栏漏斗可按星级/旗标筛选并
+  按文件名/日期/评分排序，胶片条只显示命中项（并提示“没有符合筛选的照片”）。
+  批量导出复用原有队列，新增进度条与每张的“已写入 / 已跳过 / 失败”状态；
+  批量套用继续走剪贴板“同步”。前端 `npm run check` 74 测试通过（新增
+  library 视图/标记解码 6 项、settings 视图校验 1 项、星标旗标 1 项）。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。

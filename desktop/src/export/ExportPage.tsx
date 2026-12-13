@@ -70,7 +70,7 @@ export function ExportPage() {
   const output = useOutput();
   const [recipes, setRecipes] = useState<ExportRecipe[]>(DEFAULT_RECIPES);
   const [current, setCurrent] = useState(0);
-  const [log, setLog] = useState<{ name: string; outcome: ExportOutcome }[]>([]);
+  const [log, setLog] = useState<{ name: string; path: string; outcome: ExportOutcome }[]>([]);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [sample, setSample] = useState('');
   const stop = useRef(false);
@@ -119,7 +119,7 @@ export function ExportPage() {
         const ready = await waitForDeveloped(path);
         const s = sessionStore.getState();
         if (!ready || !s.engineSession || !s.nativeSize) {
-          setLog((l) => [...l, { name: baseName(path), outcome: { kind: 'failed', message: s.lastError ?? tz('the frame did not develop', '照片未能显影') } }]);
+          setLog((l) => [...l, { name: baseName(path), path, outcome: { kind: 'failed', message: s.lastError ?? tz('the frame did not develop', '照片未能显影') } }]);
           continue;
         }
         const outcome = await exportFrame(
@@ -137,7 +137,7 @@ export function ExportPage() {
           s.hello?.methods as string[] | undefined,
         );
         platform().log(outcome.kind === 'failed' ? 'error' : 'info', `export ${baseName(path)}: ${JSON.stringify(outcome)}`);
-        setLog((l) => [...l, { name: baseName(path), outcome }]);
+        setLog((l) => [...l, { name: baseName(path), path, outcome }]);
       }
       setProgress({ done: frames.length, total: frames.length });
     } finally {
@@ -171,6 +171,7 @@ export function ExportPage() {
           </>
         )}
       </div>
+      {progress && <div className="export-progress" data-testid="export-progress"><span style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} /></div>}
       <div className="export-body">
         <aside className="rail left" style={{ pointerEvents: batch ? 'none' : undefined }}>
           <div className="rail-scroll">
@@ -344,13 +345,25 @@ export function ExportPage() {
           <canvas ref={proof} data-testid="export-proof" />
         </main>
         <aside className="export-strip">
-          {frames.map((p) => (
-            <div key={p} className={'export-cell' + (p === selection ? ' open' : '')}>
-              {/* The whole photograph, turned, the crop under a mask — as the filmstrip (§7.7). */}
-              <Thumb path={p} geometry={p === selection ? geometry : (saved[p] ?? GEOMETRY_DEFAULT)} height={120} />
-              <span>{baseName(p)}</span>
-            </div>
-          ))}
+          {frames.map((p) => {
+            const done = log.find((l) => l.path === p)?.outcome;
+            return (
+              <div key={p} className={'export-cell' + (p === selection ? ' open' : '')}>
+                {/* The whole photograph, turned, the crop under a mask — as the filmstrip (§7.7). */}
+                <Thumb path={p} geometry={p === selection ? geometry : (saved[p] ?? GEOMETRY_DEFAULT)} height={120} />
+                <span>{baseName(p)}</span>
+                {done && (
+                  <span
+                    className={'export-state ' + done.kind}
+                    title={done.kind === 'written' ? done.path : done.kind === 'skipped' ? done.path : done.message}
+                    data-testid="export-state"
+                  >
+                    {done.kind === 'written' ? tz('Written', '已写入') : done.kind === 'skipped' ? tz('Skipped', '已跳过') : tz('Failed', '失败')}
+                  </span>
+                )}
+              </div>
+            );
+          })}
         </aside>
       </div>
     </div>

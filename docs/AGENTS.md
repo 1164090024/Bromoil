@@ -14,6 +14,8 @@ the traps before debugging: each one presents as something else.
   `.spektra.json` sidecar suffix) stay until a deliberate rename; do not
   half-rename them.
 - Comments explain **why**. A comment that restates the code is deleted.
+- Stars and flags are library data, not edits: they live in the app-data
+  `Library/marks.json` keyed by image path, never in the Mac-compatible sidecar.
 - The interface follows `DESIGN.md` (the Linear-derived system). Add a token to
   `desktop/src/styles/theme.css` instead of a hex value in a component; user
   text goes through `t()` or `tz()`, never a bare English literal.

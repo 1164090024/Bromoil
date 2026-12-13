@@ -100,6 +100,9 @@ The handles are also `role="separator"` and take arrow keys.
 - The status bar shows the engine's line on the left and the frame's facts on
   the right, and its chevron shows or hides the filmstrip. A click copies it.
   While the pointer is over the print it also shows the displayed sRGB pixel.
+- The status bar carries the frame's marks (five stars, pick and reject) and a
+  funnel that filters the filmstrip by stars/flag and orders it by name, date
+  or rating. The filmstrip's thumbnails carry the same marks.
 - Clipping warnings (**J**, or the warning button in the view group) paint
   clipped highlights red and shadows blue: a diagnostic, not a colour.
 - The camera white balance has a picker beside it; the crosshair then takes one

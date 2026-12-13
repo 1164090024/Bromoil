@@ -53,6 +53,11 @@ describe('workspace settings', () => {
     expect(loadSettings(memory({ [KEY]: JSON.stringify({ cropGrid: 'spiral' }) })).cropGrid).toBe('thirds');
   });
 
+  it('clamps the star filter and rejects unknown library views', () => {
+    const s = loadSettings(memory({ [KEY]: JSON.stringify({ minRating: 9, flagFilter: 'maybe', sortOrder: 'sideways' }) }));
+    expect([s.minRating, s.flagFilter, s.sortOrder]).toEqual([5, 'all', 'name']);
+  });
+
   it('persists a width and a section fold', async () => {
     const storage = memory();
     const store = createSettingsStore(storage);
