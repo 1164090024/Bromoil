@@ -1,0 +1,42 @@
+# Vendored upstream
+
+| | |
+|---|---|
+| repository | https://github.com/JamesQiu2005/SpektraLab |
+| commit | `cb4a6ef8c8041dfd54b3993c35f37f46c991ca22` |
+| commit date | 2026-12-10 |
+| commit subject | merge: the 2.4.3 release (spektralab-v2.4.3) into main |
+| vendored | `engine/`, `desktop/`, `license/` |
+| not vendored | `app/`, `modern_UI/` (macOS SwiftUI), `windows_UI/` (older Qt frontend), `vendor/`, `screenshots/`, root docs |
+
+The upstream tree was fetched with a partial, sparse clone and copied here
+verbatim except for line endings (`.gitattributes` normalises to LF) and the
+local changes listed below.
+
+## Local changes to vendored files
+
+Keep this list current. Every entry is a diff we will carry forward on the next
+sync.
+
+| path | change | why |
+|---|---|---|
+| `desktop/package.json` | name, product name, description, author, homepage, version | Bromoil identity |
+| `desktop/src-tauri/tauri.conf.json` | product name, identifier, window title, publisher, homepage, start-menu folder | Bromoil identity |
+| `desktop/src-tauri/Cargo.toml` | package name, library name, description, authors, default run | Bromoil identity |
+| `desktop/src-tauri/src/main.rs` | `bromoil_lib::run()` | follows the library rename |
+| `engine/stage-host.sh` | reads the profile licences from `license/` and names the GPL text after Bromoil | upstream keeps those two files inside `modern_UI/`, which is not vendored |
+| `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
+
+Renaming the internal identifiers (`SPEKTRALAB_*` environment variables, the
+`spektralab-host` sidecar, the `spektra.json` sidecar suffix) is deliberately
+postponed: it touches packaging, the host binary name and the sidecar format,
+and is cheaper after G0.
+
+## Sync policy
+
+- **Pinned.** Never track `main`. The commit above is the baseline for v1.
+- **Monthly**, or immediately for a security fix. Run
+  `tools/sync-upstream.ps1 -Ref <sha-or-tag>`, review the diff, update this
+  file, commit. Never let the script commit on its own.
+- **Before merging a sync**, run `tools/g0-linux.sh` and the Windows gate in
+  `engine/WINDOWS.md`; the sync is not done until both pass.

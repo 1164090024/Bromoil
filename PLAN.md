@@ -1,0 +1,337 @@
+# 开发计划：Bromoil（Windows / Linux 胶片模拟）
+
+| | |
+|---|---|
+| 版本 | 2.0，2026-12-13 |
+| 产品 | Bromoil：打开 RAW，选胶片与相纸，得到物理建模的印相，导出带 ICC 的 16 位文件 |
+| 路线 | GPL 开源；沿用上游 SpektraLab 的 Vulkan 引擎、host 进程与 Tauri 桌面端 |
+| v1 范围 | 单图开发 + 导出（MVP） |
+| 投入 | 1 人全职（按每周 5 个有效工作日估算） |
+| v1.0 目标 | 第 13 周，约 2027-03-12 |
+| 基线 | 上游 commit `cb4a6ef`（2026-12-10，SpektraLab 2.4.3） |
+
+> 名字的说明：Bromoil 借自溴油印相工艺，但本产品是**胶片与印相模拟器**，不是溴油
+> 印相工具。关于对话框第一段必须写清楚，避免误解，也避免商标上的描述性争议。
+
+---
+
+## 0. 决策
+
+| # | 决策 | 选择 | 影响 |
+|---|---|---|---|
+| D1 | 代码来源与许可 | GPL-3.0-or-later；vendor 上游引擎与桌面端 | 产品必须开源；省掉模型、profile 与前端的大半工作 |
+| D2 | v1 范围 | 单图开发 + 导出 | 不做图库、批量、胶片边缘、半格、日期、蒙版 |
+| D3 | 前端 | 上游 Tauri 2 桌面端（`desktop/`） | 复用已完成的界面、导出、撤销、边车与测试 |
+| D4 | 投入 | 1 人全职 | 阶段串行；插入需求必须换出等价工作 |
+| D5 | 仓库 | 独立仓库 + vendor drop，不 fork | 不带 208 MB 的 macOS 历史；同步可审阅 |
+| D6 | Linux 基线 | Ubuntu 24.04（glibc 2.39，WebKitGTK 4.1） | 22.04 用户走 AppImage/Flatpak；不再承诺更老发行版 |
+| D7 | v1 画布 | sRGB 8-bit；显示器 ICC 留 v1.1 | 上游现状；发布说明明示 |
+
+---
+
+## 1. 基线
+
+### 1.1 仓库布局
+
+```
+Bromoil/
+├─ engine/        # vendor：C++20 引擎、Vulkan、host、LibRaw 助手、资源、CTest
+├─ desktop/       # vendor：Tauri 2 + TypeScript 编辑器
+├─ license/       # GPL-3.0、CC BY-SA profiles、上游 NOTICE
+├─ vendor/UPSTREAM.md   # 固定 commit、本地改动清单、同步策略
+├─ tools/         # g0-linux.sh、sync-upstream.ps1
+├─ CMakeLists.txt # 上游根文件：include(CTest); add_subdirectory(engine)
+├─ NOTICE.md / README.md
+└─ PLAN.md
+```
+
+### 1.2 为什么 vendor 而不是 fork
+
+Fork 会把 macOS SwiftUI 应用与 208 MB 历史带进来，每次同步都要处理"删除的文件又回来"。
+vendor drop 让"我们改了什么"永远是一份可审阅的 diff，GPL 源码交付也简单。同步脚本在
+`tools/sync-upstream.ps1`，策略在 `vendor/UPSTREAM.md`。
+
+### 1.3 上游已经有什么
+
+- `engine/`：Vulkan 后端（`vulkan_gpu.cpp`）、33 个 kernel、CMake、`build-linux.sh`、
+  `build-windows-cross.sh`、`spektralab-host`、`raw-helper`、28 个 profile、8 张印样 LUT、
+  14 个 CTest、`host_smoke.py`。
+- `desktop/`：Tauri 2 编辑器，`PARITY.md` 逐项对照 macOS 版：窗口、菜单、快捷键、参数、
+  曲线、几何、画布、裁剪、对比、直方图、导航器、剪贴板、胶片/相纸、放大机、白平衡、
+  画幅、图库条、撤销、边车、导出配方与批量、Playwright 测试。
+- 五个功能在 Vulkan 上被明确拒绝：对比蒙版、场景宽容度映射、Cineon DI、胶片边缘/overscan、
+  日期后背。这与 v1 范围一致，界面上是禁用桩。
+
+### 1.4 上游的已知边界
+
+- 当前 main 只在 lavapipe 与 wine 上验证；真实 Windows/GPU 的验收属于旧分支，早于 36 个提交。
+- Linux 未在真实 GPU 上系统验证。
+- 画布是 host 输出的 sRGB 8-bit，无显示器 profile 感知。
+- 导出页的打样是画布 1400 px 输出，不是文件分辨率的软打样（v1 要补）。
+
+---
+
+## 2. v1 范围
+
+### 2.1 做
+
+- 打开 RAW（LibRaw 支持的格式）、TIFF、PNG、JPEG；缩略图与 EXIF 读入。
+- 解码控制：白平衡（色温/色调）、曝光补偿；`compatible16`/`headroom`。
+- 胶片 × 相纸成对选择；幻灯片自动跳过印刷；画幅毫米。
+- 效果：颗粒、辉光、眩光、耦合剂，按引擎字段。
+- 印刷：放大机滤色片、印制曝光、预闪。
+- 扫描修正：白/黑校正、锐化。
+- 几何：裁剪、自由校正、90° 转向、翻转（渲染后做）。
+- 查看：fit / 100% / 平移、前后对比、直方图。
+- 编辑：撤销/重做、自动保存 sidecar、并发冲突可见、host 崩溃后恢复。
+- 导出：TIFF16/8、PNG、JPEG；sRGB / Display P3 / ProPhoto；内嵌 ICC；EXIF 透传；
+  原子写、拒绝覆盖；批量按帧串行。
+- 语言：English、简体中文。
+
+### 2.2 不做
+
+图库/目录/Capture One、评分、胶片边缘、日期后背、半格、场景宽容度映射、对比蒙版、
+Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS。
+`spklib`（MIT 图库 SDK）留给 v1.1。
+
+---
+
+## 3. 里程碑
+
+起始 2026-12-14。W8–W9 是春节，已用缓冲吸收。
+
+| 周 | 日期 | 阶段 | 交付 | 门禁 |
+|---|---|---|---|---|
+| W1 | 12-14 | G0 上手验证 | 真机编出 engine + host + desktop；开 RAW 出 TIFF；记录数字 | 两端跑通，否则重估 |
+| W2 | 12-21 | 产品化 | 改名 Bromoil；CI 双平台；NOTICE/THIRD-PARTY；图标占位 | CI 绿；About 完整 |
+| W3–W4 | 12-28 | 真机 bring-up | Windows 真 GPU、Linux 真 GPU、Wayland/X11、HiDPI、WebView2/WebKitGTK | 开→改→导 全链路 |
+| W5–W6 | 01-11 | v1 收口 | 导出软打样到文件分辨率；画布 P3/sRGB；sidecar 冲突；批量；快捷键 | Playwright/Vitest 绿；ICC 读回正确 |
+| W7–W8 | 01-25 | 打包 | Windows NSIS；Linux deb + AppImage；文件关联；干净虚拟机验证 | 装/开/导/卸 |
+| W9–W10 | 02-08 | 硬化 | 内存与泄漏、2 小时浸泡、驱动矩阵、诊断包、崩溃恢复 | 门禁全绿 |
+| W11 | 02-22 | 发布工程 | SBOM、源码 tarball、校验和、发布说明、v1.0-rc | rc 修补 |
+| W12–W13 | 03-01 | 缓冲 | 春节、驱动兼容、翻译校对 | v1.0 |
+
+---
+
+## 4. G0：现状与待办
+
+### 4.1 已完成
+
+- 上游固定为 `cb4a6ef`，sparse checkout 了 `engine/`、`desktop/`、`license/`。
+- 仓库 `1164090024/Bromoil` 建立；vendor 46.5 MB（engine 618 文件、desktop 115 文件）。
+- WSL Ubuntu 24.04 安装构建依赖：GCC 13.3、CMake 3.28、Ninja、glslang 15.1、lavapipe。
+- 发现并补上上游根 `CMakeLists.txt`（`build-linux.sh` 在仓库根配置，不是 `engine/`）。
+- 所有文本文件规范为 LF（上游在 Windows 检出是 CRLF，会打断 WSL 脚本）。
+
+### 4.2 进行中 / 已得到的证据
+
+- WSL 上的 `engine/build-linux.sh`：LibRaw 与 Vulkan-Headers 按 pin 校验，237 个编译
+  单元全部通过，`spektralab-host` 链接成功，staging 完成。
+- `ctest`：**20 个测试，19 通过**。`spk_vulkan_negative_hue` 在 lavapipe 上以
+  2.79e-5 超出 2e-5 的相对界（参考值 1.2347，差 2.79e-5）——只超 39%，判定为
+  CPU 设备的精度边缘，不是逻辑错误；须在真实 GPU 上复测后再决定是否调界。
+- 上游文档说 14 个 CTest，实际是 20 个；以实际输出为准。
+
+### 4.3 待办
+
+- Windows：本机有 MSVC 2022，但没有 Vulkan SDK 与 glslang。两条路：装 Vulkan SDK
+  + glslang 后原生构建；或用 WSL 的 `build-windows-cross.sh` 产出 `spektralab-host.exe`。
+- 真机 RAW：需要一张 NEF/CR2/ARW 做 host smoke 与观感确认。
+- `desktop/`：`npm ci` + `npm run dev:mock` 先验证前端；接真 host 需要 staged host。
+- Rocky Linux 8.10 验证机的角色见 §7.3。
+
+---
+
+## 5. 阶段任务
+
+### P0 产品化（W2）
+
+- [ ] `desktop/package.json`、`tauri.conf.json`、`Cargo.toml` 改为 Bromoil；identifier `app.bromoil`
+- [ ] 应用数据目录、日志前缀、窗口标题、About、NSIS 显示名
+- [ ] NOTICE/THIRD-PARTY 与 `license/` 一致；About 能从安装包读出
+- [ ] CI：Linux（构建 engine + host + ctest + host smoke with lavapipe）；Windows（host 构建 + smoke）
+- [ ] `docs/AGENTS.md`：记录 vendor、CRLF、DrvFs 属主这几个坑
+- [ ] 图标占位（灰底 + 齿孔 + 墨滴）
+
+### P1 真机 bring-up（W3–W4）
+
+- [ ] Linux 真 GPU（NVIDIA 或 Mesa）：`--device 0`，记录 `backend.math_mode` 与三档耗时
+- [ ] Windows 真机：host + 桌面端；WebView2 缺失时的提示；DPI 与多显示器
+- [ ] Wayland 与 X11 各跑一遍；分数缩放；文件对话框
+- [ ] host 崩溃恢复：杀进程后应用重开当前帧并保留编辑
+- [ ] 键盘：输入框不被单键快捷键抢走（上游 trap 32）
+
+### P2 v1 收口（W5–W6）
+
+- [ ] 导出软打样改为文件分辨率（上游现为 1400 px）
+- [ ] 画布颜色：sRGB/P3 切换；记录"无显示器 ICC"的限制
+- [ ] sidecar 并发冲突、损坏记录、移动文件指纹（Linux inode / Windows 路径+大小+mtime）
+- [ ] 批量导出：取消、跳过已存在、原子写；导出期间锁定帧
+- [ ] 菜单、快捷键、i18n 校对（en / zh-Hans）
+- [ ] 失败开图保留上一帧；错误文案可操作
+
+### P3 打包（W7–W8）
+
+- [ ] Windows NSIS（上游已配）：WebView2 bootstrapper、文件关联、安装模式、开始菜单
+- [ ] Linux deb + AppImage；桌面文件、MIME、AppStream 元数据
+- [ ] `desktop/scripts/package.mjs`：sidecar 与资源 staging 校验
+- [ ] 干净虚拟机：Win11、Ubuntu 24.04；AppImage 在 24.04 免依赖
+- [ ] 签名：beta 自签；发布用证书（可延后）
+
+### P4 硬化（W9–W10）
+
+- [ ] 内存：45 MP 峰值 ≤6 GB；预览 ≤1.5 GB；100 次编辑不增长
+- [ ] 2 小时浸泡：编辑 + 批量导出；host 重启恢复
+- [ ] 驱动矩阵：NVIDIA、AMD/Mesa、Intel；lavapipe 兜底
+- [ ] 诊断包：日志、GPU、版本、sidecar 路径；一键导出
+- [ ] 磁盘满、只读目录、中文/空格路径、超长路径
+
+### P5 发布（W11）
+
+- [ ] 源码 tarball（与二进制同 tag）+ SHA256
+- [ ] SBOM（CycloneDX）
+- [ ] 发布说明：GPL、非官方 fork、sRGB 画布限制、五个禁用功能
+- [ ] 版本号与提交哈希在 About 可见
+
+---
+
+## 6. 质量门禁
+
+| 项 | 门槛 | 现状 |
+|---|---|---|
+| 引擎 CTest | 全绿（实际 20 个；lavapipe 上 19 过、negative_hue 差 2.79e-5 vs 2e-5 待真机判定） | G0 |
+| host smoke | 合成 PNG/TIFF + 一张真实 RAW，全方法 | G0 |
+| 前端 | `npm run check`（typecheck + lint + vitest）与 Playwright | W2 |
+| 导出 | TIFF16/PNG/JPEG 内嵌 ICC，外部工具读回；画布 vs 文件 ΔE ≤2 | W5 |
+| 交互 | live ≤150 ms p95（12 MP）、preview ≤600 ms、45 MP 全画 ≤2.5 s | G0 实测后定 |
+| 打开 | 45 MP RAW ≤4 s | G0 |
+| 内存 | 45 MP ≤6 GB；预览 ≤1.5 GB；100 次编辑不增长 | W9 |
+| 稳定性 | 2 小时无崩溃；host 被杀可恢复 | W9 |
+| 法务 | 每次发布带源码、NOTICE、SBOM、校验和 | W11 |
+
+数字先用上游记录与 G0 实测校准；不达标时先查原因，再谈放宽。
+
+---
+
+## 7. 平台
+
+### 7.1 Windows
+
+Windows 10 22H2、Windows 11 x64；MSVC 2022 构建 host，或 WSL 交叉编译；WebView2
+evergreen（安装包内置 bootstrapper）；NSIS per-user/per-machine；文件关联 RAW/TIFF；
+本地 minidump；HiDPI per-monitor v2。
+
+### 7.2 Linux
+
+基线 Ubuntu 24.04（glibc 2.39、WebKitGTK 4.1）；deb 与 AppImage；X11 + Wayland；
+NVIDIA 535+ / Mesa 24+；colord 不可用时不承诺显示器 ICC；CJK 字体随包。
+
+### 7.3 Rocky Linux 8.10 验证机
+
+角色：**引擎与 host 的第二验证机**，不是支持平台。
+
+- 能做：从源码构建 engine + host；lavapipe 上跑 CTest 与 host smoke；验证老 GCC/CMake、
+  老 Vulkan loader 与文件系统行为；作为"非 Ubuntu"的构建回归。
+- 不能做：运行 24.04 构建的二进制（glibc 2.28 vs 2.39）；运行 Tauri 桌面端（EL8 没有
+  WebKitGTK 4.1）；因此不作为发布目标。
+- 需要：gcc-toolset（EL8 默认 GCC 8 不支持 C++20）、cmake ≥3.20、ninja、glslang、
+  Vulkan loader + lavapipe、python3。若 glslang 不可用，CMake 会退化为"仅可移植核心"，
+  那就不算通过。
+- 接入方式：SSH（首选）或人工执行脚本后回传输出。脚本见 `tools/g0-rocky.sh`。
+
+---
+
+## 8. 品牌与法务
+
+| 项 | 值 |
+|---|---|
+| 产品名 | Bromoil（中文界面：Bromoil · 胶片暗房） |
+| 标识 | `app.bromoil`；命令 `bromoil` |
+| 域名 | `bromoil.app`（可用，建议注册）；`.com` 属于一位溴油摄影师，不暗示关联 |
+| 开源义务 | 每次发布提供对应源码；NOTICE、CC BY-SA、LibRaw LGPL、Tauri 许可 |
+| 声明 | 非官方 fork；与 SpektraLab、spektrafilm、bromoil.com 无关 |
+| 商标 | "Bromoil" 是历史工艺名；软件类注册需正式检索（USPTO/EUIPO/CNIPA） |
+
+---
+
+## 9. 风险
+
+| # | 风险 | 触发 | 应对 |
+|---|---|---|---|
+| R1 | 上游桌面端是开发中而非成品 | G0 打不开 RAW / 导出失败 | 仍走 A，W3–W6 加长；先修阻断项 |
+| R2 | 真实 Windows/GPU 未验证 | 花屏、host 崩溃 | W3 上真机；lavapipe 与三档 GPU 矩阵 |
+| R3 | WebKitGTK 4.1 限制发行版 | 22.04 用户装不上 | 基线 24.04；AppImage/Flatpak；发布说明 |
+| R4 | WebView2 缺失 | Win10 装机后白屏 | bootstrapper；离线安装器选项 |
+| R5 | 上游 API 漂移 | 同步后编译或像素变化 | pin + 月度同步；同步前跑 G0 |
+| R6 | 画布无显示器 ICC | 广色域屏偏色 | v1 明示；v1.1 用 3D LUT |
+| R7 | 45 MP 内存峰值 | 8 GB 机器 OOM | 先预览后全画、一次一帧；必要时磁盘中转 |
+| R8 | 范围膨胀 | 出现图库/胶片边缘 | 进 v1.1+；不插队 |
+| R9 | 法务疏漏 | 发布缺源码或 NOTICE | 发布清单强制项；CI 检查 |
+| R10 | 单人中断 | 病假/春节 | 3 周缓冲；文档可交接 |
+
+---
+
+## 10. 完成定义
+
+在干净的 Windows 11 与 Ubuntu 24.04 上：
+
+1. 安装，双击 RAW 打开；
+2. 换一组胶片/相纸，看到合理差异；
+3. 100% 看到颗粒与辉光；
+4. 裁剪、校正、转向；
+5. 导出 16 位 TIFF（内嵌 ICC），重新打开颜色一致；
+6. 撤销到任意一步；强杀后重开恢复；
+7. 卸载后无残留。
+
+并且 §6 门禁全绿、§8 发布清单全勾、源码与二进制同日发布。
+
+---
+
+## 11. 开放问题
+
+| # | 问题 | 默认 |
+|---|---|---|
+| Q1 | `spektralab-host` 是否在 v1 改名为 `bromoil-host` | 是，W2 做；先保留源码内部命名 |
+| Q2 | sidecar 后缀 `.spektra.json` 是否改名 | v1 不改；v2 迁移 |
+| Q3 | Flatpak 是否进 v1 | 否，W7 视时间 |
+| Q4 | 显示器 ICC 的 3D LUT | v1.1 |
+| Q5 | 是否接入 spklib 图库 | v1.1，先做 NFC/renameat2 移植评估 |
+
+---
+
+## 附录 A：命令
+
+```bash
+# Linux（WSL 或真机）
+engine/build-linux.sh --test
+
+# Windows（原生，需要 Vulkan SDK + glslang + LibRaw）
+engine/build-windows.ps1
+# 或从 Linux 交叉编译
+engine/build-windows-cross.sh --test
+
+# 桌面端
+cd desktop && npm ci && npm run dev:mock     # 前端
+cd desktop && npm run dev                    # 接真 host
+
+# 验证
+cd desktop && npm run check && npm run test:e2e
+```
+
+## 附录 B：上游文档索引
+
+| 文档 | 用途 |
+|---|---|
+| `engine/LINUX_WINDOWS.md` | Linux/Windows 构建、host 协议、lavapipe |
+| `engine/PORT_COVERAGE.md` | Vulkan 覆盖矩阵、五个拒绝功能 |
+| `engine/WINDOWS.md` | 原生 Windows 构建 |
+| `desktop/HOST-PROTOCOL.md` | 帧协议、方法、像素布局 |
+| `desktop/PARITY.md` | 前端与 macOS 版的逐项对照 |
+| `desktop/NOTES.md` | 移植决策与已知坑 |
+
+## 变更记录
+
+| 日期 | 版本 | 变更 |
+|---|---|---|
+| 2026-12-13 | 1.0 | 初版：GPL + Vulkan + Qt 6 + 单图 MVP，22 周 |
+| 2026-12-13 | 2.0 | 改为沿用上游 Tauri 桌面端；Bromoil；24.04；sRGB 8-bit；13 周 |

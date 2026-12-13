@@ -1,0 +1,19 @@
+# builds
+build/
+desktop/dist/
+desktop/node_modules/
+desktop/src-tauri/target/
+desktop/src-tauri/binaries/
+desktop/src-tauri/host-staging/
+desktop/src-tauri/gen/schemas/
+
+# editor and OS noise
+.vscode/
+.idea/
+*.user
+*.log
+.DS_Store
+Thumbs.db
+
+# upstream checkout used by tools/sync-upstream.ps1
+.upstream/
