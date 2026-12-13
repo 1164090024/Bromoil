@@ -10,6 +10,7 @@
 import { type Adjustments, ADJUSTMENTS_DEFAULT, decodeAdjustments } from './adjustments';
 import { type Geometry, GEOMETRY_DEFAULT, decodeGeometry, encodeGeometry } from './geometry';
 import { type FilmParams, FILM_PARAMS_DEFAULT, decodeFilmParams } from './params';
+import { type MaskLayer, decodeMasks } from './masks';
 
 export type FrameState = 'unprocessed' | 'processed' | 'stale';
 
@@ -33,6 +34,8 @@ export interface Sidecar {
   params: FilmParams;
   adjustments: Adjustments;
   geometry: Geometry;
+  /** Local-adjustment masks (written as `bromoilMasks`, which the Mac carries as an unknown key). */
+  masks: MaskLayer[];
   solvedEV?: number | null;
   placementNeedsFit: boolean;
   state: FrameState;
@@ -48,6 +51,7 @@ export function newSidecar(): Sidecar {
     params: FILM_PARAMS_DEFAULT,
     adjustments: ADJUSTMENTS_DEFAULT,
     geometry: GEOMETRY_DEFAULT,
+    masks: [],
     solvedEV: null,
     placementNeedsFit: false,
     state: 'unprocessed',
@@ -83,6 +87,7 @@ export function decodeSidecar(raw: unknown): Sidecar {
     params: o.params ? decodeFilmParams(o.params) : FILM_PARAMS_DEFAULT,
     adjustments: o.adjustments ? decodeAdjustments(o.adjustments) : ADJUSTMENTS_DEFAULT,
     geometry,
+    masks: decodeMasks(o.bromoilMasks),
     solvedEV: typeof o.solvedEV === 'number' ? o.solvedEV : null,
     placementNeedsFit: o.placementNeedsFit === true,
     state: decodeState(o.state),
@@ -99,6 +104,8 @@ export function encodeSidecar(s: Sidecar): Record<string, unknown> {
   out.params = s.params;
   out.adjustments = s.adjustments;
   out.geometry = encodeGeometry(s.geometry);
+  if (s.masks.length) out.bromoilMasks = s.masks;
+  else delete out.bromoilMasks;
   if (s.solvedEV != null) out.solvedEV = s.solvedEV;
   else delete out.solvedEV;
   if (s.placementNeedsFit) out.placementNeedsFit = true;

@@ -162,6 +162,19 @@ struct Session {
     // decode is the interactive preview; ensure_full_size() replaces it with
     // the file's own pixels before a full render or an export.
     HostDecode decode;
+    // The scene layers last handed over (RFC-052): the engine session holds
+    // them, but a redecode or a full-size upgrade makes a new engine session,
+    // so the host keeps its own copy to hand over again.
+    struct StoredScene {
+        std::string stamp;
+        struct Layer {
+            uint32_t width = 0, height = 0;
+            float log_gain[3] = {0, 0, 0};
+            float coverage = 1.0f;
+            std::vector<uint16_t> plane;
+        };
+        std::vector<Layer> layers;
+    } scene;
 };
 
 struct State {
@@ -875,6 +888,29 @@ Json m_open(const Request& q) {
 // R2: decode the session's file again with other decode settings, keeping its
 // id and its params. The engine session is replaced (a new source means a new
 // negative); on any failure the old one is untouched.
+// Give the session's current engine handle the masks it was last handed. A
+// new engine session (redecode, full-size upgrade, or a fresh open) starts
+// empty; the params' `scene_layers` stamp still names the old set, so the
+// layers must come back under the same stamp before anything renders.
+void apply_scene_layers(Session& s) {
+    std::vector<spk_scene_layer> layers;
+    layers.reserve(s.scene.layers.size());
+    for (auto& l : s.scene.layers) {
+        spk_scene_layer x{};
+        x.plane = l.plane.empty() ? nullptr : const_cast<uint16_t*>(l.plane.data());
+        x.width = l.width;
+        x.height = l.height;
+        for (int c = 0; c < 3; ++c) x.log_gain[c] = l.log_gain[c];
+        x.coverage = l.coverage;
+        layers.push_back(x);
+    }
+    char* reply = nullptr;
+    const spk_status st = spk_set_scene_layers(s.handle, layers.empty() ? nullptr : layers.data(),
+                                               uint32_t(layers.size()), nullptr, s.scene.stamp.c_str(), &reply);
+    if (reply) spk_string_free(reply);
+    if (st != SPK_OK) throw HostError{"engine_error", std::string("scene_layers: ") + spk_last_error(g.engine)};
+}
+
 Json m_redecode(const Request& q) {
     auto s = find_session(q.params);
     HostDecode options = decode_options(q.params.at("decode"));
@@ -890,11 +926,21 @@ Json m_redecode(const Request& q) {
     Json opened;
     double open_ms = 0;
     spk_session* handle = engine_open(d.frame, params.dump(), opened, open_ms);
+    // Hand the masks to the new session before the old handle goes, through a
+    // temporary swap: on failure the old session (and its masks) survive.
     spk_session* old = nullptr;
     {
         std::lock_guard<std::mutex> lock(g.sessions_mutex);
         old = s->handle;
         s->handle = handle;
+    }
+    try {
+        apply_scene_layers(*s);
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(g.sessions_mutex);
+        s->handle = old;
+        spk_session_release(handle);
+        throw;
     }
     spk_session_release(old);
     s->width = d.frame.width;
@@ -1001,6 +1047,19 @@ Json m_scene_layers(const Request& q) {
     const spk_status st = spk_set_scene_layers(s->handle, layers.empty() ? nullptr : layers.data(), uint32_t(layers.size()),
                                                nullptr, stamp.c_str(), &reply);
     if (st != SPK_OK) engine_fail(st, "scene_layers");
+    // The engine copied the planes; keep ours for the next engine session.
+    s->scene.stamp = stamp;
+    s->scene.layers.clear();
+    for (const auto& l : layers) {
+        Session::StoredScene::Layer copy;
+        copy.width = l.width;
+        copy.height = l.height;
+        for (int c = 0; c < 3; ++c) copy.log_gain[c] = l.log_gain[c];
+        copy.coverage = l.coverage;
+        copy.plane.assign(reinterpret_cast<const uint16_t*>(l.plane),
+                          reinterpret_cast<const uint16_t*>(l.plane) + size_t(l.width) * l.height);
+        s->scene.layers.push_back(std::move(copy));
+    }
     return take_json(reply);
 }
 
@@ -1040,6 +1099,14 @@ void ensure_full_size(Session& s) {
         std::lock_guard<std::mutex> lock(g.sessions_mutex);
         old = s.handle;
         s.handle = handle;
+    }
+    try {
+        apply_scene_layers(s);
+    } catch (...) {
+        std::lock_guard<std::mutex> lock(g.sessions_mutex);
+        s.handle = old;
+        spk_session_release(handle);
+        throw;
     }
     spk_session_release(old);
     s.decode = full;

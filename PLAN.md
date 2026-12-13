@@ -235,6 +235,15 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   批量导出复用原有队列，新增进度条与每张的“已写入 / 已跳过 / 失败”状态；
   批量套用继续走剪贴板“同步”。前端 `npm run check` 74 测试通过（新增
   library 视图/标记解码 6 项、settings 视图校验 1 项、星标旗标 1 项）。
+- **P4 蒙版局部调整**：线性与径向蒙版（最多 8），源坐标保存于 sidecar 的
+  `bromoilMasks`（Mac 的 `masks` 键原样保留），画布上是强调色虚线 + 白控制点，
+  可拖中心/端点/半径；面板给出曝光档数、羽化、不透明度、反向与启用开关。
+  蒙版按 256 长边栅格化为 16-bit 覆盖平面，连同 `log_gain` 交给引擎的
+  `spk_set_scene_layers`（RFC-052），渲染 params 带上 stamp；host 会保留最近
+  一次图层并在 redecode / 全尺寸升级换会话时自动重发。历史快照含蒙版，可撤销。
+  真机：Z8 HE\* NEF 添加径向 +0.5 档后画面中心变亮，重启后 sidecar 恢复并
+  重新应用；host smoke 新增 scene_layers 接受/渲染/清除检查，0 失败。
+  前端 82 测试通过（新增 masks 栅格化/解码 6 项、sidecar 往返 1 项、蒙版历史 1 项）。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。

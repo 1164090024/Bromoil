@@ -46,6 +46,15 @@ describe('sidecar', () => {
     expect((out.params as Record<string, unknown>).exposureCompensationEV).toBe(0.6);
   });
 
+  it('the port masks survive without touching the Mac masks key', () => {
+    const s = decodeSidecar(mac);
+    s.masks = [{ id: 'b1', name: 'Radial', shape: { kind: 'radial', centre: { x: 0.4, y: 0.6 }, rx: 0.2, ry: 0.3, feather: 0.5 }, invert: false, coverage: 1, stops: 0.5, visible: true }];
+    const out = encodeSidecar(s);
+    expect(out.masks).toEqual(mac.masks);
+    expect(out.bromoilMasks).toEqual(s.masks);
+    expect(decodeSidecar(JSON.parse(JSON.stringify(out))).masks).toEqual(s.masks);
+  });
+
   it('a legacy `crop` becomes a geometry', () => {
     const s = decodeSidecar({ crop: { x: 0.2, y: 0, width: 0.5, height: 1 } });
     expect(s.geometry.crop.x).toBe(0.2);

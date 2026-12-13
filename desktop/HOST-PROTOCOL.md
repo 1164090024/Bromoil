@@ -109,9 +109,10 @@ session holds. The first `render` with `tier: "full"`, `export_image` or
 params, a new engine session under the same id) before it renders, so a print
 always comes from full pixels. `redecode` keeps the size the session already
 has; the client's `half_size` there is ignored. On a raster it is
-`unsupported`. A `scene_layers` payload is engine state, not params, so it does
-not survive the upgrade: a client that sets masks and then asks for a full
-render must send them again.
+`unsupported`. A `scene_layers` payload is engine state, not params. The host keeps its own
+copy and hands it to the engine session a redecode or a full-size upgrade
+creates, under the same stamp; a client that closes and re-opens a frame sends
+them again.
 
 What a file is decoded *to* (the engine develops linear ProPhoto RGB, top row first; AGENTS.md traps 11–12): RAW through LibRaw; TIFF/JPEG/PNG through their embedded matrix/TRC ICC profile (D50 colorants to XYZ to ProPhoto, as ColorSync does); without a profile, 8-bit files are sRGB and 16-bit/float TIFFs are linear ProPhoto (the macOS decoder's rule for an untagged deep TIFF). TIFF: 8/16-bit integer and 32-bit float, RGB or grey, uncompressed/LZW/deflate/PackBits, strips or tiles; not BigTIFF, CMYK or LUT-based ICC profiles (those fall back to sRGB with a log line).
 
@@ -121,6 +122,7 @@ What a file is decoded *to* (the engine develops linear ProPhoto RGB, top row fi
 | `open` | `{path, decode?: {raw_mode?: "compatible16"\|"headroom", white_balance?: {mode: "as_shot"\|"custom", temperature_k?, tint?}, half_size?: false, lens_correction?: false}, params?: <full or partial params JSON>}` | `{session: "<sid>", width, height, source_width, source_height, half_size, kind, metadata, params, detected_input, output_color_space, timings_ms: {decode, open}}` — any other `decode` key is `unsupported` |
 | `redecode` | `{session, decode}` | as `open` (same `session` id, params kept): decode the session's file again with other decode settings. The engine session is replaced; on failure the old one is untouched (R2) |
 | `wb_pick` | `{session, x, y}` | `{temperature_k, tint}`: the custom white balance that makes the source at (x, y) neutral. Coordinates are normalised, top-left origin, in the display frame. RAW and `compatible16` only; a cut, pair or double exposure is refused |
+| `scene_layers` | `{session, stamp, layers: [{width, height, log_gain: [3], coverage}]}` + concatenated uint16 planes | `{stamp, count, plane_bytes, ...}`: RFC-052 local-adjustment masks (at most 8). Planes are coverage in source space, row-major, top row first; `log_gain` is the natural log of a gain on the cone responses. The render's wire must name `stamp` as `scene_layers`; `count: 0` clears them |
 | `close` | `{session}` | `{}` |
 | `set_params` | `{session, delta: {...}}` | `{params}` (the delta is applied transactionally: on error the session is unchanged) |
 | `get_params` | `{session}` | `{params}` |

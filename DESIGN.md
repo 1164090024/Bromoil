@@ -89,10 +89,11 @@ rails and the filmstrip have drag handles (5px, `cursor: col-resize` /
 `ui2.settings`, clamped on load, and a double-click on a handle resets it.
 The handles are also `role="separator"` and take arrow keys.
 
-- The left rail's header is **Darkroom**, with four tabs under it: **Film**
+- The left rail's header is **Darkroom**, with five tabs under it: **Film**
   (navigator, clipboard, film, print), **Scene** (film edge, date back, crop,
-  enlarger), **Presets** (named looks) and **History** (the open frame's edit
-  steps, newest first; a row jumps to that state). The tab is remembered.
+  enlarger), **Masks** (local adjustments), **Presets** (named looks) and
+  **History** (the open frame's edit steps, newest first; a row jumps to that
+  state). The tab is remembered.
 - The crop tool draws the chosen guide (thirds, golden ratio, centre or none).
 - The top bar carries actions only, in groups: file (open, export), tools
   (select, crop), view (original, before/after, zoom) and the primary
@@ -107,6 +108,9 @@ The handles are also `role="separator"` and take arrow keys.
   clipped highlights red and shadows blue: a diagnostic, not a colour.
 - The camera white balance has a picker beside it; the crosshair then takes one
   canvas click and the host solves the Temperature/Tint from that spot.
+- Local adjustments are linear and radial masks (up to 8): a dashed accent
+  shape with white handles on the canvas, a stops slider, feather, opacity and
+  invert in the Masks tab. Disabled masks keep their shape for editing.
 
 ## Chinese
 

@@ -31,6 +31,7 @@ import { type Adjustments, ADJUSTMENTS_DEFAULT } from '@shared/adjustments';
 import { type Geometry, GEOMETRY_DEFAULT, outputSize } from '@shared/geometry';
 import { type DecodeSettings, type Sidecar, decodeSidecar, encodeSidecar, newSidecar } from '@shared/sidecar';
 import { type FrameMark, type MarkFlag, MARK_DEFAULT, decodeMarks } from '@shared/library';
+import { type MaskLayer, MAX_MASKS, maskLogGain, planeSize, rasterizeMask } from '@shared/masks';
 import { decodeWire, isRawPath, modeOf } from '@shared/whiteBalance';
 import { type ClipboardGroup, type SettingsClip, CLIPBOARD_GROUPS, applyClip, clipChanges } from '@shared/clipboard';
 import { EMPTY_CATALOG, type StockCatalog, loadCatalog } from '@shared/stocks';
@@ -57,6 +58,7 @@ export interface EditSnapshot {
   adjustments: Adjustments;
   geometry: Geometry;
   decode: DecodeSettings;
+  masks: MaskLayer[];
 }
 
 /** One step of the editing history: the state after the step, with its name. */
@@ -93,6 +95,8 @@ export interface SessionState {
   redecoding: boolean;
   /** The next canvas click picks a white balance instead of moving the view. */
   pickingWB: boolean;
+  /** The mask whose handles are on the canvas. */
+  selectedMask: string | null;
   imageVersion: number;
   badge: Tier | null;
   developing: boolean;
@@ -142,6 +146,7 @@ const INITIAL: SessionState = {
   frameKind: null,
   redecoding: false,
   pickingWB: false,
+  selectedMask: null,
   imageVersion: 0,
   badge: null,
   developing: false,
@@ -402,7 +407,7 @@ export function setParams(fn: (p: FilmParams) => FilmParams) {
   recordStep(
     'params:' + key,
     takeLabel(fallbackLabel(key)),
-    { params: next, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode },
+    { params: next, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks },
   );
   set({ sidecar: { ...get().sidecar, params: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
   scheduleSave();
@@ -418,7 +423,7 @@ export function setAdjustments(fn: (a: Adjustments) => Adjustments) {
   recordStep(
     'adjust:' + key,
     takeLabel(fallbackLabel(key)),
-    { params: s.sidecar.params, adjustments: next, geometry: s.sidecar.geometry, decode: s.sidecar.decode },
+    { params: s.sidecar.params, adjustments: next, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks },
   );
   set({ sidecar: { ...s.sidecar, adjustments: next } });
   scheduleSave();
@@ -434,7 +439,7 @@ export function setGeometry(fn: (g: Geometry) => Geometry, opts: { coalesce?: bo
   recordStep(
     'geometry:' + key,
     takeLabel(fallbackLabel(key)),
-    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: next, decode: s.sidecar.decode },
+    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: next, decode: s.sidecar.decode, masks: s.sidecar.masks },
   );
   if (opts.coalesce) gestureOpen = false;
   set({ sidecar: { ...s.sidecar, geometry: next }, savedGeometry: s.selection ? { ...s.savedGeometry, [s.selection]: next } : s.savedGeometry });
@@ -455,7 +460,7 @@ export function setDecode(fn: (d: DecodeSettings) => DecodeSettings) {
   recordStep(
     'decode',
     takeLabel(tz('White balance', '白平衡')),
-    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: next },
+    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: next, masks: s.sidecar.masks },
   );
   set({ sidecar: { ...get().sidecar, decode: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
   scheduleSave();
@@ -502,6 +507,7 @@ async function redecodeNow() {
       metadata: r.metadata ?? get().metadata,
       status: '',
     });
+    if (get().sidecar.masks.length) await sendMasksForSession();
     void requestPrint();
   } catch (e) {
     noteError(tz('White balance', '白平衡'), e);
@@ -519,9 +525,11 @@ function isRawFrame(): boolean {
 function restore(e: HistoryStep) {
   const s = get();
   const decodeMoved = !jsonEqual(e.decode, s.sidecar.decode);
-  set({ sidecar: { ...s.sidecar, params: e.params, adjustments: e.adjustments, geometry: e.geometry, decode: e.decode } });
+  const masksMoved = !jsonEqual(e.masks, s.sidecar.masks);
+  set({ sidecar: { ...s.sidecar, params: e.params, adjustments: e.adjustments, geometry: e.geometry, decode: e.decode, masks: e.masks } });
   scheduleSave();
   if (decodeMoved) scheduleRedecode();
+  else if (masksMoved) scheduleMaskSync();
   else void requestPrint();
 }
 
@@ -560,6 +568,7 @@ export function clearHistory() {
         adjustments: s.sidecar.adjustments,
         geometry: s.sidecar.geometry,
         decode: s.sidecar.decode,
+        masks: s.sidecar.masks,
       },
     ],
     historyIndex: 0,
@@ -573,7 +582,7 @@ export function applyLook(label: string, params: FilmParams, adjustments: Adjust
   const s = get();
   if (s.batchExporting || !s.selection) return;
   if (jsonEqual(params, s.sidecar.params) && jsonEqual(adjustments, s.sidecar.adjustments)) return;
-  recordStep('look', label, { params, adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode });
+  recordStep('look', label, { params, adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks });
   set({
     sidecar: { ...s.sidecar, params, adjustments, state: s.sidecar.state === 'processed' ? 'stale' : s.sidecar.state },
     status: tz(`Applied ${label}`, `已应用：${label}`),
@@ -777,6 +786,7 @@ export async function select(path: string): Promise<void> {
     frameKind: null,
     redecoding: false,
     pickingWB: false,
+    selectedMask: null,
     badge: null,
     cursorPixel: null,
     history: [
@@ -786,6 +796,7 @@ export async function select(path: string): Promise<void> {
         adjustments: sidecar.adjustments,
         geometry: sidecar.geometry,
         decode: sidecar.decode,
+        masks: sidecar.masks,
       },
     ],
     historyIndex: 0,
@@ -846,6 +857,8 @@ async function develop(path: string, gen: number) {
       `session: open path (ms): decode ${r.timings_ms?.decode ?? '?'} · open ${r.timings_ms?.open ?? '?'} · TOTAL ${Math.round(performance.now() - t0)} · core=${get().hello?.capabilities?.backend?.render_core ?? '?'}`,
     );
     recomputeFilmFormat();
+    // A new engine session has no layers: hand the frame's masks over first.
+    if (get().sidecar.masks.length) await sendMasksForSession();
     // `recomputeFilmFormat` may have queued a render already.
     if (!inFlight) await requestPrint();
     const sc = get().sidecar;
@@ -993,6 +1006,81 @@ export function flagSelection(flag: MarkFlag) {
     status: flag === 'pick' ? tz('Picked', '已标记保留') : flag === 'reject' ? tz('Rejected', '已标记排除') : tz('Flag cleared', '已清除旗标'),
   });
   saveMarks();
+}
+
+let maskTimer: ReturnType<typeof setTimeout> | null = null;
+let maskGen = 0;
+
+function scheduleMaskSync() {
+  if (maskTimer) clearTimeout(maskTimer);
+  maskTimer = setTimeout(() => {
+    maskTimer = null;
+    void syncMasks();
+  }, 120);
+}
+
+/** Hand the engine this frame's masks (or clear them), then render. */
+export async function syncMasks(): Promise<void> {
+  const s = get();
+  const sid = s.engineSession;
+  if (!sid) return;
+  const gen = ++maskGen;
+  const masks = s.sidecar.masks.filter((m) => m.visible);
+  try {
+    if (!masks.length) {
+      await host().sceneLayers(sid, '', []);
+      if (gen !== maskGen) return;
+      await host().setParams(sid, { scene_layers: '' });
+      void requestPrint();
+      return;
+    }
+    const aspect = s.nativeSize ? s.nativeSize.width / s.nativeSize.height : 1.5;
+    const longSide = s.nativeSize ? Math.max(s.nativeSize.width, s.nativeSize.height) : 4000;
+    const size = planeSize(longSide, Math.round(longSide / aspect));
+    const stamp = `m${Date.now().toString(36)}-${gen}`;
+    const layers = masks.map((m) => ({
+      width: size.width,
+      height: size.height,
+      log_gain: maskLogGain(m.stops),
+      coverage: m.coverage,
+      plane: rasterizeMask(m, size.width, size.height),
+    }));
+    const r = await host().sceneLayers(sid, stamp, layers);
+    if (gen !== maskGen) return;
+    const wireStamp = String((r as { stamp?: unknown }).stamp ?? stamp);
+    await host().setParams(sid, { scene_layers: wireStamp });
+    void requestPrint();
+  } catch (e) {
+    noteError(tz('Local adjustments', '局部调整'), e);
+  }
+}
+
+/** A mask edit: one history step, saved, re-sent to the engine and rendered. */
+export function setSelectedMask(id: string | null) {
+  set({ selectedMask: id });
+}
+
+export function setMasks(fn: (masks: MaskLayer[]) => MaskLayer[], label: string) {
+  const s = get();
+  if (s.batchExporting) return;
+  const next = fn(s.sidecar.masks).slice(0, MAX_MASKS);
+  if (jsonEqual(next, s.sidecar.masks)) return;
+  recordStep(
+    'masks',
+    takeLabel(label),
+    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: next },
+  );
+  const selectedMask = s.selectedMask && next.some((m) => m.id === s.selectedMask) ? s.selectedMask : null;
+  set({ sidecar: { ...s.sidecar, masks: next }, selectedMask, status: tz('Local adjustment', '局部调整') });
+  scheduleSave();
+  scheduleMaskSync();
+}
+
+/** Masks are part of the sidecar; a session that just decoded must get them again. */
+async function sendMasksForSession() {
+  const s = get();
+  if (!s.engineSession || !s.sidecar.masks.length) return;
+  await syncMasks();
 }
 
 export function setPickingWB(on: boolean) {

@@ -251,6 +251,29 @@ def extras(host, sid, path, tmp, label, raw, probe):
     """Every remaining method once per input, and the error paths."""
     h, _ = host.call("get_params", {"session": sid})
     check(h["ok"] and "params" in h["result"], f"{label}: get_params", h.get("error"))
+
+    if label.startswith("png"):
+        # RFC-052 scene layers: a soft radial plane, one neutral +0.5 stop gain.
+        w = hgt = 32
+        plane = bytearray(w * hgt * 2)
+        for y in range(hgt):
+            for x in range(w):
+                d = ((x - w / 2) ** 2 + (y - hgt / 2) ** 2) ** 0.5
+                v = 65535 if d < 10 else 0
+                struct.pack_into("<H", plane, (y * w + x) * 2, v)
+        h, _ = host.call(
+            "scene_layers",
+            {"session": sid, "stamp": "smoke-1",
+             "layers": [{"width": w, "height": hgt, "log_gain": [0.3466, 0.3466, 0.3466], "coverage": 1.0}]},
+            bytes(plane),
+        )
+        check(h["ok"] and h["result"].get("count") == 1 and h["result"].get("stamp") == "smoke-1",
+              f"{label}: scene_layers accepted", h.get("error"))
+        h, px = host.call("render", {"session": sid, "tier": "live", "format": "rgba16"})
+        check(h["ok"] and len(px) == h["result"]["image"]["width"] * h["result"]["image"]["height"] * 8,
+              f"{label}: scene_layers render", h.get("error"))
+        h, _ = host.call("scene_layers", {"session": sid, "stamp": "", "layers": []})
+        check(h["ok"] and h["result"].get("count") == 0, f"{label}: scene_layers cleared", h.get("error"))
     h, _ = host.call("solve", {"session": sid, "target": "exposure"})
     check(h["ok"], f"{label}: solve exposure", h.get("error"))
     h, _ = host.call("scene_latitude", {"session": sid})

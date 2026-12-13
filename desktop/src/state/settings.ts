@@ -16,8 +16,8 @@ export const INTERFACE_SCALES: InterfaceScale[] = [100, 115, 130];
 export const PREVIEW_EDGES = [3840, 2560, 1920, 1080] as const;
 
 /** What the left rail shows under its navigator. */
-export type LeftTab = 'film' | 'scene' | 'presets' | 'history';
-export const LEFT_TAB_ORDER: LeftTab[] = ['film', 'scene', 'presets', 'history'];
+export type LeftTab = 'film' | 'scene' | 'masks' | 'presets' | 'history';
+export const LEFT_TAB_ORDER: LeftTab[] = ['film', 'scene', 'masks', 'presets', 'history'];
 
 /** The crop tool's guide. */
 export type CropGrid = 'thirds' | 'golden' | 'center' | 'none';

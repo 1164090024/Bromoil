@@ -38,6 +38,7 @@ import { useOutput } from '../canvas/output';
 import { settingsStore, useSettings, type CropGrid } from '../state/settings';
 import { StockList } from './StockList';
 import { HistoryPanel } from './HistoryPanel';
+import { MasksPanel } from './MasksPanel';
 import { PresetsPanel } from './PresetsPanel';
 import { unsupportedReason } from './gate';
 
@@ -51,6 +52,7 @@ export function LeftRail() {
           [
             ['film', tz('Film', '胶片'), tz('Film & paper', '胶片与相纸')],
             ['scene', tz('Scene', '场景'), tz('Scene & output', '场景与输出')],
+            ['masks', tz('Masks', '蒙版'), tz('Local adjustments', '局部调整')],
             ['presets', tz('Presets', '预设'), tz('Presets', '预设')],
             ['history', tz('History', '历史'), tz('History', '历史')],
           ] as const
@@ -69,7 +71,7 @@ export function LeftRail() {
       </div>
       <div className="hairline" />
       <div className="rail-scroll">
-        {(tab === 'film' || tab === 'scene') && <NavigatorSection />}
+        {(tab === 'film' || tab === 'scene' || tab === 'masks') && <NavigatorSection />}
         {tab === 'film' && (
           <>
             <ClipboardSection />
@@ -85,6 +87,7 @@ export function LeftRail() {
             <EnlargerSection />
           </>
         )}
+        {tab === 'masks' && <MasksPanel />}
         {tab === 'presets' && <PresetsPanel />}
         {tab === 'history' && <HistoryPanel />}
       </div>

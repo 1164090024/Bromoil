@@ -189,6 +189,72 @@ input {
   color: var(--text);
 }
 
+/* -------------------------------------------------------------------- masks */
+
+.mask-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.mask-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 6px 0 8px;
+}
+.mask-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+.mask-row:hover {
+  background: var(--pill);
+}
+.mask-row.on {
+  background: var(--accent-soft);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.mask-row.off .mask-name {
+  color: var(--dim);
+}
+.mask-eye {
+  width: 18px;
+  height: 22px;
+  flex: none;
+  color: var(--accent);
+  font-size: 9px;
+}
+.mask-eye.off {
+  color: var(--dim);
+}
+.mask-name {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  text-align: left;
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mask-delete {
+  width: 18px;
+  height: 22px;
+  flex: none;
+  color: var(--dim);
+}
+.mask-delete:hover {
+  color: var(--text);
+}
+.mask-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--rule);
+}
+
 /* --------------------------------------------------------- presets, history */
 
 .panel-section {

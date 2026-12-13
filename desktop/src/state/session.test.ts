@@ -17,6 +17,7 @@ vi.mock('../host/client', () => {
       calls.push(`render:${tier}`);
       return { width: 4, height: 4, data: new Uint8Array(64), colorSpace: 'sRGB', tier, reprinted: false, ms: 1 };
     }),
+    sceneLayers: vi.fn(async () => ({ stamp: 'm-test', count: 1, plane_bytes: 1 })),
     redecode: vi.fn(async (_sid: string, decode: object) => {
       calls.push('redecode:' + JSON.stringify(decode));
       return { session: 's1', width: 6000, height: 4000, kind: 'raw', metadata: { orientation: 1 }, params: {} };
@@ -30,7 +31,8 @@ vi.mock('../platform', () => ({
   dirName: (p: string) => p,
 }));
 
-import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setParams, undo } from './session';
+import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setMasks, setParams, undo } from './session';
+import { newMask } from '@shared/masks';
 import type { HelloResult } from '@shared/protocol';
 import { settingsStore } from './settings';
 import { newSidecar } from '@shared/sidecar';
@@ -48,7 +50,7 @@ beforeEach(() => {
     nativeSize: { width: 6000, height: 4000 },
     sidecar: opened,
     history: [
-      { label: 'Open', params: opened.params, adjustments: opened.adjustments, geometry: opened.geometry, decode: opened.decode },
+      { label: 'Open', params: opened.params, adjustments: opened.adjustments, geometry: opened.geometry, decode: opened.decode, masks: opened.masks },
     ],
     historyIndex: 0,
     marks: {},
@@ -177,5 +179,20 @@ describe('stars and flags', () => {
     rateSelection(0);
     flagSelection('none');
     expect(sessionStore.getState().marks['/x/a.cr2']).toBeUndefined();
+  });
+});
+
+describe('masks', () => {
+  it('a mask edit is a history step, and undo removes it', () => {
+    beginGesture('Add a mask');
+    setMasks(() => [newMask('linear', 0, 1.5)], 'Add a mask');
+    endGesture();
+    let s = sessionStore.getState();
+    expect(s.sidecar.masks).toHaveLength(1);
+    expect(s.history.at(-1)!.masks).toHaveLength(1);
+    undo();
+    s = sessionStore.getState();
+    expect(s.sidecar.masks).toHaveLength(0);
+    expect(s.history[s.historyIndex]!.masks).toHaveLength(0);
   });
 });

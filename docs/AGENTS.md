@@ -184,6 +184,15 @@ on a cut, pair or double session are refused because their frames no longer map
 to the raw decode; a clipped or near-black spot is `decode_failed`, not a
 temperature.
 
+**26. Scene layers are engine state with a stamp, and a session swap loses
+them.** The desktop rasterises each mask to a 16-bit coverage plane and sends
+it with `scene_layers`; the render's wire must then name the returned stamp.
+Masks live in the sidecar as `bromoilMasks` (the Mac's `masks` key stays
+untouched), and one is re-sent whenever a decode or a full-size upgrade replaces
+the engine session — the host keeps the last set for exactly that. A mask edit
+is a history step like any other (the snapshot carries `masks`), and it costs a
+film run, not a decode.
+
 **23. A collapsed rail still owns its grid cells.** `.editor` is five
 columns (left, handle, canvas, handle, right); auto-placement assigns children
 in order. Rendering nothing for a collapsed rail or its handle moves the canvas

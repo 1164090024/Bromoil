@@ -107,6 +107,24 @@ export class Host {
     return (await this.call<OpenResult>('open', decode ? { path, params, decode } : { path, params }, 300_000)).result;
   }
   /** Decode the session's file again with other decode settings; params are kept (R2). */
+  /** RFC-052 scene layers: the planes travel as one binary payload. */
+  async sceneLayers(
+    session: string,
+    stamp: string,
+    layers: { width: number; height: number; log_gain: [number, number, number]; coverage: number; plane: Uint16Array }[],
+  ): Promise<unknown> {
+    let bytes = 0;
+    for (const l of layers) bytes += l.plane.byteLength;
+    const payload = new Uint8Array(bytes);
+    let at = 0;
+    for (const l of layers) {
+      payload.set(new Uint8Array(l.plane.buffer, l.plane.byteOffset, l.plane.byteLength), at);
+      at += l.plane.byteLength;
+    }
+    const body = layers.map(({ plane: _plane, ...rest }) => rest);
+    return (await this.transport.request('scene_layers', { session, stamp, layers: body }, { payload, timeoutMs: 60_000 })).result;
+  }
+
   async wbPick(session: string, x: number, y: number): Promise<WhiteBalancePick> {
     return (await this.call<WhiteBalancePick>('wb_pick', { session, x, y }, 120_000)).result;
   }

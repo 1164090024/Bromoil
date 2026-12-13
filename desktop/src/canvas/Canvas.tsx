@@ -26,6 +26,7 @@ import {
   rotated,
 } from '@shared/geometry';
 import { clamp } from '@shared/params';
+import type { MaskLayer } from '@shared/masks';
 import { GLRenderer, type DrawState } from './glRenderer';
 import { frameImages } from '../state/frames';
 import {
@@ -38,6 +39,7 @@ import {
   setCursorPixel,
   setComparePosition,
   setGeometry,
+  setMasks,
   setOriginal,
   setView,
   useSession,
@@ -111,6 +113,8 @@ export function Canvas() {
   const cropGrid = useSettings((s) => s.cropGrid);
   const clipWarn = useSettings((s) => s.clipWarn);
   const picking = useSession((s) => s.pickingWB);
+  const masks = useSession((s) => s.sidecar.masks);
+  const selectedMask = useSession((s) => s.selectedMask);
   const selection = useSession((s) => s.selection);
   const batch = useSession((s) => s.batchExporting);
   const exportOpen = useSession((s) => s.exportOpen);
@@ -264,6 +268,7 @@ export function Canvas() {
     | null
     | { kind: 'pan'; x: number; y: number; cx: number; cy: number }
     | { kind: 'crop'; handle: CropHandle; start: Point; g: Geometry }
+    | { kind: 'mask'; mask: string; handle: string }
     | { kind: 'split' }
   >(null);
 
@@ -286,6 +291,17 @@ export function Canvas() {
       const s = toSource(e.clientX, e.clientY);
       if (s) void pickWhiteBalanceAt(s.x, s.y);
       return;
+    }
+    if (mask && e.button === 0 && wrap.current) {
+      const rect = wrap.current.getBoundingClientRect();
+      const px = e.clientX - rect.left;
+      const py = e.clientY - rect.top;
+      const hit = maskHandles.find((h) => Math.hypot(h.x - px, h.y - py) <= 10);
+      if (hit) {
+        beginGesture(tz('Move mask', '移动蒙版'));
+        drag.current = { kind: 'mask', mask: mask.id, handle: hit.id };
+        return;
+      }
     }
     if (cropping && e.button === 0) {
       const s = toSource(e.clientX, e.clientY);
@@ -311,6 +327,13 @@ export function Canvas() {
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d || !layout) return;
+    if (d.kind === 'mask') {
+      const src = toSource(e.clientX, e.clientY);
+      if (!src) return;
+      const next = dragMask(masks, d.mask, d.handle, src);
+      if (next) setMasks(() => next, tz('Move mask', '移动蒙版'));
+      return;
+    }
     if (d.kind === 'pan') {
       const dx = ((e.clientX - d.x) * size.dpr) / layout.outSize.width;
       const dy = ((e.clientY - d.y) * size.dpr) / layout.outSize.height;
@@ -400,6 +423,8 @@ export function Canvas() {
     };
   }, []);
 
+  const mask = selectedMask ? (masks.find((m) => m.id === selectedMask) ?? null) : null;
+  const maskHandles = mask && layout ? handlesOf(mask, layout, size.dpr) : [];
   const cursor = picking ? 'crosshair' : cropping ? 'crosshair' : tool === 'hand' ? 'grab' : 'default';
   const css = (v: number) => v / size.dpr;
 
@@ -422,6 +447,7 @@ export function Canvas() {
       <canvas ref={canvas} className="canvas-gl" />
       {glError && <div className="canvas-message">{tz('This display cannot draw the picture (WebGL2): ', '此显示无法绘制画面（WebGL2）：') + glError}</div>}
       {!selection && !glError && <div className="canvas-message">{tz('Open a folder or drop photographs here (Ctrl+O).', '打开文件夹或把照片拖到这里（Ctrl+O）。')}</div>}
+      {layout && mask && !cropping && <MasksOverlay layout={layout} mask={mask} dpr={size.dpr} />}
       {layout && cropping && <CropOverlay layout={layout} geometry={geometry} dpr={size.dpr} grid={cropGrid} />}
       {layout && comparing && !cropping && (
         <div
@@ -447,6 +473,109 @@ export function Canvas() {
         )}
       </div>
     </div>
+  );
+}
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
+function viewOf(layout: Layout, dpr: number) {
+  return (p: Point) => {
+    const o = outputPoint(layout.display, p, layout.native);
+    return { x: (layout.offset.x + o.x * layout.outSize.width) / dpr, y: (layout.offset.y + o.y * layout.outSize.height) / dpr };
+  };
+}
+
+/** The draggable points of a mask, in CSS px inside the canvas. */
+function handlesOf(mask: MaskLayer, layout: Layout, dpr: number): { id: string; x: number; y: number }[] {
+  const at = viewOf(layout, dpr);
+  if (mask.shape.kind === 'linear') {
+    const a = at(mask.shape.from);
+    const b = at(mask.shape.to);
+    return [{ id: 'a', ...a }, { id: 'b', ...b }];
+  }
+  const c = mask.shape.centre;
+  const { rx, ry } = mask.shape;
+  return [
+    { id: 'c', ...at(c) },
+    { id: 'e', ...at({ x: c.x + rx, y: c.y }) },
+    { id: 'w', ...at({ x: c.x - rx, y: c.y }) },
+    { id: 'n', ...at({ x: c.x, y: c.y - ry }) },
+    { id: 's', ...at({ x: c.x, y: c.y + ry }) },
+  ];
+}
+
+/** A dragged handle moved to `src` (source-normalised), or null when nothing changed. */
+function dragMask(masks: MaskLayer[], id: string, handle: string, src: Point): MaskLayer[] | null {
+  let changed = false;
+  const next = masks.map((m) => {
+    if (m.id !== id) return m;
+    const x = clamp01(src.x);
+    const y = clamp01(src.y);
+    if (m.shape.kind === 'linear') {
+      if (handle === 'a') {
+        changed = true;
+        return { ...m, shape: { ...m.shape, from: { x, y } } };
+      }
+      if (handle === 'b') {
+        changed = true;
+        return { ...m, shape: { ...m.shape, to: { x, y } } };
+      }
+      return m;
+    }
+    if (handle === 'c') {
+      changed = true;
+      return { ...m, shape: { ...m.shape, centre: { x, y } } };
+    }
+    if (handle === 'e' || handle === 'w') {
+      changed = true;
+      return { ...m, shape: { ...m.shape, rx: Math.max(0.01, Math.abs(x - m.shape.centre.x)) } };
+    }
+    if (handle === 'n' || handle === 's') {
+      changed = true;
+      return { ...m, shape: { ...m.shape, ry: Math.max(0.01, Math.abs(y - m.shape.centre.y)) } };
+    }
+    return m;
+  });
+  return changed ? next : null;
+}
+
+function MasksOverlay({ layout, mask, dpr }: { layout: Layout; mask: MaskLayer; dpr: number }) {
+  const at = viewOf(layout, dpr);
+  const handles = handlesOf(mask, layout, dpr);
+  let shape;
+  if (mask.shape.kind === 'linear') {
+    const a = at(mask.shape.from);
+    const b = at(mask.shape.to);
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const px = (-dy / len) * 40;
+    const py = (dx / len) * 40;
+    shape = (
+      <>
+        <line x1={a.x - px} y1={a.y - py} x2={a.x + px} y2={a.y + py} stroke="var(--accent)" strokeOpacity={0.55} strokeWidth={1} />
+        <line x1={b.x - px} y1={b.y - py} x2={b.x + px} y2={b.y + py} stroke="var(--accent)" strokeOpacity={0.55} strokeWidth={1} />
+        <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--accent)" strokeWidth={1.2} strokeDasharray="4 3" />
+      </>
+    );
+  } else {
+    const c = mask.shape.centre;
+    const points: string[] = [];
+    for (let i = 0; i < 48; ++i) {
+      const t = (i / 48) * Math.PI * 2;
+      const p = at({ x: c.x + Math.cos(t) * mask.shape.rx, y: c.y + Math.sin(t) * mask.shape.ry });
+      points.push(`${p.x},${p.y}`);
+    }
+    shape = <polygon points={points.join(' ')} fill="none" stroke="var(--accent)" strokeWidth={1.2} strokeDasharray="4 3" />;
+  }
+  return (
+    <svg className="mask-overlay" width="100%" height="100%" aria-hidden="true">
+      {shape}
+      {handles.map((h) => (
+        <circle key={h.id} cx={h.x} cy={h.y} r={4} fill="var(--selection-frame)" stroke="var(--accent)" strokeWidth={1.2} />
+      ))}
+      {mask.invert && <text x={handles[0]!.x + 8} y={handles[0]!.y - 8} fill="var(--accent)" fontSize={10}>invert</text>}
+    </svg>
   );
 }
 
