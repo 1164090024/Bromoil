@@ -131,14 +131,22 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   2.79e-5 超出 2e-5 的相对界（参考值 1.2347，差 2.79e-5）——只超 39%，判定为
   CPU 设备的精度边缘，不是逻辑错误；须在真实 GPU 上复测后再决定是否调界。
 - 上游文档说 14 个 CTest，实际是 20 个；以实际输出为准。
+- Windows：WSL 里用 MinGW 交叉编译出 `spektralab-host.exe`（195/195，仅依赖
+  `KERNEL32/SHELL32/WS2_32/msvcrt`），在 **AMD Radeon RX 9070** 上跑同一套 host smoke：
+  **0 失败**，`math_mode` 为 "precise product + fused fma"。
+- 平台差异：同一个 host smoke，Linux 构建接受 `overscan_active` 与
+  `date_imprint_active`，Windows 构建以 "no edge fonts" 拒绝。即胶片边缘/日期在 Linux
+  上可能是可用的，在 Windows 上不可用；v1 的界面按 `capabilities` 分平台显示，测试与
+  发布说明都要把这个差异写清楚。
 
 ### 4.3 待办
 
-- Windows：本机有 MSVC 2022，但没有 Vulkan SDK 与 glslang。两条路：装 Vulkan SDK
-  + glslang 后原生构建；或用 WSL 的 `build-windows-cross.sh` 产出 `spektralab-host.exe`。
+- Windows：本机已用 WSL 的 MinGW 交叉编译出 `spektralab-host.exe` 并通过真机 smoke；
+  桌面端尚未接真 host（下一步：`SPEKTRALAB_HOST_DIR` 指向 `build/host-win-x64`）。
 - 真机 RAW：需要一张 NEF/CR2/ARW 做 host smoke 与观感确认。
-- `desktop/`：`npm ci` + `npm run dev:mock` 先验证前端；接真 host 需要 staged host。
-- Rocky Linux 8.10 验证机的角色见 §7.3。
+- `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
+  host 的窗口验证待做。
+- Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。
 
 ---
 
@@ -201,7 +209,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 | 项 | 门槛 | 现状 |
 |---|---|---|
 | 引擎 CTest | 全绿（实际 20 个；lavapipe 上 19 过、negative_hue 差 2.79e-5 vs 2e-5 待真机判定） | G0 |
-| host smoke | 合成 PNG/TIFF + 一张真实 RAW，全方法 | G0 |
+| host smoke | 合成 PNG/TIFF + 一张真实 RAW，全方法 | Linux 0 失败；Windows 0 失败（RX 9070） |
 | 前端 | `npm run check`（typecheck + lint + vitest）与 Playwright | W2 |
 | 导出 | TIFF16/PNG/JPEG 内嵌 ICC，外部工具读回；画布 vs 文件 ΔE ≤2 | W5 |
 | 交互 | live ≤150 ms p95（12 MP）、preview ≤600 ms、45 MP 全画 ≤2.5 s | G0 实测后定 |
@@ -277,6 +285,7 @@ X11 + Wayland 都要过；colord 不可用时不承诺显示器 ICC；CJK 字体
 | R6 | 画布无显示器 ICC | 广色域屏偏色 | v1 明示；v1.1 用 3D LUT |
 | R7 | 45 MP 内存峰值 | 8 GB 机器 OOM | 先预览后全画、一次一帧；必要时磁盘中转 |
 | R8 | 范围膨胀 | 出现图库/胶片边缘 | 进 v1.1+；不插队 |
+| R8b | 平台功能不对称 | Linux 有胶片边缘/日期，Windows 没有 | 界面按 `capabilities` 分平台；发布说明逐条列出；测试按平台跑 |
 | R9 | 法务疏漏 | 发布缺源码或 NOTICE | 发布清单强制项；CI 检查 |
 | R10 | 单人中断 | 病假/春节 | 3 周缓冲；文档可交接 |
 

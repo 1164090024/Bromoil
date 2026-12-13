@@ -69,3 +69,9 @@ present per-node numbers that were not measured on the device.
 BaseOS/AppStream; `dnf install epel-release` first, then
 `webkit2gtk4.1-devel`. The host and the engine do not need it. A machine that
 only installed BaseOS will build the host and fail to start the window.
+
+**12. The same parameter can be accepted on one platform and refused on
+another.** `overscan_active` and `date_imprint_active` are accepted by the
+Linux build and refused by the Windows build ("no edge fonts"). Do not assume
+a capability from the UI: read `capabilities.backend.unsupported_features`
+per platform, and run the host smoke on both before claiming a feature.
