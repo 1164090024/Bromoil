@@ -94,3 +94,11 @@ sample; the kernel recomputes that breakpoint on the device, and NVIDIA's
 0.3 %. Two different NVIDIA cards produce the identical wrong value. Decide
 where the breakpoint is computed (constant versus device `pow`) before
 widening the tolerance.
+
+**16. The host can be ready before the webview is listening.** `onState`
+registers `listen()` asynchronously; `boot()` then reads `host_state` once. If
+the engine comes up inside that window, the ready event is delivered to nobody
+and the snapshot still says `starting`, so the canvas waits forever while the
+filmstrip (which issues requests) works. `boot()` polls until the phase leaves
+`starting`. A first run that works and a second that hangs is this race, not
+the image or the sidecar.

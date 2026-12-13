@@ -26,6 +26,10 @@ sync.
 | `desktop/src-tauri/src/main.rs` | `bromoil_lib::run()` | follows the library rename |
 | `engine/stage-host.sh` | reads the profile licences from `license/` and names the GPL text after Bromoil | upstream keeps those two files inside `modern_UI/`, which is not vendored |
 | `engine/build-linux.sh`, `build-windows-cross.sh`, `setup-deps.sh` | invoke their helper scripts with `bash` | a Windows checkout, a zip or a bundle loses the executable bit, and `"$here/stage-host.sh"` then fails with "permission denied" |
+| `desktop/scripts/copy-assets.mjs` | reads `assets/` instead of `modern_UI/.../Resources` | the macOS tree is not vendored |
+| `assets/` | stock catalogue, film covers and licence texts copied from upstream's bundle | the window reads them before Vite runs |
+| `desktop/src/state/session.ts` | `boot()` polls `host_state` until it leaves `starting` | the ready event can fire before `listen()` is live |
+| desktop strings (`session.ts`, `menus.ts`, `Dialogs.tsx`, `ExportPage.tsx`, `recipes.ts`, `lib.rs`, `host.rs`, i18n, `index.html`) | product name Bromoil; engine attribution kept | branding |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
 
 Renaming the internal identifiers (`SPEKTRALAB_*` environment variables, the
