@@ -44,7 +44,7 @@ jobs:
           python3 engine/tests/host_smoke.py \
             --host build/host-linux-x64/spektralab-host \
             --resources build/host-linux-x64/engine
-      - name: Known: negative_hue exceeds its bound on lavapipe
+      - name: "Known: negative_hue exceeds its bound on lavapipe"
         continue-on-error: true
         run: ctest --test-dir build/linux --output-on-failure -R 'spk_vulkan_negative_hue'
 
