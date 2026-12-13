@@ -19,18 +19,6 @@
 #
 set -euo pipefail
 
-echo "== tools =="
-. /etc/os-release && echo "$PRETTY_NAME"
-ldd --version | sed -n '1p'
-g++ --version | sed -n '1p'
-cmake --version | sed -n '1p'
-glslangValidator --version | sed -n '1,2p' || { echo "glslang missing (dnf install glslang)" >&2; exit 2; }
-python3 --version
-
-for tool in cmake ninja g++ glslangValidator python3; do
-  command -v "$tool" >/dev/null || { echo "missing $tool; see the header" >&2; exit 2; }
-done
-
 cd "$(dirname "$0")/.."
 
 # Prefer the distribution's CMake 3.x and ctest over a conda CMake 4.x, while
@@ -43,6 +31,18 @@ ln -sf /usr/bin/ctest "$shim/ctest" 2>/dev/null || true
 ln -sf "$(command -v ninja)" "$shim/ninja" 2>/dev/null || true
 export PATH="$shim:$PATH"
 
+echo "== tools =="
+. /etc/os-release && echo "$PRETTY_NAME"
+ldd --version | sed -n '1p'
+g++ --version | sed -n '1p'
+cmake --version | sed -n '1p'
+glslangValidator --version | sed -n '1,2p' || { echo "glslang missing (dnf install glslang)" >&2; exit 2; }
+python3 --version
+
+for tool in cmake ninja g++ glslangValidator python3; do
+  command -v "$tool" >/dev/null || { echo "missing $tool; see the header" >&2; exit 2; }
+done
+
 # Dependencies fetched elsewhere can be carried in build/deps; then the
 # GitHub clone setup-deps.sh performs is skipped, which matters on networks
 # that cannot reach GitHub.
@@ -52,7 +52,7 @@ if [[ -d build/deps/LibRaw-0.22.2 && -d build/deps/Vulkan-Headers ]]; then
 fi
 
 echo "== build =="
-./engine/build-linux.sh "${deps_args[@]}"
+bash ./engine/build-linux.sh "${deps_args[@]}"
 
 echo "== staged =="
 ls -la build/host-linux-x64/
