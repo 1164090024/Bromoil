@@ -24,7 +24,7 @@
 | D3 | 前端 | 上游 Tauri 2 桌面端（`desktop/`） | 复用已完成的界面、导出、撤销、边车与测试 |
 | D4 | 投入 | 1 人全职 | 阶段串行；插入需求必须换出等价工作 |
 | D5 | 仓库 | 独立仓库 + vendor drop，不 fork | 不带 208 MB 的 macOS 历史；同步可审阅 |
-| D6 | Linux 基线 | Ubuntu 24.04（glibc 2.39，WebKitGTK 4.1） | 22.04 用户走 AppImage/Flatpak；不再承诺更老发行版 |
+| D6 | Linux 基线 | Ubuntu 24.04 + Rocky Linux 10（EPEL 10 提供 webkit2gtk4.1） | 两者都是支持目标；22.04 用户走 AppImage/Flatpak |
 | D7 | v1 画布 | sRGB 8-bit；显示器 ICC 留 v1.1 | 上游现状；发布说明明示 |
 
 ---
@@ -106,7 +106,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 | W2 | 12-21 | 产品化 | 改名 Bromoil；CI 双平台；NOTICE/THIRD-PARTY；图标占位 | CI 绿；About 完整 |
 | W3–W4 | 12-28 | 真机 bring-up | Windows 真 GPU、Linux 真 GPU、Wayland/X11、HiDPI、WebView2/WebKitGTK | 开→改→导 全链路 |
 | W5–W6 | 01-11 | v1 收口 | 导出软打样到文件分辨率；画布 P3/sRGB；sidecar 冲突；批量；快捷键 | Playwright/Vitest 绿；ICC 读回正确 |
-| W7–W8 | 01-25 | 打包 | Windows NSIS；Linux deb + AppImage；文件关联；干净虚拟机验证 | 装/开/导/卸 |
+| W7–W8 | 01-25 | 打包 | Windows NSIS；Linux deb + rpm + AppImage；文件关联；干净虚拟机验证 | 装/开/导/卸 |
 | W9–W10 | 02-08 | 硬化 | 内存与泄漏、2 小时浸泡、驱动矩阵、诊断包、崩溃恢复 | 门禁全绿 |
 | W11 | 02-22 | 发布工程 | SBOM、源码 tarball、校验和、发布说明、v1.0-rc | rc 修补 |
 | W12–W13 | 03-01 | 缓冲 | 春节、驱动兼容、翻译校对 | v1.0 |
@@ -173,9 +173,10 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 ### P3 打包（W7–W8）
 
 - [ ] Windows NSIS（上游已配）：WebView2 bootstrapper、文件关联、安装模式、开始菜单
-- [ ] Linux deb + AppImage；桌面文件、MIME、AppStream 元数据
+- [ ] Linux deb + rpm + AppImage；桌面文件、MIME、AppStream 元数据
+- [ ] rpm 在 Rocky 10 上构建与安装（`rpmbuild`）；deb 在 Ubuntu 24.04
 - [ ] `desktop/scripts/package.mjs`：sidecar 与资源 staging 校验
-- [ ] 干净虚拟机：Win11、Ubuntu 24.04；AppImage 在 24.04 免依赖
+- [ ] 干净虚拟机：Win11、Ubuntu 24.04、Rocky 10；AppImage 在两者上免依赖
 - [ ] 签名：beta 自签；发布用证书（可延后）
 
 ### P4 硬化（W9–W10）
@@ -223,21 +224,30 @@ evergreen（安装包内置 bootstrapper）；NSIS per-user/per-machine；文件
 
 ### 7.2 Linux
 
-基线 Ubuntu 24.04（glibc 2.39、WebKitGTK 4.1）；deb 与 AppImage；X11 + Wayland；
-NVIDIA 535+ / Mesa 24+；colord 不可用时不承诺显示器 ICC；CJK 字体随包。
+支持两个发行版基线：
 
-### 7.3 Rocky Linux 8.10 验证机
+| | Ubuntu 24.04 | Rocky Linux 10 |
+|---|---|---|
+| glibc | 2.39 | 2.39（同代；先实测 24.04 产物能否直跑） |
+| 编译器 | GCC 13.3 | GCC 14 |
+| 窗口 | WebKitGTK 4.1 | `webkit2gtk4.1`（EPEL 10，2.48/2.50） |
+| 包 | deb + AppImage | rpm + AppImage |
+| 图形 | NVIDIA 535+ / Mesa 24+ | NVIDIA / Mesa（EL10） |
+| 注意 | — | GUI 依赖 EPEL；发布说明要写清 `dnf install epel-release` |
 
-角色：**引擎与 host 的第二验证机**，不是支持平台。
+X11 + Wayland 都要过；colord 不可用时不承诺显示器 ICC；CJK 字体随包。
 
-- 能做：从源码构建 engine + host；lavapipe 上跑 CTest 与 host smoke；验证老 GCC/CMake、
-  老 Vulkan loader 与文件系统行为；作为"非 Ubuntu"的构建回归。
-- 不能做：运行 24.04 构建的二进制（glibc 2.28 vs 2.39）；运行 Tauri 桌面端（EL8 没有
-  WebKitGTK 4.1）；因此不作为发布目标。
-- 需要：gcc-toolset（EL8 默认 GCC 8 不支持 C++20）、cmake ≥3.20、ninja、glslang、
-  Vulkan loader + lavapipe、python3。若 glslang 不可用，CMake 会退化为"仅可移植核心"，
-  那就不算通过。
-- 接入方式：SSH（首选）或人工执行脚本后回传输出。脚本见 `tools/g0-rocky.sh`。
+### 7.3 Rocky Linux 10 验证机
+
+角色：**第二支持平台 + 真机验证机**。
+
+- 能做：从源码构建 engine + host；lavapipe 与真实 GPU 上跑 20 个 CTest 与 host smoke；
+  构建并运行 Tauri 桌面端（EPEL 10 的 webkit2gtk4.1）；验证 rpm 包。
+- 不能做：无。它不再是"老系统"，glibc 与 24.04 同代；唯一门槛是 EPEL。
+- 需要：`epel-release`、gcc/g++、cmake、ninja、glslang、vulkan-loader、
+  mesa-vulkan-drivers、python3；GUI 另需 webkit2gtk4.1-devel、gtk3-devel、
+  librsvg2-devel、openssl-devel、libappindicator-gtk3-devel、Rust、Node。
+- 接入方式：SSH（首选）或人工执行 `tools/g0-rocky.sh` 后回传输出。
 
 ---
 
@@ -260,7 +270,8 @@ NVIDIA 535+ / Mesa 24+；colord 不可用时不承诺显示器 ICC；CJK 字体�
 |---|---|---|---|
 | R1 | 上游桌面端是开发中而非成品 | G0 打不开 RAW / 导出失败 | 仍走 A，W3–W6 加长；先修阻断项 |
 | R2 | 真实 Windows/GPU 未验证 | 花屏、host 崩溃 | W3 上真机；lavapipe 与三档 GPU 矩阵 |
-| R3 | WebKitGTK 4.1 限制发行版 | 22.04 用户装不上 | 基线 24.04；AppImage/Flatpak；发布说明 |
+| R3 | WebKitGTK 4.1 限制发行版 | 22.04 用户装不上 | 基线 24.04 + Rocky 10（EPEL）；AppImage/Flatpak；发布说明 |
+| R3b | Rocky 10 的 GUI 依赖 EPEL | 只装 BaseOS 的机器起不来窗口 | 发布说明第一节写 `dnf install epel-release`；rpm 声明依赖 |
 | R4 | WebView2 缺失 | Win10 装机后白屏 | bootstrapper；离线安装器选项 |
 | R5 | 上游 API 漂移 | 同步后编译或像素变化 | pin + 月度同步；同步前跑 G0 |
 | R6 | 画布无显示器 ICC | 广色域屏偏色 | v1 明示；v1.1 用 3D LUT |
@@ -273,7 +284,7 @@ NVIDIA 535+ / Mesa 24+；colord 不可用时不承诺显示器 ICC；CJK 字体�
 
 ## 10. 完成定义
 
-在干净的 Windows 11 与 Ubuntu 24.04 上：
+在干净的 Windows 11、Ubuntu 24.04 与 Rocky Linux 10 上：
 
 1. 安装，双击 RAW 打开；
 2. 换一组胶片/相纸，看到合理差异；

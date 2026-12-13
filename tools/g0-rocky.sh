@@ -1,32 +1,35 @@
 #!/usr/bin/env bash
-# Rocky Linux 8.10 verification: build the engine and host from source and run
-# the upstream tests. This machine is a second build/test target, not a
-# supported runtime: 24.04 binaries do not run on glibc 2.28, and EL8 has no
-# WebKitGTK 4.1 for the desktop app.
+# Rocky Linux 10 verification: build the engine and host from source, run the
+# upstream tests, and stage the host the desktop app expects.
 #
-#   sudo dnf install -y gcc-toolset-13 cmake ninja-build git python3 \
-#        vulkan-loader mesa-vulkan-drivers glslang
+# Rocky 10 is a supported target, not just a smoke test: it has glibc of the
+# same generation as Ubuntu 24.04, GCC 14, and EPEL 10 carries webkit2gtk4.1
+# for the Tauri window.
+#
+# One-time prerequisites:
+#   sudo dnf install -y epel-release
+#   sudo dnf install -y gcc gcc-c++ cmake ninja-build git python3 \
+#        glslang vulkan-loader mesa-vulkan-drivers
+#   # only to build the desktop app:
+#   sudo dnf install -y webkit2gtk4.1-devel gtk3-devel librsvg2-devel \
+#        openssl-devel libappindicator-gtk3-devel
+#   # Rust and Node from their upstream installers or dnf module streams.
+#
 #   sudo ./tools/g0-rocky.sh
 #
-# `glslang` may need EPEL. Without it CMake builds the portable core only,
-# which is not a pass.
 set -euo pipefail
-
-if [[ -f /opt/rh/gcc-toolset-13/enable ]]; then
-  # shellcheck disable=SC1091
-  source /opt/rh/gcc-toolset-13/enable
-else
-  echo "gcc-toolset-13 missing; EL8's GCC 8 cannot build C++20" >&2
-  exit 2
-fi
 
 echo "== tools =="
 . /etc/os-release && echo "$PRETTY_NAME"
 ldd --version | head -1
 g++ --version | head -1
 cmake --version | head -1
-glslangValidator --version | head -2 || { echo "glslang missing" >&2; exit 2; }
+glslangValidator --version | head -2 || { echo "glslang missing (dnf install glslang)" >&2; exit 2; }
 python3 --version
+
+for tool in cmake ninja g++ glslangValidator python3; do
+  command -v "$tool" >/dev/null || { echo "missing $tool; see the header" >&2; exit 2; }
+done
 
 cd "$(dirname "$0")/.."
 echo "== build =="
@@ -35,4 +38,10 @@ echo "== build =="
 echo "== staged =="
 ls -la build/host-linux-x64/
 file build/host-linux-x64/spektralab-host
+
+if command -v vulkaninfo >/dev/null; then
+  echo "== device =="
+  vulkaninfo --summary 2>/dev/null | sed -n '1,40p'
+fi
+
 echo "G0 ROCKY OK"

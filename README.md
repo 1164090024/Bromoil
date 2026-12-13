@@ -18,9 +18,10 @@ it on Windows and Linux, and ships it.
 ## Status
 
 Pre-release. The upstream engine and desktop app are vendored at
-`cb4a6ef` (2026-12-10, SpektraLab 2.4.3). Linux baseline is Ubuntu 24.04;
-Windows 10 22H2 and 11 on x64. The canvas is sRGB 8-bit in v1. What is being
-built, why, and what remains is in [`PLAN.md`](PLAN.md).
+`cb4a6ef` (2026-12-10, SpektraLab 2.4.3). Linux targets are Ubuntu 24.04 and
+Rocky Linux 10 (EPEL for the window's WebKitGTK); Windows 10 22H2 and 11 on
+x64. The canvas is sRGB 8-bit in v1. What is being built, why, and what
+remains is in [`PLAN.md`](PLAN.md).
 
 ## Layout
 

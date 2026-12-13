@@ -64,3 +64,8 @@ refuses to build without `build/host-<os>-x64/`; a frontend-only build is
 **10. The engine's node timings are only honest with a synchronous read.**
 Host-side timings are measured around the host call, not per kernel; do not
 present per-node numbers that were not measured on the device.
+
+**11. Rocky Linux 10's desktop window needs EPEL.** `webkit2gtk4.1` is not in
+BaseOS/AppStream; `dnf install epel-release` first, then
+`webkit2gtk4.1-devel`. The host and the engine do not need it. A machine that
+only installed BaseOS will build the host and fail to start the window.
