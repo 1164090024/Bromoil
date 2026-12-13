@@ -32,8 +32,27 @@ for tool in cmake ninja g++ glslangValidator python3; do
 done
 
 cd "$(dirname "$0")/.."
+
+# Prefer the distribution's CMake 3.x and ctest over a conda CMake 4.x, while
+# keeping whichever ninja is installed (conda's is fine). The upstream build
+# only asks for 3.20; a 4.x is untested here and not worth the risk on the
+# first run.
+shim="$(mktemp -d)"
+ln -sf /usr/bin/cmake "$shim/cmake" 2>/dev/null || true
+ln -sf /usr/bin/ctest "$shim/ctest" 2>/dev/null || true
+ln -sf "$(command -v ninja)" "$shim/ninja" 2>/dev/null || true
+export PATH="$shim:$PATH"
+
+# Dependencies fetched elsewhere can be carried in build/deps; then the
+# GitHub clone setup-deps.sh performs is skipped, which matters on networks
+# that cannot reach GitHub.
+deps_args=(--test)
+if [[ -d build/deps/LibRaw-0.22.2 && -d build/deps/Vulkan-Headers ]]; then
+  deps_args+=(--no-deps)
+fi
+
 echo "== build =="
-./engine/build-linux.sh --test
+./engine/build-linux.sh "${deps_args[@]}"
 
 echo "== staged =="
 ls -la build/host-linux-x64/
