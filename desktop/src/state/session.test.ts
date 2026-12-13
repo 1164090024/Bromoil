@@ -30,7 +30,7 @@ vi.mock('../platform', () => ({
   dirName: (p: string) => p,
 }));
 
-import { recomputeFilmFormat, sessionStore, setDecode, setGeometry, setParams, undo } from './session';
+import { applyLook, beginGesture, endGesture, jumpTo, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setParams, undo } from './session';
 import type { HelloResult } from '@shared/protocol';
 import { settingsStore } from './settings';
 import { newSidecar } from '@shared/sidecar';
@@ -41,13 +41,16 @@ beforeEach(() => {
   clock += 10_000;
   vi.spyOn(performance, 'now').mockReturnValue(clock);
   calls.length = 0;
+  const opened = newSidecar();
   sessionStore.setState({
     selection: '/x/a.cr2',
     engineSession: 's1',
     nativeSize: { width: 6000, height: 4000 },
-    sidecar: newSidecar(),
-    undo: [],
-    redo: [],
+    sidecar: opened,
+    history: [
+      { label: 'Open', params: opened.params, adjustments: opened.adjustments, geometry: opened.geometry, decode: opened.decode },
+    ],
+    historyIndex: 0,
     batchExporting: false,
   });
   settingsStore.getState().set('recalculateEffectsAfterCrop', true);
@@ -60,14 +63,14 @@ describe('the derived film format', () => {
     recomputeFilmFormat();
     const s = sessionStore.getState();
     expect(s.sidecar.params.filmFormatMM).toBeCloseTo(before, 3);
-    expect(s.undo).toHaveLength(0);
+    expect(s.history).toHaveLength(1);
   });
 
   it('rides along with the crop that moved it: one undo step, and undo restores both', async () => {
     const mm0 = sessionStore.getState().sidecar.params.filmFormatMM;
     setGeometry((g) => ({ ...g, crop: { x: 0.25, y: 0.25, width: 0.5, height: 0.5 } }));
     const s = sessionStore.getState();
-    expect(s.undo).toHaveLength(1);
+    expect(s.history).toHaveLength(2);
     expect(s.sidecar.params.filmFormatMM).not.toBeCloseTo(mm0, 3);
     undo();
     const u = sessionStore.getState();
@@ -78,7 +81,7 @@ describe('the derived film format', () => {
 
   it('a real edit still makes an undo step', () => {
     setParams((p) => ({ ...p, exposureCompensationEV: 1 }));
-    expect(sessionStore.getState().undo).toHaveLength(1);
+    expect(sessionStore.getState().history).toHaveLength(2);
   });
 });
 
@@ -88,7 +91,7 @@ describe('white balance at decode (R2)', () => {
   it('a decode edit is one undo step and re-decodes the session, then renders', async () => {
     sessionStore.setState({ hello, frameKind: 'raw' });
     setDecode((d) => ({ ...d, whiteBalance: 'Custom', temperature: 3200, tint: 0 }));
-    expect(sessionStore.getState().undo).toHaveLength(1);
+    expect(sessionStore.getState().history).toHaveLength(2);
     await vi.waitFor(() => expect(calls).toContain('redecode:{"white_balance":{"mode":"custom","temperature_k":3200,"tint":0},"half_size":true}'));
     await vi.waitFor(() => expect(calls.indexOf('render:live')).toBeGreaterThan(calls.findIndex((c) => c.startsWith('redecode'))));
     calls.length = 0;
@@ -102,5 +105,57 @@ describe('white balance at decode (R2)', () => {
     setDecode((d) => ({ ...d, whiteBalance: 'Custom', temperature: 3200 }));
     await vi.waitFor(() => expect(calls).toContain('render:live'));
     expect(calls.some((c) => c.startsWith('redecode'))).toBe(false);
+  });
+});
+
+describe('the history', () => {
+  it('coalesces a gesture into one step, and jumpTo walks both ways', () => {
+    beginGesture('Exposure');
+    setParams((p) => ({ ...p, exposureCompensationEV: 0.2 }));
+    setParams((p) => ({ ...p, exposureCompensationEV: 0.4 }));
+    endGesture();
+    let s = sessionStore.getState();
+    expect(s.history).toHaveLength(2);
+    expect(s.history[1]!.label).toBe('Exposure');
+
+    setParams((p) => ({ ...p, filmStock: 'kodak_ektar_100' }));
+    s = sessionStore.getState();
+    expect(s.history).toHaveLength(3);
+    expect(s.historyIndex).toBe(2);
+
+    jumpTo(0);
+    expect(sessionStore.getState().sidecar.params.exposureCompensationEV).toBe(0);
+    expect(sessionStore.getState().historyIndex).toBe(0);
+
+    jumpTo(2);
+    expect(sessionStore.getState().sidecar.params.filmStock).toBe('kodak_ektar_100');
+    expect(sessionStore.getState().historyIndex).toBe(2);
+  });
+
+  it('a new edit after stepping back drops the future', () => {
+    setParams((p) => ({ ...p, exposureCompensationEV: 1 }));
+    setParams((p) => ({ ...p, exposureCompensationEV: 2 }));
+    jumpTo(1);
+    beginGesture('Contrast');
+    setParams((p) => ({ ...p, exposureCompensationEV: 3 }));
+    endGesture();
+    const s = sessionStore.getState();
+    expect(s.history).toHaveLength(3);
+    expect(s.historyIndex).toBe(2);
+  });
+});
+
+describe('a saved look', () => {
+  it('changes both layers in one history step', () => {
+    const before = sessionStore.getState().sidecar.params.filmStock;
+    const params = { ...sessionStore.getState().sidecar.params, filmStock: 'kodak_ektar_100' };
+    const adjustments = { ...sessionStore.getState().sidecar.adjustments, enabled: true };
+    applyLook('Warm light', params, adjustments);
+    const s = sessionStore.getState();
+    expect(s.history.at(-1)!.label).toBe('Warm light');
+    expect(s.historyIndex).toBe(s.history.length - 1);
+    expect(s.sidecar.params.filmStock).toBe('kodak_ektar_100');
+    undo();
+    expect(sessionStore.getState().sidecar.params.filmStock).toBe(before);
   });
 });

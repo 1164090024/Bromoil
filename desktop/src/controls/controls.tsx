@@ -11,7 +11,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { clamp } from '@shared/params';
 import { settingsStore, useSettings } from '../state/settings';
-import { beginGesture } from '../state/session';
+import { beginGesture, endGesture, noteEdit } from '../state/session';
 import { Disclosure, Ellipsis, Reset } from './icons';
 
 // ------------------------------------------------------------------ Section
@@ -42,9 +42,18 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
         </span>
         {trailing && <span className="trailing">{trailing}</span>}
         {onReset && (
-          <button className="icon-btn" style={{ width: 18, height: 18 }} title={resetHelp} disabled={!resetEnabled || !!unsupported} onClick={onReset}>
+          <button
+            className="icon-btn"
+            style={{ width: 18, height: 18 }}
+            title={resetHelp}
+            disabled={!resetEnabled || !!unsupported}
+            onClick={() => {
+              noteEdit(title);
+              onReset();
+            }}
+          >
             <Reset />
-          </button>
+            </button>
         )}
         {menu && menu.length > 0 && (
           <DropdownMenu.Root>
@@ -56,7 +65,15 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
             <DropdownMenu.Portal>
               <DropdownMenu.Content className="menu" align="end" sideOffset={4}>
                 {menu.map((m) => (
-                  <DropdownMenu.Item key={m.label} className="menu-item" disabled={m.disabled} onSelect={m.onSelect}>
+                  <DropdownMenu.Item
+                    key={m.label}
+                    className="menu-item"
+                    disabled={m.disabled}
+                    onSelect={() => {
+                      noteEdit(m.label);
+                      m.onSelect();
+                    }}
+                  >
                     {m.checked !== undefined && <span className="check">{m.checked ? '✓' : ''}</span>}
                     {m.label}
                   </DropdownMenu.Item>
@@ -110,7 +127,7 @@ export function ScrubSlider(p: ScrubSliderProps) {
     const el = track.current!;
     el.setPointerCapture(e.pointerId);
     const r = el.getBoundingClientRect();
-    beginGesture();
+    beginGesture(label);
     // Click on the track jumps there; then the drag is relative.
     const v = lo + clamp((e.clientX - r.left) / r.width, 0, 1) * (hi - lo);
     const start = e.detail > 1 ? value : v;
@@ -132,6 +149,7 @@ export function ScrubSlider(p: ScrubSliderProps) {
   const onPointerUp = () => {
     if (drag.current) onCommit?.(value);
     drag.current = null;
+    endGesture();
   };
 
   const commitText = () => {
@@ -139,7 +157,7 @@ export function ScrubSlider(p: ScrubSliderProps) {
     const n = p.parse ? p.parse(text) : Number.parseFloat(text.replace(',', '.').replace(/[^0-9.+-eE]/g, ''));
     setText(null);
     if (n != null && Number.isFinite(n)) {
-      beginGesture();
+      noteEdit(label);
       onChange(clamp(n, lo, hi));
       onCommit?.(clamp(n, lo, hi));
     }
@@ -160,9 +178,10 @@ export function ScrubSlider(p: ScrubSliderProps) {
         onPointerCancel={onPointerUp}
         onDoubleClick={() => {
           if (disabled) return;
-          beginGesture();
+          beginGesture(label);
           onChange(zero);
           onCommit?.(zero);
+          endGesture();
         }}
         role="slider"
         aria-label={label}
@@ -194,7 +213,7 @@ export function ScrubSlider(p: ScrubSliderProps) {
           if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
             e.preventDefault();
             const step = snap ?? (hi - lo) / 100;
-            beginGesture();
+            noteEdit(label);
             const v = clamp(value + (e.key === 'ArrowUp' ? step : -step), lo, hi);
             onChange(v);
             setText(format(v));
@@ -219,7 +238,11 @@ export function ToggleRow(p: { label: string; sublabel?: string; on: boolean; on
     <div
       className={'row toggle-row' + (p.disabled ? ' disabled' : '')}
       title={p.disabled ? p.reason : undefined}
-      onClick={() => !p.disabled && p.onChange(!p.on)}
+      onClick={() => {
+        if (p.disabled) return;
+        noteEdit(p.label);
+        p.onChange(!p.on);
+      }}
       role="switch"
       aria-checked={p.on}
       aria-label={p.label}
@@ -236,7 +259,17 @@ export function ToggleRow(p: { label: string; sublabel?: string; on: boolean; on
 
 export function Checkbox(p: { on: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
-    <button className={'checkbox' + (p.on ? ' on' : '')} disabled={p.disabled} onClick={() => p.onChange(!p.on)} aria-label={p.label} role="checkbox" aria-checked={p.on} />
+    <button
+      className={'checkbox' + (p.on ? ' on' : '')}
+      disabled={p.disabled}
+      onClick={() => {
+        if (p.label) noteEdit(p.label);
+        p.onChange(!p.on);
+      }}
+      aria-label={p.label}
+      role="checkbox"
+      aria-checked={p.on}
+    />
   );
 }
 
@@ -281,7 +314,14 @@ export function PillMenu<T extends string | number>(p: {
             return (
               <div key={String(o.value)}>
                 {header && <DropdownMenu.Label className="menu-label">{header}</DropdownMenu.Label>}
-                <DropdownMenu.Item className="menu-item" disabled={o.disabled} onSelect={() => p.onChange(o.value)}>
+                <DropdownMenu.Item
+                  className="menu-item"
+                  disabled={o.disabled}
+                  onSelect={() => {
+                    if (p.label) noteEdit(p.label);
+                    p.onChange(o.value);
+                  }}
+                >
                   <span className="check">{o.value === p.value ? '✓' : ''}</span>
                   {o.label}
                   {o.badge && (
@@ -322,7 +362,10 @@ export function NumberField(p: { value: number; decimals: number; onCommit: (v: 
       onBlur={() => {
         if (text != null) {
           const n = Number.parseFloat(text.replace(',', '.'));
-          if (Number.isFinite(n)) p.onCommit(n);
+          if (Number.isFinite(n)) {
+            if (p.label) noteEdit(p.label);
+            p.onCommit(n);
+          }
           setText(null);
         }
       }}
@@ -343,7 +386,16 @@ export function SegmentedSwitch<T extends string>(p: { options: { value: T; labe
   return (
     <div className="segmented" role="tablist">
       {p.options.map((o) => (
-        <button key={o.value} className={o.value === p.value ? 'on' : ''} role="tab" aria-selected={o.value === p.value} onClick={() => p.onChange(o.value)}>
+        <button
+          key={o.value}
+          className={o.value === p.value ? 'on' : ''}
+          role="tab"
+          aria-selected={o.value === p.value}
+          onClick={() => {
+            noteEdit(o.label);
+            p.onChange(o.value);
+          }}
+        >
           {o.label}
           {o.marked && <span className="mark" title={o.markHelp} />}
         </button>

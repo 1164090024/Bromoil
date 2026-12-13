@@ -163,6 +163,16 @@ size instead of trusting the client's flag. `nativeSize` in the desktop follows
 the render it receives, while `sourceSize` keeps the file's dimensions for the
 title bar.
 
+**24. Every edit door must record a history step with the NEXT state.** The
+history stores the state *after* each step; `recordStep(kind, label, next)` is
+called before the store is updated, and a new mutator that writes `sidecar`
+directly is invisible to undo/redo. Controls name the step through
+`noteEdit(label)` (PillMenu, Checkbox, NumberField, stocks), `beginGesture(label)`
+/`endGesture()` (drags), or fall back to the changed key. Coalescing joins by
+gesture or by the same changed key within 600ms; a drag without
+`endGesture()` stays one step but the next click merges into it. `jumpTo`
+restores a step and truncates the future on the next edit.
+
 **23. A collapsed rail still owns its grid cells.** `.editor` is five
 columns (left, handle, canvas, handle, right); auto-placement assigns children
 in order. Rendering nothing for a collapsed rail or its handle moves the canvas

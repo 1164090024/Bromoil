@@ -89,9 +89,11 @@ rails and the filmstrip have drag handles (5px, `cursor: col-resize` /
 `ui2.settings`, clamped on load, and a double-click on a handle resets it.
 The handles are also `role="separator"` and take arrow keys.
 
-- The left rail's header is **Darkroom**, with two tabs under it: **Film &
-  paper** (navigator, clipboard, film, print) and **Scene & output** (film
-  edge, date back, crop, enlarger). The tab is remembered.
+- The left rail's header is **Darkroom**, with four tabs under it: **Film**
+  (navigator, clipboard, film, print), **Scene** (film edge, date back, crop,
+  enlarger), **Presets** (named looks) and **History** (the open frame's edit
+  steps, newest first; a row jumps to that state). The tab is remembered.
+- The crop tool draws the chosen guide (thirds, golden ratio, centre or none).
 - The top bar carries actions only, in groups: file (open, export), tools
   (select, crop), view (original, before/after, zoom) and the primary
   **Process** action; the document's facts live in the status bar.

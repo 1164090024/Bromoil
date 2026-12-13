@@ -51,11 +51,16 @@ export interface ViewState {
   cy: number;
 }
 
-export interface UndoEntry {
+export interface EditSnapshot {
   params: FilmParams;
   adjustments: Adjustments;
   geometry: Geometry;
   decode: DecodeSettings;
+}
+
+/** One step of the editing history: the state after the step, with its name. */
+export interface HistoryStep extends EditSnapshot {
+  label: string;
 }
 
 export interface SessionState {
@@ -98,8 +103,8 @@ export interface SessionState {
   comparing: boolean;
   comparePosition: number;
   // edits
-  undo: UndoEntry[];
-  redo: UndoEntry[];
+  history: HistoryStep[];
+  historyIndex: number;
   clipboard: SettingsClip | null;
   clipboardGroups: ClipboardGroup[];
   // pages
@@ -133,6 +138,8 @@ const INITIAL: SessionState = {
   developing: false,
   status: '',
   lastError: null,
+  history: [],
+  historyIndex: -1,
   tool: 'select',
   fitZoom: 1,
   canvasPx: { width: 1, height: 1 },
@@ -140,8 +147,6 @@ const INITIAL: SessionState = {
   showingOriginal: false,
   comparing: false,
   comparePosition: 0.5,
-  undo: [],
-  redo: [],
   clipboard: null,
   clipboardGroups: [...CLIPBOARD_GROUPS],
   exportOpen: false,
@@ -167,7 +172,15 @@ let wantedGen = 0;
 let inFlight = false;
 let fullTimer: ReturnType<typeof setTimeout> | null = null;
 let saveTimer: ReturnType<typeof setTimeout> | null = null;
-let lastUndoAt = 0;
+// One history step per gesture or quick run of the same edit; `kind` is the
+// field that changed, so two different sliders never merge.
+let editGroup: { kind: string; label: string; at: number; step: number } | null = null;
+let gestureOpen = false;
+let pendingLabel: string | null = null;
+/** The label the next state change should carry (a control's own caption). */
+export function noteEdit(label: string) {
+  pendingLabel = label;
+}
 let openGen = 0;
 const FULL_DELAY_MS = 400;
 
@@ -305,13 +318,68 @@ export async function flushSave(): Promise<void> {
   }
 }
 
-function pushUndo() {
+function firstChangedKey(a: object, b: object): string {
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (!jsonEqual((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k])) return k;
+  }
+  return '';
+}
+
+/** A readable fallback when the control did not name the edit itself. */
+function fallbackLabel(key: string): string {
+  if (/^(film|print|scanFilm|digitalIntermediate|noPrintProfile|edr)/i.test(key)) return tz('Film & paper', '胶片与相纸');
+  if (/^(printExposure|exposure|autoExposure|enlarger)/i.test(key)) return tz('Exposure', '曝光');
+  if (/^(grain|halation|leak|diffusion|lens|scanner|filter)/i.test(key)) return tz('Film effects', '胶片效果');
+  if (/^(sceneLatitude|camera|m_filter|y_filter|c_filter|dir_couplers)/i.test(key)) return tz('Scene', '场景');
+  return tz('Edit', '调整');
+}
+
+/**
+ * Append (or extend) the history step for a change that has just been
+ * computed. Within one gesture, or the same field within 600ms, the step is
+ * replaced so a drag stays one undo step.
+ */
+function recordStep(kind: string, label: string, next: EditSnapshot) {
+  const s = get();
   const now = performance.now();
-  if (now - lastUndoAt < 500) return;
-  lastUndoAt = now;
-  const sc = get().sidecar;
-  const undo = [...get().undo, { params: sc.params, adjustments: sc.adjustments, geometry: sc.geometry, decode: sc.decode }].slice(-60);
-  set({ undo, redo: [] });
+  const atEnd = s.historyIndex === s.history.length - 1;
+  const join = atEnd && editGroup && editGroup.kind === kind && (gestureOpen || now - editGroup.at < 600);
+  if (join && editGroup) {
+    const history = s.history.slice();
+    history[editGroup.step] = { label, ...next };
+    set({ history, historyIndex: editGroup.step });
+    editGroup.at = now;
+    return;
+  }
+  const history = s.history.slice(0, s.historyIndex + 1);
+  history.push({ label, ...next });
+  let index = history.length - 1;
+  if (history.length > 80) {
+    history.shift();
+    index -= 1;
+  }
+  set({ history, historyIndex: index });
+  editGroup = { kind, label, at: now, step: index };
+}
+
+/** A change is starting: label it and begin a new step. */
+export function beginGesture(label?: string) {
+  gestureOpen = true;
+  editGroup = null;
+  if (label) pendingLabel = label;
+}
+
+/** The change ended (pointer up, commit): the next edit starts a new step. */
+export function endGesture() {
+  gestureOpen = false;
+  editGroup = null;
+  pendingLabel = null;
+}
+
+function takeLabel(fallback: string): string {
+  const label = pendingLabel || fallback;
+  if (!gestureOpen) pendingLabel = null;
+  return label;
 }
 
 /** The single door for a Layer 1 edit. */
@@ -320,7 +388,12 @@ export function setParams(fn: (p: FilmParams) => FilmParams) {
   if (s.batchExporting) return;
   const next = fn(s.sidecar.params);
   if (jsonEqual(next, s.sidecar.params)) return;
-  pushUndo();
+  const key = firstChangedKey(s.sidecar.params, next) || 'params';
+  recordStep(
+    'params:' + key,
+    takeLabel(fallbackLabel(key)),
+    { params: next, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode },
+  );
   set({ sidecar: { ...get().sidecar, params: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
   scheduleSave();
   void requestPrint();
@@ -331,7 +404,12 @@ export function setAdjustments(fn: (a: Adjustments) => Adjustments) {
   const s = get();
   const next = fn(s.sidecar.adjustments);
   if (jsonEqual(next, s.sidecar.adjustments)) return;
-  pushUndo();
+  const key = firstChangedKey(s.sidecar.adjustments, next) || 'adjustments';
+  recordStep(
+    'adjust:' + key,
+    takeLabel(fallbackLabel(key)),
+    { params: s.sidecar.params, adjustments: next, geometry: s.sidecar.geometry, decode: s.sidecar.decode },
+  );
   set({ sidecar: { ...s.sidecar, adjustments: next } });
   scheduleSave();
 }
@@ -341,7 +419,14 @@ export function setGeometry(fn: (g: Geometry) => Geometry, opts: { coalesce?: bo
   const s = get();
   const next = fn(s.sidecar.geometry);
   if (jsonEqual(next, s.sidecar.geometry)) return;
-  if (!opts.coalesce) pushUndo();
+  const key = firstChangedKey(s.sidecar.geometry, next) || 'geometry';
+  if (opts.coalesce) gestureOpen = true;
+  recordStep(
+    'geometry:' + key,
+    takeLabel(fallbackLabel(key)),
+    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: next, decode: s.sidecar.decode },
+  );
+  if (opts.coalesce) gestureOpen = false;
   set({ sidecar: { ...s.sidecar, geometry: next }, savedGeometry: s.selection ? { ...s.savedGeometry, [s.selection]: next } : s.savedGeometry });
   scheduleSave();
   if (settingsStore.getState().recalculateEffectsAfterCrop) recomputeFilmFormat();
@@ -357,7 +442,11 @@ export function setDecode(fn: (d: DecodeSettings) => DecodeSettings) {
   if (s.batchExporting) return;
   const next = fn(s.sidecar.decode);
   if (jsonEqual(next, s.sidecar.decode)) return;
-  pushUndo();
+  recordStep(
+    'decode',
+    takeLabel(tz('White balance', '白平衡')),
+    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: next },
+  );
   set({ sidecar: { ...get().sidecar, decode: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
   scheduleSave();
   scheduleRedecode();
@@ -417,12 +506,7 @@ function isRawFrame(): boolean {
   return !!s.selection && isRawPath(s.selection);
 }
 
-export function beginGesture() {
-  pushUndo();
-  lastUndoAt = performance.now();
-}
-
-function restore(e: UndoEntry) {
+function restore(e: HistoryStep) {
   const s = get();
   const decodeMoved = !jsonEqual(e.decode, s.sidecar.decode);
   set({ sidecar: { ...s.sidecar, params: e.params, adjustments: e.adjustments, geometry: e.geometry, decode: e.decode } });
@@ -431,27 +515,61 @@ function restore(e: UndoEntry) {
   else void requestPrint();
 }
 
+/** Go to a step of the history (the panel's rows are these indices). */
+export function jumpTo(index: number) {
+  const s = get();
+  if (s.batchExporting || !s.selection || s.history.length === 0) return;
+  const i = Math.max(0, Math.min(s.history.length - 1, index));
+  if (i === s.historyIndex) return;
+  gestureOpen = false;
+  editGroup = null;
+  const step = s.history[i]!;
+  set({ historyIndex: i, status: tz(`History: ${step.label}`, `历史：${step.label}`) });
+  restore(step);
+}
+
 export function undo() {
   const s = get();
-  if (s.batchExporting || !s.selection) return;
-  const prev = s.undo[s.undo.length - 1];
-  if (!prev) return;
-  const cur = { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode };
-  set({ undo: s.undo.slice(0, -1), redo: [...s.redo, cur] });
-  lastUndoAt = 0;
-  restore(prev);
-  set({ status: tz(`Undo — ${get().undo.length} steps left.`, `撤销 — 还剩 ${get().undo.length} 步。`) });
+  jumpTo(s.historyIndex - 1);
 }
 
 export function redo() {
   const s = get();
+  jumpTo(s.historyIndex + 1);
+}
+
+/** Fold the past into the current state: one row, nothing to step back to. */
+export function clearHistory() {
+  const s = get();
+  if (!s.selection) return;
+  set({
+    history: [
+      {
+        label: tz('Current', '当前'),
+        params: s.sidecar.params,
+        adjustments: s.sidecar.adjustments,
+        geometry: s.sidecar.geometry,
+        decode: s.sidecar.decode,
+      },
+    ],
+    historyIndex: 0,
+  });
+  editGroup = null;
+  gestureOpen = false;
+}
+
+/** A preset or another whole-look change: both layers, one step. */
+export function applyLook(label: string, params: FilmParams, adjustments: Adjustments) {
+  const s = get();
   if (s.batchExporting || !s.selection) return;
-  const next = s.redo[s.redo.length - 1];
-  if (!next) return;
-  const cur = { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode };
-  set({ redo: s.redo.slice(0, -1), undo: [...s.undo, cur] });
-  lastUndoAt = 0;
-  restore(next);
+  if (jsonEqual(params, s.sidecar.params) && jsonEqual(adjustments, s.sidecar.adjustments)) return;
+  recordStep('look', label, { params, adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode });
+  set({
+    sidecar: { ...s.sidecar, params, adjustments, state: s.sidecar.state === 'processed' ? 'stale' : s.sidecar.state },
+    status: tz(`Applied ${label}`, `已应用：${label}`),
+  });
+  scheduleSave();
+  void requestPrint();
 }
 
 // ------------------------------------------------------------ film format
@@ -643,8 +761,16 @@ export async function select(path: string): Promise<void> {
     metadata: null,
     frameKind: null,
     badge: null,
-    undo: [],
-    redo: [],
+    history: [
+      {
+        label: tz('Open', '打开'),
+        params: sidecar.params,
+        adjustments: sidecar.adjustments,
+        geometry: sidecar.geometry,
+        decode: sidecar.decode,
+      },
+    ],
+    historyIndex: 0,
     imageVersion: get().imageVersion + 1,
     view: { fit: true, zoom: 1, cx: 0.5, cy: 0.5 },
     showingOriginal: false,

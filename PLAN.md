@@ -215,6 +215,12 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   状态栏（`StatusBar.tsx`，可复制、可收起胶片条）；左栏拆成“胶片与相纸 /
   场景与输出”两个页签并记忆；Space 查看原图在失焦/页面隐藏时复位。前端
   `npm run check` 57 测试通过；未打包，按计划里程碑再出安装包。
+- **P2 编辑闭环**：编辑历史从两条 undo 栈改成“状态快照 + 标签”的单一历史
+  （`history/historyIndex`，`jumpTo`、`clearHistory`，手势内合并为一步）；
+  预设面板可保存/应用/重命名/更新/删除，存于 `ui2.presets`，应用时 params 与
+  adjustments 作为一步；左栏新增“预设 / 历史”两个页签；裁剪网格可选
+  三分 / 黄金分割 / 中心 / 无。`npm run check` 66 测试通过（新增 6 项
+  settings、5 项 presets、2 项 history/applyLook 覆盖）。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。

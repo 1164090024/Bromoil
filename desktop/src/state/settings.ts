@@ -15,8 +15,12 @@ export const INTERFACE_SCALES: InterfaceScale[] = [100, 115, 130];
 export const PREVIEW_EDGES = [3840, 2560, 1920, 1080] as const;
 
 /** What the left rail shows under its navigator. */
-export type LeftTab = 'film' | 'scene';
-export const LEFT_TAB_ORDER: LeftTab[] = ['film', 'scene'];
+export type LeftTab = 'film' | 'scene' | 'presets' | 'history';
+export const LEFT_TAB_ORDER: LeftTab[] = ['film', 'scene', 'presets', 'history'];
+
+/** The crop tool's guide. */
+export type CropGrid = 'thirds' | 'golden' | 'center' | 'none';
+export const CROP_GRIDS: CropGrid[] = ['thirds', 'golden', 'center', 'none'];
 
 /** The rails and the filmstrip are draggable; these are the clamps (CSS px). */
 export const LEFT_WIDTH: [number, number] = [200, 360];
@@ -43,6 +47,7 @@ export interface Settings {
   rightWidth: number;
   filmstripHeight: number;
   leftTab: LeftTab;
+  cropGrid: CropGrid;
   collapsedSections: Record<string, boolean>;
   lastFolder: string | null;
   settingsPage: 'general' | 'rendering' | 'diagnostics';
@@ -65,6 +70,7 @@ export const SETTINGS_DEFAULT: Settings = {
   rightWidth: 288,
   filmstripHeight: 132,
   leftTab: 'film',
+  cropGrid: 'thirds',
   collapsedSections: {},
   lastFolder: null,
   settingsPage: 'general',
@@ -91,6 +97,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
     s.rightWidth = clampTo(s.rightWidth, RIGHT_WIDTH, SETTINGS_DEFAULT.rightWidth);
     s.filmstripHeight = clampTo(s.filmstripHeight, FILMSTRIP_HEIGHT, SETTINGS_DEFAULT.filmstripHeight);
     if (!LEFT_TAB_ORDER.includes(s.leftTab)) s.leftTab = SETTINGS_DEFAULT.leftTab;
+    if (!CROP_GRIDS.includes(s.cropGrid)) s.cropGrid = SETTINGS_DEFAULT.cropGrid;
     return s;
   } catch {
     return SETTINGS_DEFAULT;

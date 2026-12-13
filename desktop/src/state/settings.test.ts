@@ -49,6 +49,10 @@ describe('workspace settings', () => {
     expect([s.leftWidth, s.rightWidth, s.filmstripHeight, s.leftTab]).toEqual([300, 320, 160, 'scene']);
   });
 
+  it('an unknown crop guide falls back to thirds', () => {
+    expect(loadSettings(memory({ [KEY]: JSON.stringify({ cropGrid: 'spiral' }) })).cropGrid).toBe('thirds');
+  });
+
   it('persists a width and a section fold', async () => {
     const storage = memory();
     const store = createSettingsStore(storage);

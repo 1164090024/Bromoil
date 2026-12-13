@@ -189,6 +189,148 @@ input {
   color: var(--text);
 }
 
+/* --------------------------------------------------------- presets, history */
+
+.panel-section {
+  padding: 8px 10px 12px var(--row-inset);
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 24px;
+}
+.panel-title {
+  flex: 1;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.panel-count {
+  font-size: var(--fs-small);
+  color: var(--dim);
+}
+.rail-empty {
+  margin: 8px 10px 8px var(--row-inset);
+  font-size: var(--fs-small);
+  color: var(--dim);
+  line-height: 1.5;
+}
+.preset-save {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 8px;
+}
+.rail-input {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--rule);
+  background: var(--field);
+  color: var(--text);
+  font-size: var(--fs-small);
+}
+.rail-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+.rail-input:disabled {
+  opacity: var(--disabled-opacity);
+}
+.preset-save .btn {
+  height: 22px;
+  padding: 0 10px;
+  font-size: var(--fs-small);
+}
+.preset-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.preset-row {
+  display: flex;
+  align-items: center;
+  border-radius: var(--radius-sm);
+}
+.preset-row:hover {
+  background: var(--pill);
+}
+.preset-apply {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  text-align: left;
+  font-size: var(--fs-small);
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.preset-menu {
+  width: 20px;
+  height: 20px;
+  opacity: 0;
+}
+.preset-row:hover .preset-menu,
+.preset-menu:focus-visible {
+  opacity: 1;
+}
+.history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 4px;
+}
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 23px;
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-small);
+  color: var(--dim);
+  text-align: left;
+}
+.history-row:hover {
+  background: var(--pill);
+  color: var(--text);
+}
+.history-row.current {
+  background: var(--accent-soft);
+  color: var(--text);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+.history-row.future {
+  opacity: 0.5;
+}
+.history-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+  flex: none;
+}
+.history-row.current .history-dot {
+  background: var(--accent);
+  opacity: 1;
+}
+.history-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-now {
+  font-size: 8px;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
 /* -------------------------------------------------------------- status bar */
 
 .status-bar {

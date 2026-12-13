@@ -4,7 +4,7 @@
 
 import { useRef, useState } from 'react';
 import { type CurveChannel, evaluateCurve, insertPoint, movePoint, removePoint } from '@shared/adjustments';
-import { beginGesture, setAdjustments, useSession } from '../state/session';
+import { beginGesture, endGesture, setAdjustments, useSession } from '../state/session';
 import { useOutput } from '../canvas/output';
 import { computeHistogram } from '../canvas/histogram';
 import { t } from '../i18n';
@@ -89,6 +89,7 @@ export function CurveEditor({ channel }: { channel: CurveChannel }) {
           drag.current = null;
           // Dragged well off the plot: the point goes.
           if (i != null && (p.y < -0.1 || p.y > 1.1)) set((c) => removePoint(c, i));
+          endGesture();
         }}
         onDoubleClick={(e) => {
           const i = near(at(e as unknown as React.PointerEvent));

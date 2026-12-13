@@ -35,8 +35,10 @@ import {
 } from '@shared/geometry';
 import { clamp } from '@shared/params';
 import { useOutput } from '../canvas/output';
-import { settingsStore, useSettings } from '../state/settings';
+import { settingsStore, useSettings, type CropGrid } from '../state/settings';
 import { StockList } from './StockList';
+import { HistoryPanel } from './HistoryPanel';
+import { PresetsPanel } from './PresetsPanel';
 import { unsupportedReason } from './gate';
 
 export function LeftRail() {
@@ -45,23 +47,37 @@ export function LeftRail() {
     <aside className="rail left" data-testid="left-rail">
       <div className="rail-header">{tz('Darkroom', '暗房')}</div>
       <div className="rail-tabs" role="tablist" aria-label={tz('Darkroom sections', '暗房面板')}>
-        <button role="tab" aria-selected={tab === 'film'} className={tab === 'film' ? 'on' : ''} onClick={() => settingsStore.getState().set('leftTab', 'film')}>
-          {tz('Film & paper', '胶片与相纸')}
-        </button>
-        <button role="tab" aria-selected={tab === 'scene'} className={tab === 'scene' ? 'on' : ''} onClick={() => settingsStore.getState().set('leftTab', 'scene')}>
-          {tz('Scene & output', '场景与输出')}
-        </button>
+        {(
+          [
+            ['film', tz('Film', '胶片'), tz('Film & paper', '胶片与相纸')],
+            ['scene', tz('Scene', '场景'), tz('Scene & output', '场景与输出')],
+            ['presets', tz('Presets', '预设'), tz('Presets', '预设')],
+            ['history', tz('History', '历史'), tz('History', '历史')],
+          ] as const
+        ).map(([id, short, title]) => (
+          <button
+            key={id}
+            role="tab"
+            title={title}
+            aria-selected={tab === id}
+            className={tab === id ? 'on' : ''}
+            onClick={() => settingsStore.getState().set('leftTab', id)}
+          >
+            {short}
+          </button>
+        ))}
       </div>
       <div className="hairline" />
       <div className="rail-scroll">
-        <NavigatorSection />
-        {tab === 'film' ? (
+        {(tab === 'film' || tab === 'scene') && <NavigatorSection />}
+        {tab === 'film' && (
           <>
             <ClipboardSection />
             <FilmSection />
             <PrintSection />
           </>
-        ) : (
+        )}
+        {tab === 'scene' && (
           <>
             <FilmEdgeSection />
             <DateBackSection />
@@ -69,6 +85,8 @@ export function LeftRail() {
             <EnlargerSection />
           </>
         )}
+        {tab === 'presets' && <PresetsPanel />}
+        {tab === 'history' && <HistoryPanel />}
       </div>
     </aside>
   );
@@ -340,6 +358,7 @@ function PrintSection() {
 function CropSection() {
   const g = useSession((s) => s.sidecar.geometry);
   const native = useSession((s) => s.nativeSize);
+  const grid = useSettings((s) => s.cropGrid);
   const size = native ?? { width: 3000, height: 2000 };
   const out = native ? outputSize(g, native) : null;
   const portrait = aspectIsPortrait(g.aspect);
@@ -380,6 +399,21 @@ function CropSection() {
         onChange={(v) => setGeometry((q) => straightened(q, v, size), { coalesce: true })}
         testId="straighten"
       />
+      <div className="row">
+        <span className="row-label">{tz('Grid', '网格')}</span>
+        <PillMenu<CropGrid>
+          fill
+          value={grid}
+          options={[
+            { value: 'thirds', label: tz('Thirds', '三分') },
+            { value: 'golden', label: tz('Golden ratio', '黄金分割') },
+            { value: 'center', label: tz('Centre', '中心') },
+            { value: 'none', label: tz('None', '无') },
+          ]}
+          onChange={(v) => settingsStore.getState().set('cropGrid', v)}
+          testId="crop-grid"
+        />
+      </div>
       <div className="row">
         <span className="row-label">{t('cropRotate')}</span>
         <button className="icon-btn" title={tz('Rotate Left (Ctrl+Alt+[)', '向左旋转（Ctrl+Alt+[）')} onClick={() => setGeometry((q) => turned(q, -1))}>

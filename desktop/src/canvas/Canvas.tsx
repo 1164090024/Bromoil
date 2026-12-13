@@ -30,6 +30,7 @@ import { GLRenderer, type DrawState } from './glRenderer';
 import { frameImages } from '../state/frames';
 import {
   beginGesture,
+  endGesture,
   noteFitZoom,
   noteCanvasPx,
   sessionStore,
@@ -41,6 +42,7 @@ import {
 } from '../state/session';
 import { HistogramOverlay, histogramOf, type Histogram } from './histogram';
 import { publishOutput } from './output';
+import { useSettings, type CropGrid } from '../state/settings';
 import { useI18n } from '../i18n';
 
 // Matches --ground (#050506): the space around the print in the Linear palette.
@@ -104,6 +106,7 @@ export function Canvas() {
   const comparePosition = useSession((s) => s.comparePosition);
   const showingOriginal = useSession((s) => s.showingOriginal);
   const badge = useSession((s) => s.badge);
+  const cropGrid = useSettings((s) => s.cropGrid);
   const selection = useSession((s) => s.selection);
   const batch = useSession((s) => s.batchExporting);
   const exportOpen = useSession((s) => s.exportOpen);
@@ -317,6 +320,7 @@ export function Canvas() {
 
   const onPointerUp = () => {
     drag.current = null;
+    endGesture();
   };
 
   const onWheel = (e: React.WheelEvent) => {
@@ -382,7 +386,7 @@ export function Canvas() {
       <canvas ref={canvas} className="canvas-gl" />
       {glError && <div className="canvas-message">{tz('This display cannot draw the picture (WebGL2): ', '此显示无法绘制画面（WebGL2）：') + glError}</div>}
       {!selection && !glError && <div className="canvas-message">{tz('Open a folder or drop photographs here (Ctrl+O).', '打开文件夹或把照片拖到这里（Ctrl+O）。')}</div>}
-      {layout && cropping && <CropOverlay layout={layout} geometry={geometry} dpr={size.dpr} />}
+      {layout && cropping && <CropOverlay layout={layout} geometry={geometry} dpr={size.dpr} grid={cropGrid} />}
       {layout && comparing && !cropping && (
         <div
           className="compare-line"
@@ -422,7 +426,7 @@ export function isTyping(t: EventTarget | null): boolean {
   return false;
 }
 
-function CropOverlay({ layout, geometry, dpr }: { layout: Layout; geometry: Geometry; dpr: number }) {
+function CropOverlay({ layout, geometry, dpr, grid }: { layout: Layout; geometry: Geometry; dpr: number; grid: CropGrid }) {
   const toView = (s: Point) => {
     const o = outputPoint(layout.display, s, layout.native);
     return { x: (layout.offset.x + o.x * layout.outSize.width) / dpr, y: (layout.offset.y + o.y * layout.outSize.height) / dpr };
@@ -430,9 +434,10 @@ function CropOverlay({ layout, geometry, dpr }: { layout: Layout; geometry: Geom
   const g = geometry;
   const at = (fx: number, fy: number) => toView(rotated(g, { x: g.crop.x + g.crop.width * fx, y: g.crop.y + g.crop.height * fy }, layout.native));
   const corners = [at(0, 0), at(1, 0), at(1, 1), at(0, 1)];
+  const guide = grid === 'golden' ? [0.382, 0.618] : grid === 'center' ? [0.5] : [1 / 3, 2 / 3];
   const lines: [Point, Point][] = [];
-  for (const t of [1 / 3, 2 / 3]) {
-    lines.push([at(t, 0), at(t, 1)], [at(0, t), at(1, t)]);
+  if (grid !== 'none') {
+    for (const t of guide) lines.push([at(t, 0), at(t, 1)], [at(0, t), at(1, t)]);
   }
   void centre;
   return (

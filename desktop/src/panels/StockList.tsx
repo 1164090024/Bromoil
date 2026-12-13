@@ -1,3 +1,5 @@
+import { noteEdit } from '../state/session';
+
 // StockList.tsx — the film and paper lists: group headers, a rounded white
 // selection, the orange CINE pill, a cover where the catalogue has one.
 
@@ -27,7 +29,11 @@ export function StockList({ rows, selected, onSelect, testId }: { rows: StockRow
             aria-disabled={r.disabled}
             className={'stock-row' + (r.id === selected ? ' selected' : '') + (r.disabled ? ' disabled' : '')}
             title={r.disabled ? (r.reason ?? undefined) : r.name}
-            onClick={() => !r.disabled && onSelect(r.id)}
+            onClick={() => {
+              if (r.disabled) return;
+              noteEdit(r.name);
+              onSelect(r.id);
+            }}
             data-stock={r.id}
           >
             <span className="name">{r.name}</span>
