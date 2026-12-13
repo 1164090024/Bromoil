@@ -21,10 +21,10 @@ set -euo pipefail
 
 echo "== tools =="
 . /etc/os-release && echo "$PRETTY_NAME"
-ldd --version | head -1
-g++ --version | head -1
-cmake --version | head -1
-glslangValidator --version | head -2 || { echo "glslang missing (dnf install glslang)" >&2; exit 2; }
+ldd --version | sed -n '1p'
+g++ --version | sed -n '1p'
+cmake --version | sed -n '1p'
+glslangValidator --version | sed -n '1,2p' || { echo "glslang missing (dnf install glslang)" >&2; exit 2; }
 python3 --version
 
 for tool in cmake ninja g++ glslangValidator python3; do

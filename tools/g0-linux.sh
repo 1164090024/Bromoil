@@ -22,9 +22,9 @@ fi
 
 echo "== tools =="
 . /etc/os-release && echo "$PRETTY_NAME"
-cmake --version | head -1
-g++ --version | head -1
-glslangValidator --version | head -2
+cmake --version | sed -n '1p'
+g++ --version | sed -n '1p'
+glslangValidator --version | sed -n '1,2p'
 python3 --version
 
 cd /mnt/e/Bromoil
