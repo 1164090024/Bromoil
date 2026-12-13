@@ -4,6 +4,7 @@
 // Selection is orange, not grey (Capture One's convention).
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { useState } from 'react';
 import { BeforeAfter, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../controls/icons';
 import { t, tz } from '../i18n';
 import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
@@ -21,6 +22,7 @@ export function TopBar() {
   const original = useSession((s) => s.showingOriginal);
   const comparing = useSession((s) => s.comparing);
   const status = useSession((s) => s.status);
+  const [copied, setCopied] = useState(false);
   const view = useSession((s) => s.view);
   const native = useSession((s) => s.nativeSize);
   const hello = useSession((s) => s.hello);
@@ -63,10 +65,25 @@ export function TopBar() {
       <button className={'action-pill' + (original ? ' active' : '')} disabled={!selection} onClick={() => setOriginal(!original)} title={tz('Show the camera’s own rendering, before any film simulation (Space, while held).', '显示相机自身的渲染，未经胶片模拟（按住空格键）。')}>
         {t('actionOriginal')}
       </button>
-      <span className="bar-status" data-testid="status" title={status || info}>
-        {developing ? '⏳ ' : ''}
-        {status || info}
-      </span>
+      <button
+        type="button"
+        className="bar-status"
+        data-testid="status"
+        title={status || info}
+        style={{ background: 'none', border: 0, color: 'inherit', font: 'inherit', padding: 0, textAlign: 'left', cursor: 'pointer' }}
+        onClick={() => {
+          const text = status || info;
+          if (!text) return;
+          const written = navigator.clipboard?.writeText(text);
+          if (!written) return;
+          void written.then(() => {
+            setCopied(true);
+            window.setTimeout(() => setCopied(false), 1200);
+          });
+        }}
+      >
+        {copied ? tz('Copied', '已复制') : `${developing ? '⏳ ' : ''}${status || info}`}
+      </button>
       <button className={'icon-btn' + (comparing ? ' active' : '')} style={{ width: 34 }} disabled={!selection} onClick={toggleCompare} title={t('helpBeforeAfter') + ' (Y)'}>
         <BeforeAfter />
       </button>
