@@ -223,7 +223,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 ### P3 打包（W7–W8）
 
 - [ ] Windows NSIS（上游已配）：WebView2 bootstrapper、文件关联、安装模式、开始菜单
-- [ ] 安装模式：发布用 `both`（交互选择）；脚本化部署另出一个 `perMachine`，否则 `/D` 被忽略
+- [ ] 安装模式：发布用 `both`（交互选择）；脚本化部署用 `npm run package:win-machine`（perMachine，`/D` 生效）
 - [ ] Linux deb + rpm + AppImage；桌面文件、MIME、AppStream 元数据
 - [ ] rpm 在 Rocky 10 上构建与安装（`rpmbuild`）；deb 在 Ubuntu 24.04
 - [ ] `desktop/scripts/package.mjs`：sidecar 与资源 staging 校验

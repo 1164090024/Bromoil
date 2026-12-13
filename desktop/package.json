@@ -26,7 +26,8 @@
     "gen:icons": "node scripts/gen-icons.mjs",
     "gen:assets": "node scripts/copy-assets.mjs",
     "package:linux": "node scripts/package.mjs linux",
-    "package:win": "node scripts/package.mjs win"
+    "package:win": "node scripts/package.mjs win",
+    "package:win-machine": "node scripts/package.mjs win-machine"
   },
   "dependencies": {
     "@radix-ui/react-context-menu": "^2.3.7",

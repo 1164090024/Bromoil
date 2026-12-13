@@ -119,7 +119,7 @@ MultiUser macro resets `$INSTDIR` for the mode it picks (Program Files, or
 C: anyway. For a scripted deployment build the installer with
 `"nsis": { "installMode": "perMachine" }` (or `currentUser`); per-machine
 accepts `/D`. The shipped installer stays `both` so an interactive user can
-choose, and the docs must say which one a deployment should use.
+choose; `npm run package:win-machine` builds the deployable variant.
 
 **19. A YAML step name with a second colon breaks the whole workflow.**
 `- name: Known: negative_hue ...` is parsed as a mapping inside a scalar; the

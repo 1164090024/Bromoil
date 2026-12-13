@@ -75,6 +75,11 @@ const TARGETS = {
         },
 };
 
+// Same build as `win`, but the NSIS installer is per-machine: `both` mode's
+// MultiUser macro overrides /D in a silent install (AGENTS.md trap 18), and a
+// scripted deployment needs the directory it asked for.
+if (TARGETS.win) TARGETS['win-machine'] = { ...TARGETS.win, machine: true, out: 'windows-machine' };
+
 function die(msg) {
   console.error(`package: ${msg}`);
   process.exit(1);
@@ -97,6 +102,7 @@ function stage(t) {
     bundle: {
       externalBin: ['binaries/spektralab-host'],
       resources: { 'host-staging/engine': 'host/engine', 'host-staging/licenses': 'host/licenses' },
+      ...(t.machine ? { windows: { nsis: { installMode: 'perMachine' } } } : {}),
     },
   };
   const confPath = join(tauriDir, 'tauri.bundle.json');

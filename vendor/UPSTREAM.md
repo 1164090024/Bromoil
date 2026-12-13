@@ -34,6 +34,7 @@ sync.
 | `engine/tests/host_smoke.py` | checks `devices` after `memory_report` | the method is part of the protocol |
 | `desktop/src-tauri/src/{host,lib}.rs` | `host_restart(device)` and `--device` on the spawned host | pin a GPU without an environment variable |
 | `desktop/src/state/settings.ts`, `desktop/src/host/*.ts`, `desktop/src/windows/Dialogs.tsx`, `desktop/src/state/session.ts` | the Graphics card setting, applied at boot | multi-GPU machines can pick a compute card |
+| `desktop/scripts/package.mjs`, `desktop/package.json` | `win-machine` target: the same build with a per-machine NSIS installer | `both` ignores `/D` when silent (`npm run package:win-machine`) |
 | desktop strings (`session.ts`, `menus.ts`, `Dialogs.tsx`, `ExportPage.tsx`, `recipes.ts`, `lib.rs`, `host.rs`, i18n, `index.html`) | product name Bromoil; engine attribution kept | branding |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
 
