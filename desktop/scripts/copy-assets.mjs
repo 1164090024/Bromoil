@@ -1,14 +1,15 @@
 // copy-assets.mjs — the macOS app's data the interface reads, copied into
 // `public/assets/` (generated, gitignored) before `vite` runs:
 //   StockCatalog.json, the film covers, the licence texts.
-// One source of truth: edit them under modern_UI/, not here.
+// One source of truth: the vendored assets/ directory at the repository root
+// (upstream keeps them under modern_UI/, which this repository does not vendor).
 
 import { cpSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const app = resolve(here, '../../modern_UI/Spektrafilm/Spektrafilm/Resources');
+const app = resolve(here, '../../assets');
 const out = resolve(here, '../public/assets');
 mkdirSync(out, { recursive: true });
 cpSync(resolve(app, 'StockCatalog.json'), resolve(out, 'StockCatalog.json'));

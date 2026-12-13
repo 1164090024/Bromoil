@@ -17,3 +17,6 @@ Thumbs.db
 
 # upstream checkout used by tools/sync-upstream.ps1
 .upstream/
+
+samples/
+desktop/public/assets/
