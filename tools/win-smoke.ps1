@@ -13,7 +13,8 @@ param(
     [string]$HostDir = "build\host-win-x64",
     [string]$Exe = "desktop\src-tauri\target\debug\bromoil.exe",
     [string]$Shot = (Join-Path $env:TEMP "bromoil-window.png"),
-    [int]$WaitSeconds = 12
+    [int]$WaitSeconds = 12,
+    [switch]$KeepOpen
 )
 
 $ErrorActionPreference = "Stop"
@@ -69,3 +70,8 @@ Write-Host "window handle: $($proc.MainWindowHandle)"
 Write-Host "screenshot:    $Shot"
 Write-Host "stderr tail:"
 if (Test-Path $stderr) { Get-Content $stderr -Tail 15 }
+
+if (-not $KeepOpen) {
+    Stop-Process -Id $proc.Id -ErrorAction SilentlyContinue
+    Write-Host "closed (pass -KeepOpen to leave the window up)"
+}

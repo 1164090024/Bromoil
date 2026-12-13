@@ -516,7 +516,7 @@ export async function openPaths(paths: string[]) {
   try {
     const entries = await platform().expandPaths(paths);
     if (!entries.length) {
-      set({ status: tz('Nothing there SpektraLab can open.', '没有 SpektraLab 能打开的文件。') });
+      set({ status: tz('Nothing there Bromoil can open.', '没有 Bromoil 能打开的文件。') });
       return;
     }
     // One file is "edit this": its folder comes along around it.
@@ -547,7 +547,7 @@ async function setLibrary(folder: string, files: FileEntry[]) {
   frameImages.print = null;
   frameImages.original = null;
   set({ folder, frames: files, selection: null, picked: [], savedGeometry: {}, thumbVersion: get().thumbVersion + 1, imageVersion: get().imageVersion + 1, badge: null });
-  void platform().setTitle(`SpektraLab — ${baseName(folder)}`);
+  void platform().setTitle(`Bromoil — ${baseName(folder)}`);
   // The thumbnails' crop masks come from each frame's saved geometry.
   void Promise.all(
     files.map(async (f) => {
@@ -883,7 +883,16 @@ function takeHostState(st: HostState) {
 export async function boot() {
   host().onState(takeHostState);
   void loadCatalog().then((catalog) => set({ catalog }));
-  takeHostState(await host().state());
+  // `listen()` inside onState is asynchronous: the host can reach ready before
+  // the subscription is live, and the snapshot taken here can still say
+  // starting. Poll until it leaves starting, so a fast engine does not leave
+  // the canvas waiting for an event that was already delivered.
+  for (let attempt = 0; attempt < 40; ++attempt) {
+    const st = await host().state();
+    takeHostState(st);
+    if (st.phase !== 'starting') break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
   platform().onOpenPaths((paths) => void openPaths(paths));
   platform().onDrop((paths) => void openPaths(paths));
   const launch = await platform().takeLaunchPaths();

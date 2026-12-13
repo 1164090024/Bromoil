@@ -151,7 +151,7 @@ export async function installMenu(): Promise<void> {
   const help = await Submenu.new({
     text: tz('&Help', '帮助(&H)'),
     items: [
-      await item(tz('About SpektraLab', '关于 SpektraLab'), () => setPages({ aboutOpen: true })),
+      await item(tz('About Bromoil', '关于 Bromoil'), () => setPages({ aboutOpen: true })),
       await item(tz('Show Logs', '显示日志'), () => void platform().appPaths().then((p) => platform().reveal(p.logs))),
     ],
   });
