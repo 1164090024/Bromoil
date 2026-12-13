@@ -110,3 +110,11 @@ extended-length path rejects, and reported `missing or invalid v2 print
 catalog` for a file that exists. The Rust side strips the prefix before it
 becomes an argument (`plain_path`). The dev path (`SPEKTRALAB_HOST_DIR`) has
 no prefix, so this only appears in a packaged build.
+
+**18. NSIS `installMode: both` ignores `/D` in a silent install.** The
+MultiUser macro resets `$INSTDIR` for the mode it picks (Program Files, or
+`%LOCALAPPDATA%\Programs`), so `setup.exe /S /D=E:\BromoilInstall` installs to
+C: anyway. For a scripted deployment build the installer with
+`"nsis": { "installMode": "perMachine" }` (or `currentUser`); per-machine
+accepts `/D`. The shipped installer stays `both` so an interactive user can
+choose, and the docs must say which one a deployment should use.

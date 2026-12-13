@@ -20,7 +20,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$exePath = Join-Path $root $Exe
+$exePath = if ([System.IO.Path]::IsPathRooted($Exe)) { $Exe } else { Join-Path $root $Exe }
 $imagePath = Join-Path $root $Image
 $hostPath = Join-Path $root $HostDir
 

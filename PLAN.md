@@ -166,7 +166,11 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   `spektralab-host.exe` + `host/engine`（213 个文件、35 MB）被找到并出图。这一步抓出
   上游第 17 条坑：`resource_dir()` 带 `\\?\` 前缀，引擎用 `/` 拼资源名，报
   `minilab/index.json: missing or invalid`；已在 Rust 侧去掉前缀。
-  NSIS 安装包已能生成（18.6 MB），待用修复后的 exe 重打并安装验证。
+  NSIS 安装包已能生成（18.6 MB）。
+- 安装验证：用 `perMachine` 安装包 `/S /D=E:\BromoilInstall` 装到 **E 盘**，从安装目录
+  启动、打开图片、在 RX 9070 上出图；卸载后目录与注册表项都清干净。`both` 模式的
+  静默安装会忽略 `/D`（见 `AGENTS.md` 第 18 条），所以脚本化部署必须用 `perMachine`。
+  界面导出的自动化没做成（窗口矩形与点击坐标偏移），导出链路由 host smoke 真机覆盖。
 
 ### 4.3 待办
 
@@ -216,6 +220,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 ### P3 打包（W7–W8）
 
 - [ ] Windows NSIS（上游已配）：WebView2 bootstrapper、文件关联、安装模式、开始菜单
+- [ ] 安装模式：发布用 `both`（交互选择）；脚本化部署另出一个 `perMachine`，否则 `/D` 被忽略
 - [ ] Linux deb + rpm + AppImage；桌面文件、MIME、AppStream 元数据
 - [ ] rpm 在 Rocky 10 上构建与安装（`rpmbuild`）；deb 在 Ubuntu 24.04
 - [ ] `desktop/scripts/package.mjs`：sidecar 与资源 staging 校验
