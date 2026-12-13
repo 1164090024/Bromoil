@@ -33,7 +33,7 @@ export interface Transport {
   state(): Promise<HostState>;
   onState(cb: (s: HostState) => void): () => void;
   onEvent(cb: (e: Record<string, unknown>) => void): () => void;
-  restart(): Promise<void>;
+  restart(device?: number | null): Promise<void>;
   diagnostics(): Promise<unknown>;
 }
 

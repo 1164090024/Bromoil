@@ -81,9 +81,9 @@ fn host_diagnostics(state: State<'_, AppState>) -> Value {
 }
 
 #[tauri::command]
-async fn host_restart(state: State<'_, AppState>) -> Result<(), String> {
+async fn host_restart(state: State<'_, AppState>, device: Option<i32>) -> Result<(), String> {
     let host = Arc::clone(&state.host);
-    tauri::async_runtime::spawn(async move { host.restart().await });
+    tauri::async_runtime::spawn(async move { host.restart_with_device(device).await });
     Ok(())
 }
 

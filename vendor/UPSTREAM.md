@@ -30,6 +30,10 @@ sync.
 | `assets/` | stock catalogue, film covers and licence texts copied from upstream's bundle | the window reads them before Vite runs |
 | `desktop/src/state/session.ts` | `boot()` polls `host_state` until it leaves `starting` | the ready event can fire before `listen()` is live |
 | `desktop/src-tauri/src/host.rs` | `plain_path` strips the `\\?\` prefix from `resource_dir()`; error message says Bromoil | the engine joins resource names with `/`, which an extended-length path rejects |
+| `engine/host/devices.{hpp,cpp}`, `engine/host/main.cpp`, `engine/host/CMakeLists.txt` | new `devices` host method: enumerate physical Vulkan devices with volk, same order as the engine | the settings dialog needs a list to pin a render device |
+| `engine/tests/host_smoke.py` | checks `devices` after `memory_report` | the method is part of the protocol |
+| `desktop/src-tauri/src/{host,lib}.rs` | `host_restart(device)` and `--device` on the spawned host | pin a GPU without an environment variable |
+| `desktop/src/state/settings.ts`, `desktop/src/host/*.ts`, `desktop/src/windows/Dialogs.tsx`, `desktop/src/state/session.ts` | the Graphics card setting, applied at boot | multi-GPU machines can pick a compute card |
 | desktop strings (`session.ts`, `menus.ts`, `Dialogs.tsx`, `ExportPage.tsx`, `recipes.ts`, `lib.rs`, `host.rs`, i18n, `index.html`) | product name Bromoil; engine attribution kept | branding |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
 

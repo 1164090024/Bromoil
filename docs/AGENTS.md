@@ -84,8 +84,10 @@ loader. On Debian the archive ships with g++; on Rocky/RHEL the link stops at
 **14. The engine may pick a compute card on a multi-GPU machine.** The device
 is scored by type and memory, so a 16 GB Tesla T10 wins over a 6 GB RTX 2060
 — and the compute card is the one that fails. The engine's index order is not
-`vulkaninfo`'s. Pin with `SPEKTRALAB_VULKAN_DEVICE=<n>` (the host's `--device`)
-before blaming the engine for a device's results.
+`vulkaninfo`'s. Pin with Settings ▸ Rendering ▸ Graphics card (stored in the
+app's settings and passed as `--device` to the host) or
+`SPEKTRALAB_VULKAN_DEVICE=<n>` before blaming the engine for a device's
+results.
 
 **15. A test that samples exactly at a CCTF knee is a test of `pow`.**
 `spk_vulkan_pointwise`'s BT.709 case uses the host-computed breakpoint as a

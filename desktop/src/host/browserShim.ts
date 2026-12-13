@@ -43,7 +43,7 @@ export function browserTransport(): Transport {
     onEvent() {
       return () => {};
     },
-    async restart() {},
+    async restart(_device?: number | null) {},
     async diagnostics() {
       return { state: 'browser shim' };
     },

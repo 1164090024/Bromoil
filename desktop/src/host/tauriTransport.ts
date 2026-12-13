@@ -34,7 +34,7 @@ export function tauriTransport(): Transport {
       const un = listen<Record<string, unknown>>('host-event', (e) => cb(e.payload));
       return () => void un.then((f) => f());
     },
-    restart: () => invoke('host_restart'),
+    restart: (device) => invoke('host_restart', { device: device ?? null }),
     diagnostics: () => invoke('host_diagnostics'),
   };
 }

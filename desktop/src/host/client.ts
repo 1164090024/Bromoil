@@ -34,6 +34,13 @@ export interface RenderReply extends RgbaImage {
   ms: number;
 }
 
+export interface GpuDevice {
+  index: number;
+  name: string;
+  type: string;
+  vram_mb: number;
+}
+
 function rgba8(info: ImageInfo, payload: Uint8Array): RgbaImage {
   if (info.format !== 'rgba8') throw new HostCallError('render', 'bad_request', `expected rgba8, got ${info.format}`);
   const tight = info.width * 4;
@@ -70,8 +77,8 @@ export class Host {
   onEvent(cb: (e: Record<string, unknown>) => void) {
     return this.transport.onEvent(cb);
   }
-  restart() {
-    return this.transport.restart();
+  restart(device?: number | null) {
+    return this.transport.restart(device);
   }
   diagnostics() {
     return this.transport.diagnostics();
@@ -79,6 +86,11 @@ export class Host {
 
   async hello(): Promise<HelloResult> {
     return (await this.call<HelloResult>('hello')).result;
+  }
+  async devices(): Promise<{ available: boolean; selected: number | null; devices: GpuDevice[]; error?: string }> {
+    return (
+      await this.call<{ available: boolean; selected: number | null; devices: GpuDevice[]; error?: string }>('devices')
+    ).result;
   }
   async paramsSchema(): Promise<ParamsSchema> {
     return (await this.call<ParamsSchema>('params_schema')).result;

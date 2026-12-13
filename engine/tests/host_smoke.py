@@ -341,6 +341,12 @@ def main():
     check(h["ok"] and stocks, "print_lut_catalog", f"{len(stocks)} stocks")
     h, _ = host.call("memory_report")
     check(h["ok"], "memory_report")
+    h, _ = host.call("devices")
+    devs = h["result"].get("devices", []) if h["ok"] else []
+    check(h["ok"] and h["result"].get("available") and devs, "devices",
+          f"{len(devs)} device(s), selected {h['result'].get('selected')}")
+    for d in devs:
+        print(f"     gpu{d['index']}: {d['name']} ({d['type']}, {d['vram_mb']} MB)", flush=True)
     h, _ = host.call("nonsense_method")
     check(not h["ok"] and h["error"]["code"] == "unsupported", "unknown method -> unsupported")
     h, _ = host.call("probe", {"path": os.path.join(tmp, "missing.nef")})

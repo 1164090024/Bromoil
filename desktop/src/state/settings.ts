@@ -22,6 +22,8 @@ export interface Settings {
   decoupleEffects: boolean;
   recalculateEffectsAfterCrop: boolean;
   diBlueCompensation: boolean;
+  /** Vulkan device index, or null for auto. */
+  renderDevice: number | null;
   parametersTab: 'preDev' | 'postDev';
   leftCollapsed: boolean;
   rightCollapsed: boolean;
@@ -41,6 +43,7 @@ export const SETTINGS_DEFAULT: Settings = {
   decoupleEffects: false,
   recalculateEffectsAfterCrop: false,
   diBlueCompensation: false,
+  renderDevice: null,
   parametersTab: 'preDev',
   leftCollapsed: false,
   rightCollapsed: false,
@@ -68,6 +71,7 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
     const s = out as unknown as Settings;
     if (!INTERFACE_SCALES.includes(s.interfaceScale)) s.interfaceScale = SETTINGS_DEFAULT.interfaceScale;
     if (!(PREVIEW_EDGES as readonly number[]).includes(s.previewLongEdge)) s.previewLongEdge = SETTINGS_DEFAULT.previewLongEdge;
+    if (s.renderDevice !== null && (typeof s.renderDevice !== 'number' || s.renderDevice < 0)) s.renderDevice = null;
     return s;
   } catch {
     return SETTINGS_DEFAULT;

@@ -893,6 +893,10 @@ export async function boot() {
     if (st.phase !== 'starting') break;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  // A device pinned in Settings survives a restart: apply it once the first
+  // host is up (the Rust side does not read the webview's storage).
+  const pinned = settingsStore.getState().renderDevice;
+  if (pinned !== null && get().hostState.phase === 'ready') void host().restart(pinned);
   platform().onOpenPaths((paths) => void openPaths(paths));
   platform().onDrop((paths) => void openPaths(paths));
   const launch = await platform().takeLaunchPaths();

@@ -171,6 +171,8 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   启动、打开图片、在 RX 9070 上出图；卸载后目录与注册表项都清干净。`both` 模式的
   静默安装会忽略 `/D`（见 `AGENTS.md` 第 18 条），所以脚本化部署必须用 `perMachine`。
   界面导出的自动化没做成（窗口矩形与点击坐标偏移），导出链路由 host smoke 真机覆盖。
+- 渲染设备：host 新增 `devices` 方法（volk 枚举，与引擎同序），设置页"显卡"下拉 +
+  `host_restart(device)`；选择持久化在设置里，启动时应用。host smoke 增加设备列表检查。
 
 ### 4.3 待办
 

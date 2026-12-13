@@ -81,6 +81,7 @@ pub struct HostManager {
     restarts: Mutex<Vec<Instant>>,
     state_tx: watch::Sender<Value>,
     launch: Mutex<Option<Launch>>,
+    device: Mutex<Option<i32>>,
 }
 
 impl HostManager {
@@ -97,6 +98,7 @@ impl HostManager {
             restarts: Mutex::new(Vec::new()),
             state_tx,
             launch: Mutex::new(None),
+            device: Mutex::new(None),
         })
     }
 
@@ -133,13 +135,18 @@ impl HostManager {
     }
 
     async fn start_inner(self: &Arc<Self>) {
-        let launch = match resolve_launch(&self.app) {
+        let mut launch = match resolve_launch(&self.app) {
             Ok(l) => l,
             Err(reason) => {
                 self.set_state(json!({"phase": "failed", "reason": reason, "detail": ""}));
                 return;
             }
         };
+        // The settings dialog can pin a device; it replaces whatever the launch
+        // path (or SPEKTRALAB_HOST_DEVICE) put in the arguments.
+        if let Some(device) = *self.device.lock().unwrap() {
+            set_device_arg(&mut launch.args, device);
+        }
         log::info!(target: "host", "launching {:?} {:?} ({})", launch.program, launch.args, launch.origin);
         *self.launch.lock().unwrap() = Some(launch.clone());
 
@@ -324,6 +331,12 @@ impl HostManager {
         self.start().await;
     }
 
+    /// Restart on a chosen Vulkan device (`None` = auto).
+    pub async fn restart_with_device(self: &Arc<Self>, device: Option<i32>) {
+        *self.device.lock().unwrap() = device;
+        self.restart().await;
+    }
+
     pub async fn shutdown(&self) {
         self.shutting_down.store(true, Ordering::SeqCst);
         let _ = tokio::time::timeout(
@@ -424,6 +437,20 @@ fn plain_path(p: &Path) -> PathBuf {
         Some(rest) => PathBuf::from(rest),
         None => p.to_path_buf(),
     }
+}
+
+/// Replace any `--device` pair in the host's arguments.
+fn set_device_arg(args: &mut Vec<String>, device: i32) {
+    let mut i = 0;
+    while i + 1 < args.len() {
+        if args[i] == "--device" {
+            args.drain(i..i + 2);
+            continue;
+        }
+        i += 1;
+    }
+    args.push("--device".into());
+    args.push(device.to_string());
 }
 
 /// Where the host is, in order:

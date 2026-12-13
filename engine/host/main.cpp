@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "image_io.hpp"
+#include "devices.hpp"
 #include "lens_correct.hpp"
 #include "json.hpp"
 #include "output.hpp"
@@ -349,6 +350,49 @@ struct Running {
 
 // --- methods -------------------------------------------------------------------
 
+// The physical devices, in the engine's enumeration order, plus which one it
+// would use (the --device index, or the one the engine actually opened). The
+// settings dialog turns this into a list; `host_restart` with a device then
+// relaunches the host with --device.
+Json m_devices(const Request&) {
+    std::vector<DeviceInfo> devices;
+    std::string error;
+    Json r = Json::object();
+    if (!list_vulkan_devices(&devices, &error)) {
+        r.set("available", Json(false));
+        r.set("error", str(error));
+        return r;
+    }
+    Json arr = Json::array();
+    for (const DeviceInfo& d : devices) {
+        Json o = Json::object();
+        o.set("index", number(d.index));
+        o.set("name", str(d.name));
+        o.set("type", str(d.type));
+        o.set("vram_mb", number(d.vram_mb));
+        arr.push(std::move(o));
+    }
+    r.set("available", Json(true));
+    r.set("devices", std::move(arr));
+    int selected = -1;
+    if (const char* pick = std::getenv("SPEKTRALAB_VULKAN_DEVICE"); pick && *pick) {
+        char* end = nullptr;
+        const long v = std::strtol(pick, &end, 10);
+        if (end != pick && end && !*end && v >= 0) selected = int(v);
+    } else if (g.engine) {
+        const Json caps = parse_json(spk_capabilities(g.engine));
+        const std::string name = caps.at("backend").at("gpu").as_string();
+        for (const DeviceInfo& d : devices) {
+            if (d.name == name) {
+                selected = d.index;
+                break;
+            }
+        }
+    }
+    r.set("selected", selected >= 0 ? number(selected) : Json());
+    return r;
+}
+
 Json m_hello(const Request&) {
     Json r = Json::object();
     r.set("protocol", number(kProtocol));
@@ -374,7 +418,7 @@ Json m_hello(const Request&) {
     r.set("capabilities", std::move(caps));
     Json methods = Json::array();
     for (const char* m : {"hello", "ping", "shutdown", "params_schema", "print_lut_catalog", "memory_report",
-                          "probe", "thumbnail", "lenses", "scene_layers", "open", "redecode", "close", "set_params", "get_params", "solve", "render",
+                          "devices", "probe", "thumbnail", "lenses", "scene_layers", "open", "redecode", "close", "set_params", "get_params", "solve", "render",
                           "scene_latitude", "overscan_geometry", "preview_stock_lut", "cancel", "progress",
                           "export_image", "export_cube", "export_di", "write_image"})
         methods.push(str(m));
@@ -1210,6 +1254,7 @@ void dispatch(const Request& q) {
     Json result;
     const std::string& m = q.method;
     if (m == "hello") result = m_hello(q);
+    else if (m == "devices") result = m_devices(q);
     else if (m == "params_schema") result = m_params_schema(q);
     else if (m == "print_lut_catalog") result = m_print_lut_catalog(q);
     else if (m == "memory_report") result = m_memory_report(q);

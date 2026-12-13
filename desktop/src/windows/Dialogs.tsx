@@ -6,7 +6,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { PillMenu, ToggleRow } from '../controls/controls';
 import { t, tz } from '../i18n';
-import { host } from '../host/client';
+import { host, type GpuDevice } from '../host/client';
 import { platform, type AppPaths } from '../platform';
 import { recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
 import { INTERFACE_SCALES, PREVIEW_EDGES, settingsStore, useSettings, SETTINGS_DEFAULT } from '../state/settings';
@@ -43,6 +43,7 @@ export function SettingsDialog() {
   const gate = useSessionGate();
   const [paths, setPaths] = useState<AppPaths | null>(null);
   const [diag, setDiag] = useState<string>('');
+  const [devices, setDevices] = useState<GpuDevice[] | null>(null);
   useEffect(() => {
     if (open) {
       void platform().appPaths().then(setPaths);
@@ -51,6 +52,17 @@ export function SettingsDialog() {
         .then((d) => setDiag(JSON.stringify(d, null, 1)))
         .catch(() => {});
     }
+  }, [open, page]);
+  useEffect(() => {
+    if (!open || page !== 'rendering') return;
+    let cancelled = false;
+    host()
+      .devices()
+      .then((r) => !cancelled && setDevices(r.available ? r.devices : []))
+      .catch(() => !cancelled && setDevices([]));
+    return () => {
+      cancelled = true;
+    };
   }, [open, page]);
   const set = settingsStore.getState().set;
   return (
@@ -98,6 +110,36 @@ export function SettingsDialog() {
         )}
         {page === 'rendering' && (
           <>
+            <div className="settings-group">
+              <h3>{tz('Graphics card', '显卡')}</h3>
+              {devices === null ? (
+                <div className="caption">{tz('Reading the device list…', '正在读取设备列表…')}</div>
+              ) : devices.length === 0 ? (
+                <div className="caption">{tz('No Vulkan device was listed; the engine cannot render.', '未列出 Vulkan 设备，引擎无法渲染。')}</div>
+              ) : (
+                <>
+                  <PillMenu
+                    label={tz('Render on', '渲染设备')}
+                    value={st.renderDevice ?? -1}
+                    options={[
+                      { value: -1, label: tz('Auto', '自动') },
+                      ...devices.map((d) => ({ value: d.index, label: `${d.name} · ${d.vram_mb} MB` })),
+                    ]}
+                    onChange={(v) => {
+                      const device = v < 0 ? null : v;
+                      set('renderDevice', device);
+                      void host().restart(device);
+                    }}
+                  />
+                  <div className="caption">
+                    {tz(
+                      'Auto picks by device type and memory, so a compute card with more memory can win over the card the display is on. Pin that card if the canvas is slow or the engine fails to start.',
+                      '自动按设备类型与显存选择，显存更大的计算卡可能压过显示器所在的卡。画布很慢或引擎起不来时，请固定到那张卡。',
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
             <div className="settings-group">
               <h3>{tz('Preview', '预览')}</h3>
               <PillMenu

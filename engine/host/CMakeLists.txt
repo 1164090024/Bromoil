@@ -1,6 +1,7 @@
 # spektralab-host: the engine as a child process (desktop/HOST-PROTOCOL.md).
 add_executable(spektralab-host
     main.cpp
+    devices.cpp
     image_io.cpp
     lens_correct.cpp
     output.cpp

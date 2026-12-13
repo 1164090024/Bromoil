@@ -79,6 +79,7 @@ working space the pixels pass through (the engine already compressed into it).
 | `ping` | `{}` | `{}` |
 | `shutdown` | `{}` | `{}` then exits 0 |
 | `params_schema` | `{}` | `<spk_params_schema JSON>` |
+| `devices` | `{}` | `{available, selected, devices: [{index, name, type, vram_mb}], error?}` — the physical devices in the engine's enumeration order; `selected` is the index the host is using, or null. Pass `--device <index>` to the host to pin one. |
 | `print_lut_catalog` | `{}` | `<spk_print_lut_catalog JSON>` |
 | `memory_report` | `{}` | `<spk_memory_report JSON>` |
 
