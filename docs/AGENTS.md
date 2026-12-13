@@ -131,6 +131,19 @@ annotation on the run page names the line; quote the name.
 0.23.0-Snapshot202611 is the first LibRaw that decodes Nikon HE/HE*
 (Z6-III/Z8/Z9/Zf). Its three passes need roughly 8 bytes per final pixel of
 intermediate buffers (about 200 MB at 25 MP, 400 MB at 45 MP) and are freed
-after unpack. The host builds LibRaw with `LIBRAW_NOTHREADS`, so HE decode is
-single-threaded and slower than the camera; 0.22.3 is a bugfix release with
-**no** HE support, so a "downgrade to the newest release" breaks these files.
+after unpack. The host builds LibRaw with `LIBRAW_NOTHREADS` (its internal
+thread pool stays off) but with OpenMP for its tile loops, so unpack and AHD
+do run in parallel (trap 21). 0.22.3 is a bugfix release with **no** HE
+support, so a "downgrade to the newest release" breaks these files.
+
+**21. OpenMP with MinGW needs a define and the driver flag; the CMake target
+breaks self-containment.** LibRaw enables `LIBRAW_USE_OPENMP` on `_WIN32` only
+for MSVC and Intel, so a MinGW build needs `-DLIBRAW_FORCE_OPENMP` (the option
+adds it) or `_OPENMP` is ignored. `OpenMP::OpenMP_CXX` lists
+`libgomp.dll.a` by absolute path on MinGW, and an explicitly named import
+library defeats `-static`: the staged host then imports `libgomp-1.dll` and
+fails to start without the MinGW runtime on PATH. Pass `${OpenMP_CXX_FLAGS}` as
+compile and link options instead. On Linux the same target would add a
+`libgomp.so.1` dependency; with `SPEKTRALAB_STATIC_RUNTIME` the build names
+`libgomp.a` (from `-print-file-name`) so the host keeps needing only
+glibc, libm and the Vulkan loader.

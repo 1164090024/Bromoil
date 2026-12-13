@@ -8,7 +8,7 @@ list(FIND libraw_version "#define LIBRAW_MAJOR_VERSION 0" libraw_major)
 list(FIND libraw_version "#define LIBRAW_MINOR_VERSION 23" libraw_minor)
 list(FIND libraw_version "#define LIBRAW_PATCH_VERSION 0" libraw_patch)
 if(libraw_major EQUAL -1 OR libraw_minor EQUAL -1 OR libraw_patch EQUAL -1)
-    message(FATAL_ERROR "This RAW integration is validated with LibRaw 0.23.0-Snapshot202611 only")
+    message(FATAL_ERROR "SPEKTRALAB_LIBRAW_SOURCE is ${SPEKTRALAB_LIBRAW_SOURCE}, which is not LibRaw 0.23.0-Snapshot202611. A build directory configured against an older pin keeps that path in CMakeCache.txt: re-run configure with -DSPEKTRALAB_LIBRAW_SOURCE=${SPEKTRALAB_DEPS_DIR}/LibRaw-0.23.0-Snapshot202611, or delete the build directory.")
 endif()
 file(GLOB_RECURSE libraw_sources CONFIGURE_DEPENDS "${SPEKTRALAB_LIBRAW_SOURCE}/src/*.cpp")
 # *_ph.cpp are replacement placeholders for LibRaw's no-postprocessing build,
@@ -18,6 +18,29 @@ list(FILTER libraw_sources EXCLUDE REGEX "/[^/]*_ph\\.cpp$")
 add_library(spk_libraw STATIC ${libraw_sources})
 target_include_directories(spk_libraw PUBLIC "${SPEKTRALAB_LIBRAW_SOURCE}")
 target_compile_definitions(spk_libraw PUBLIC LIBRAW_NODLL PRIVATE LIBRAW_NOTHREADS)
+# LibRaw's own tile loops (Nikon HE unpack, AHD demosaic) are OpenMP-parallel
+# and its internal thread pool is not; LIBRAW_NOTHREADS above stays as it is.
+# MinGW GCC is neither MSVC nor Intel, so LibRaw's platform check would leave
+# OpenMP off: FORCE makes the _OPENMP test decisive on every compiler.
+if(SPEKTRALAB_LIBRAW_OPENMP)
+    find_package(OpenMP REQUIRED)
+    target_compile_definitions(spk_libraw PUBLIC LIBRAW_FORCE_OPENMP)
+    # Flags, not OpenMP::OpenMP_CXX: on MinGW the imported target names
+    # libgomp.dll.a, which defeats -static and leaves the host importing a
+    # non-system DLL. The driver flag keeps a static runtime static.
+    target_compile_options(spk_libraw PUBLIC ${OpenMP_CXX_FLAGS})
+    target_link_options(spk_libraw INTERFACE ${OpenMP_CXX_FLAGS})
+    if(SPEKTRALAB_STATIC_RUNTIME AND NOT WIN32)
+        # The driver's -fopenmp names libgomp.so, which would add a runtime
+        # dependency to the staged host. Name the static archive instead; it
+        # is a library, so it still lands after the objects on the link line.
+        execute_process(COMMAND ${CMAKE_CXX_COMPILER} -print-file-name=libgomp.a
+                        OUTPUT_VARIABLE spk_libgomp_a OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(IS_ABSOLUTE "${spk_libgomp_a}" AND EXISTS "${spk_libgomp_a}")
+            target_link_libraries(spk_libraw INTERFACE "${spk_libgomp_a}")
+        endif()
+    endif()
+endif()
 target_compile_features(spk_libraw PUBLIC cxx_std_11)
 set_target_properties(spk_libraw PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(WIN32)

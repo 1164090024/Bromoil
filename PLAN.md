@@ -178,6 +178,14 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   路径与文档全部同步。用户那张 Z8 HE\* NEF（6064×4040）实测：完整解码 **2.3 s**
   （`LIBRAW_NOTHREADS`，单线程三遍），preview 3400×2265 渲染 550 ms，TIFF16/8、PNG、
   JPEG 导出与 EXIF、白平衡重解码全部通过，host smoke **0 失败**。
+- **RAW 打开提速：LibRaw 的 tile 循环开 OpenMP**（`SPEKTRALAB_LIBRAW_OPENMP`，默认开）。
+  同一张 Z8 HE\* NEF、i5-13600K（20 线程）分段实测：HE unpack 462→**87 ms**（5.3×），
+  AHD 去马赛克与后处理 1360→**377 ms**（3.6×），转 float 146→113 ms，解码合计
+  1981→**594 ms（3.3×）**；`spk_raw_render` 输出的 TIFF 与串行版**逐字节相同**。
+  host 的 `open` 从 2.4 s 降到 **0.8 s**（decode 2325→677 ms），Windows 真机 smoke
+  **0 失败**；Linux 上 CTest 19/20（唯一失败是既有的 lavapipe `negative_hue`），
+  host smoke 0 失败，staged host 只依赖 libc/libm/Vulkan loader（libgomp 静态链接）。
+  6/10/14/20 线程对比后保留默认（全核）：6 线程明显更慢，14 与 20 在噪声内。
 
 ### 4.3 待办
 

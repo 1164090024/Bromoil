@@ -10,6 +10,7 @@
 #   spektrafilm (upstream engine), GPL-3.0  license/SPEKTRAFILM_LICENSE.txt
 #   profiles and LUTs, CC BY-SA 4.0         engine/resources/profiles, print LUTs
 #   LibRaw 0.23.0-Snapshot202611, LGPL-2.1 (of its LGPL/CDDL dual licence), statically linked
+#   GCC OpenMP runtime (libgomp), GPL-3.0-or-later WITH GCC-exception-3.1, statically linked
 #   stb (public domain / MIT), volk (MIT), Vulkan-Headers (Apache-2.0 OR MIT,
 #   compile time only)
 set -euo pipefail
@@ -48,6 +49,7 @@ cp "$repo/license/Profiles-and-LUTs-CC-BY-SA-4.0.txt" "$lic/"
 cp "$repo/license/Profiles-and-LUTs-CHANGELOG.txt" "$lic/"
 cp "$deps/LibRaw-0.23.0-Snapshot202611/LICENSE.LGPL" "$lic/LibRaw-LGPL-2.1.txt"
 cp "$deps/LibRaw-0.23.0-Snapshot202611/COPYRIGHT" "$lic/LibRaw-COPYRIGHT.txt"
+cp "$repo/license/GCC-Runtime-Library-Exception-3.1.txt" "$lic/"
 cp "$here/third_party/stb/LICENSE" "$lic/stb-LICENSE.txt"
 cp "$here/third_party/volk/LICENSE.md" "$lic/volk-LICENSE.txt"
 cp "$deps/Vulkan-Headers/LICENSE.md" "$lic/Vulkan-Headers-LICENSE.txt"
@@ -64,6 +66,8 @@ engine was forked from.
 Bundled third-party components:
   LibRaw 0.23.0-Snapshot202611  LGPL-2.1, statically linked; source: libraw.org, and
                        engine/setup-libraw.sh fetches the exact pinned tree.
+  GCC libgomp (OpenMP runtime)  GPL-3.0-or-later WITH GCC-exception-3.1, statically
+                       linked (GCC-Runtime-Library-Exception-3.1.txt)
   stb_image, stb_image_write, stb_truetype   public domain / MIT (stb-LICENSE.txt)
   volk                 MIT (volk-LICENSE.txt)
   Vulkan-Headers       Apache-2.0 OR MIT, compile time only

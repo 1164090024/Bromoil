@@ -142,6 +142,12 @@ ordinary NEF.
 Coverage: a full decode, render and TIFF export of a Z8 HE* frame, plus the
 smoke's RAW path. An embedded JPEG is still never used as a replacement.
 
+LibRaw's HE unpack and AHD demosaic are tile loops and build with OpenMP
+(`SPEKTRALAB_LIBRAW_OPENMP`, on by default). On a 24 MP Z8 HE* frame that moved
+unpack from 462 to 87 ms, demosaic plus post-processing from 1360 to 377 ms,
+and the whole decode from 1981 to 594 ms on an i5-13600K, with byte-identical
+TIFF output; the host's `open` went from 2.4 s to 0.8 s.
+
 ## Reproduce validation and timing
 
 The native CTests cover TIFF tags/pixels/ICC and cleanup, errors in both decode
