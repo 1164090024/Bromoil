@@ -33,7 +33,7 @@ It does not alter the material model or the profile data.
 |---|---|---|
 | SpektraLab engine and desktop | GPL-3.0-or-later | compiled in |
 | spektrafilm profiles and print LUTs | CC BY-SA 4.0 | data files in `engine/resources/` |
-| LibRaw 0.22.2 | LGPL-2.1 (of LGPL-2.1 / CDDL-1.0) | linked into the RAW helper, a separate process |
+| LibRaw 0.23.0-Snapshot202611 | LGPL-2.1 (of LGPL-2.1 / CDDL-1.0) | linked into the RAW helper, a separate process |
 | volk | MIT | Vulkan loader |
 | stb_image, stb_image_write, stb_truetype | public domain / MIT | decode and encode |
 | Vulkan-Headers | Apache-2.0 OR MIT | compile time only |

@@ -126,3 +126,11 @@ choose; `npm run package:win-machine` builds the deployable variant.
 run fails with "error in your yaml syntax" and **no jobs are created**, so
 the Actions API shows an empty job list and looks like a runner problem. The
 annotation on the run page names the line; quote the name.
+
+**20. LibRaw's HE decoder trades memory for a format; the pin matters.**
+0.23.0-Snapshot202611 is the first LibRaw that decodes Nikon HE/HE*
+(Z6-III/Z8/Z9/Zf). Its three passes need roughly 8 bytes per final pixel of
+intermediate buffers (about 200 MB at 25 MP, 400 MB at 45 MP) and are freed
+after unpack. The host builds LibRaw with `LIBRAW_NOTHREADS`, so HE decode is
+single-threaded and slower than the camera; 0.22.3 is a bugfix release with
+**no** HE support, so a "downgrade to the newest release" breaks these files.

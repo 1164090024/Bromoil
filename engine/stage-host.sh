@@ -9,7 +9,7 @@
 #   SpektraLab, GPL-3.0-or-later            license/LICENSE
 #   spektrafilm (upstream engine), GPL-3.0  license/SPEKTRAFILM_LICENSE.txt
 #   profiles and LUTs, CC BY-SA 4.0         engine/resources/profiles, print LUTs
-#   LibRaw 0.22.2, LGPL-2.1 (of its LGPL/CDDL dual licence), statically linked
+#   LibRaw 0.23.0-Snapshot202611, LGPL-2.1 (of its LGPL/CDDL dual licence), statically linked
 #   stb (public domain / MIT), volk (MIT), Vulkan-Headers (Apache-2.0 OR MIT,
 #   compile time only)
 set -euo pipefail
@@ -46,8 +46,8 @@ cp "$repo/license/SPEKTRAFILM_LICENSE.txt" "$lic/spektrafilm-LICENSE.txt"
 # macOS bundle's Resources, which this repository does not vendor.
 cp "$repo/license/Profiles-and-LUTs-CC-BY-SA-4.0.txt" "$lic/"
 cp "$repo/license/Profiles-and-LUTs-CHANGELOG.txt" "$lic/"
-cp "$deps/LibRaw-0.22.2/LICENSE.LGPL" "$lic/LibRaw-LGPL-2.1.txt"
-cp "$deps/LibRaw-0.22.2/COPYRIGHT" "$lic/LibRaw-COPYRIGHT.txt"
+cp "$deps/LibRaw-0.23.0-Snapshot202611/LICENSE.LGPL" "$lic/LibRaw-LGPL-2.1.txt"
+cp "$deps/LibRaw-0.23.0-Snapshot202611/COPYRIGHT" "$lic/LibRaw-COPYRIGHT.txt"
 cp "$here/third_party/stb/LICENSE" "$lic/stb-LICENSE.txt"
 cp "$here/third_party/volk/LICENSE.md" "$lic/volk-LICENSE.txt"
 cp "$deps/Vulkan-Headers/LICENSE.md" "$lic/Vulkan-Headers-LICENSE.txt"
@@ -62,7 +62,7 @@ build was made from; vendor/UPSTREAM.md records the SpektraLab commit the
 engine was forked from.
 
 Bundled third-party components:
-  LibRaw 0.22.2        LGPL-2.1, statically linked; source: libraw.org, and
+  LibRaw 0.23.0-Snapshot202611  LGPL-2.1, statically linked; source: libraw.org, and
                        engine/setup-libraw.sh fetches the exact pinned tree.
   stb_image, stb_image_write, stb_truetype   public domain / MIT (stb-LICENSE.txt)
   volk                 MIT (volk-LICENSE.txt)

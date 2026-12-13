@@ -1,31 +1,39 @@
-# Download a fixed official release, verify before extraction. No Python needed.
+# Download the pinned LibRaw snapshot, verify it, and extract it into a
+# directory named after the version. No Python needed.
+#
+# 0.23.0-Snapshot202611 is the first LibRaw that decodes Nikon HE/HE*.
 [CmdletBinding()]
 param([string]$DependencyDirectory = (Join-Path $PSScriptRoot '..\..\deps'))
 $ErrorActionPreference = 'Stop'
 $DependencyDirectory = [IO.Path]::GetFullPath($DependencyDirectory)
 New-Item -ItemType Directory -Path $DependencyDirectory -Force | Out-Null
-$archive = Join-Path $DependencyDirectory 'LibRaw-0.22.2.zip'
-$source = Join-Path $DependencyDirectory 'LibRaw-0.22.2'
-$url = 'https://codeload.github.com/LibRaw/LibRaw/zip/refs/tags/0.22.2'
-$expected = '02275a04cf0d1477ab9fd7ee231ddea59e7b14497458da6e3ba957517d6655c7'
+
+$version = '0.23.0-Snapshot202611'
+$commit = '42f89c165763272a5482a254c446337f8048e0df'
+$url = "https://codeload.github.com/LibRaw/LibRaw/zip/$commit"
+$expected = '95a5c092fd12c16359b8a13afac58bf1b4aaad50e27d2c9221f275c496b79ca2'
+$archive = Join-Path $DependencyDirectory "LibRaw-$version.zip"
+$source = Join-Path $DependencyDirectory "LibRaw-$version"
+
 if (-not (Test-Path -LiteralPath $archive)) { Invoke-WebRequest -Uri $url -OutFile $archive }
 if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -ne $expected) {
     throw 'LibRaw archive checksum mismatch; existing files were not extracted or changed.'
 }
+
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [IO.Compression.ZipFile]::OpenRead($archive)
 try {
-    foreach ($entry in $zip.Entries) {
-        $target = [IO.Path]::GetFullPath((Join-Path $DependencyDirectory $entry.FullName))
-        if (-not $target.StartsWith($source + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase) -and $target.TrimEnd('\') -ne $source) {
-            throw 'Unsafe LibRaw archive path'
-        }
-    }
+    # A commit zip's top directory is named after the commit, not the version.
+    $top = $zip.Entries[0].FullName.Split('/')[0]
+    $entries = @($zip.Entries | Where-Object { $_.Name })
     if (Test-Path -LiteralPath $source) {
         $expectedPaths = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
-        foreach ($entry in $zip.Entries) {
-            if (-not $entry.Name) { continue }
-            $target = [IO.Path]::GetFullPath((Join-Path $DependencyDirectory $entry.FullName))
+        foreach ($entry in $entries) {
+            $relative = $entry.FullName.Substring($top.Length + 1)
+            $target = [IO.Path]::GetFullPath((Join-Path $source $relative))
+            if (-not $target.StartsWith($source + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Unsafe LibRaw archive path'
+            }
             [void]$expectedPaths.Add($target)
             if (-not (Test-Path -LiteralPath $target -PathType Leaf)) { throw "Incomplete LibRaw source tree: $target" }
             $stream = $entry.Open()
@@ -39,7 +47,18 @@ try {
         foreach ($file in Get-ChildItem -LiteralPath $source -File -Recurse) {
             if (-not $expectedPaths.Contains($file.FullName)) { throw "Unexpected file in pinned LibRaw source: $($file.FullName)" }
         }
+    } else {
+        New-Item -ItemType Directory -Path $source -Force | Out-Null
+        foreach ($entry in $entries) {
+            $relative = $entry.FullName.Substring($top.Length + 1)
+            $target = [IO.Path]::GetFullPath((Join-Path $source $relative))
+            if (-not $target.StartsWith($source + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+                throw 'Unsafe LibRaw archive path'
+            }
+            New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $target, $true)
+        }
     }
 } finally { $zip.Dispose() }
-if (-not (Test-Path -LiteralPath $source)) { [IO.Compression.ZipFile]::ExtractToDirectory($archive, $DependencyDirectory) }
-Write-Output "LibRaw 0.22.2: $source (archive SHA256 and existing source verified)."
+
+Write-Output "LibRaw $version: $source (archive SHA256 and existing source verified)."

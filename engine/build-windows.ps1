@@ -95,7 +95,7 @@ try {
     if ($Fresh) { $configureArguments = @('--fresh') + $configureArguments }
     $configureArguments += "-DSPEKTRALAB_BUILD_DESKTOP=$(if ($Desktop -and $NativeRaw) { 'ON' } else { 'OFF' })"
     if ($NativeRaw) {
-        if (-not $LibRawSourceDirectory) { $LibRawSourceDirectory = Join-Path $dependencyDirectory 'LibRaw-0.22.2' }
+        if (-not $LibRawSourceDirectory) { $LibRawSourceDirectory = Join-Path $dependencyDirectory 'LibRaw-0.23.0-Snapshot202611' }
         if (-not (Test-Path -LiteralPath (Join-Path $LibRawSourceDirectory 'libraw\libraw.h'))) {
             throw 'LibRaw is missing; run engine/setup-libraw.ps1 first.'
         }

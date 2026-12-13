@@ -7,7 +7,8 @@ only. File I/O remains outside the pixel-input/pixel-output engine API.
 
 The default policy is `compatible16`. `headroom` is an explicit experimental
 alternative; neither mode silently falls back to the other. Bundled LibRaw
-does not support Nikon HE/HE* decoding.
+0.23.0-Snapshot202611 decodes Nikon HE/HE* (three-pass; about 8 bytes per
+pixel of intermediate memory, freed after unpack).
 
 ## Build and run
 
@@ -128,17 +129,18 @@ Display P3/ProPhoto TIFF, HDR metadata, EXIF copying and DI file packaging are
 not implemented by this host. Receiving DI pixels through the engine API does
 not imply a corresponding file export is available.
 
-## Nikon HE/HE* limitation
+## Nikon HE/HE* support
 
 A tested Nikon Z8 HE* sample has a 5408×3608 stored plane, 14-bit data,
-compression code 14 and payload prefix `ff 10 ff 50`. LibRaw 0.22.2 selects
-`nikon_he_load_raw()`, whose bundled implementation rejects the format.
-TIFF compression tag 34713 alone does not distinguish HE from ordinary NEF.
+compression code 14 and payload prefix `ff 10 ff 50`. LibRaw
+0.23.0-Snapshot202611 selects `nikon_he_load_raw()` and decodes it. The
+decoder runs three passes; its intermediate buffers cost about 8 bytes per
+final pixel (roughly 200 MB at 25 MP, 400 MB at 45 MP) and are freed when
+unpack returns. TIFF compression tag 34713 alone does not distinguish HE from
+ordinary NEF.
 
-This sample has metadata and rejection coverage only: no successful Nikon
-decode, render or speed result is claimed. An embedded JPEG is never used as
-a replacement. Nikon positive testing needs a supported lossless-compressed
-NEF, a separately validated RAW DNG conversion, or a future decoder integration.
+Coverage: a full decode, render and TIFF export of a Z8 HE* frame, plus the
+smoke's RAW path. An embedded JPEG is still never used as a replacement.
 
 ## Reproduce validation and timing
 

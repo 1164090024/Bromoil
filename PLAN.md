@@ -173,14 +173,19 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   界面导出的自动化没做成（窗口矩形与点击坐标偏移），导出链路由 host smoke 真机覆盖。
 - 渲染设备：host 新增 `devices` 方法（volk 枚举，与引擎同序），设置页"显卡"下拉 +
   `host_restart(device)`；选择持久化在设置里，启动时应用。host smoke 增加设备列表检查。
+- **LibRaw 升级到 0.23.0-Snapshot202611**（首个支持 Nikon HE/HE\* 的版本）：CMake pin、
+  `setup-libraw.*`、引擎里主动拒绝 `nikon_he_load_raw` 的守卫、`stage-host.sh` 的许可
+  路径与文档全部同步。用户那张 Z8 HE\* NEF（6064×4040）实测：完整解码 **2.3 s**
+  （`LIBRAW_NOTHREADS`，单线程三遍），preview 3400×2265 渲染 550 ms，TIFF16/8、PNG、
+  JPEG 导出与 EXIF、白平衡重解码全部通过，host smoke **0 失败**。
 
 ### 4.3 待办
 
 - Windows：本机已用 WSL 的 MinGW 交叉编译出 `spektralab-host.exe` 并通过真机 smoke；
-  桌面端 debug 构建已接真 host 出图。打包（NSIS）进行中：`package.mjs` 已把 host 与
-  engine/licenses 放进 `src-tauri/{binaries,host-staging}`。
-- 待做：安装包在干净机器/用户上安装并导出一次；导出页的真机验证；渲染设备设置。
-- 真机 RAW：需要一张 NEF/CR2/ARW 做 host smoke 与观感确认。
+  桌面端 debug 构建已接真 host 出图。NSIS 安装包（both 与 perMachine）均已装/开/导/
+  卸验证。
+- 待做：安装包在干净机器/用户上安装并导出一次；导出页的真机验证（host smoke 已覆盖）。
+- 真机 RAW：已完成（Z8 HE\* NEF，见 §4.2）。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。
@@ -252,7 +257,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 | 项 | 门槛 | 现状 |
 |---|---|---|
 | 引擎 CTest | lavapipe 19/20（negative_hue）；NVIDIA 580 17/20（+cctf_decode 拐点、IIR 非活动通道）；三项已定性，W2 决定修法 | G0 |
-| host smoke | 合成 PNG/TIFF + 一张真实 RAW，全方法 | Linux 0 失败；Windows 0 失败（RX 9070） |
+| host smoke | 合成 PNG/TIFF + 一张真实 RAW，全方法 | Linux 0 失败；Windows 0 失败（Z8 HE\* NEF，RX 9070） |
 | 前端 | `npm run check`（typecheck + lint + vitest）与 Playwright | W2 |
 | 导出 | TIFF16/PNG/JPEG 内嵌 ICC，外部工具读回；画布 vs 文件 ΔE ≤2 | W5 |
 | 交互 | live ≤150 ms p95（12 MP）、preview ≤600 ms、45 MP 全画 ≤2.5 s | G0 实测后定 |

@@ -64,4 +64,4 @@ python engine/tools/windows_preview_smoke.py `
 
 输出目录必须不存在。此工具记录可执行文件和输入哈希、执行结果及输出文件。其图像由离屏窗口和内存 DC 绘制，**不是实际显示器截图**，也不能证明真实拖放、文件对话框、用户手势响应或屏幕色彩正确。测试总耗时包括比较与文件输出，不是正式渲染基准。
 
-当前 LibRaw 0.22.2 明确拒绝 Nikon HE/HE*；不会提取内嵌 JPEG 冒充 RAW 结果。支持 Nikon 正向测试需要受支持的无损压缩 NEF、经验证的 RAW DNG，或将来另行验收的解码器。HE/HE* 的完整解码尚未接入。
+LibRaw 0.23.0-Snapshot202611 已支持 Nikon HE/HE*（Z6-III、Z8、Z9、Zf）；HE 解码为三遍处理，45 MP 的中间缓冲约 400 MB，解码完成后释放。

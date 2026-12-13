@@ -48,7 +48,7 @@ done
 # GitHub clone setup-deps.sh performs is skipped, which matters on networks
 # that cannot reach GitHub.
 deps_args=(--test)
-if [[ -d build/deps/LibRaw-0.22.2 && -d build/deps/Vulkan-Headers ]]; then
+if [[ -d build/deps/LibRaw-0.23.0-Snapshot202611 && -d build/deps/Vulkan-Headers ]]; then
   deps_args+=(--no-deps)
 fi
 
