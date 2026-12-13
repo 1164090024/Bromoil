@@ -61,6 +61,10 @@ struct DecodeOptions {
     std::string raw_mode = "compatible16";   // or "headroom"
     // R2: a custom white balance at decode (RAW, compatible16 only).
     std::optional<double> temperature_k, tint;
+    // RAW only, compatible16 only: LibRaw's half-size output (2x2 binning, no
+    // AHD). An interactive session opens this way; a full render or an export
+    // re-decodes the file at its own size (host main.cpp, ensure_full_size).
+    bool half_size = false;
 };
 // Thrown as a plain error string prefixed "unsupported:" when a decode option
 // cannot be honoured for this file.

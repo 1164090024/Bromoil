@@ -133,6 +133,24 @@ void emit_event(Json event) { write_frame(event); }
 
 // --- state ---------------------------------------------------------------------
 
+// The decode request: LibRaw's options, and lens correction after it (lens_correct.cpp).
+struct HostDecode : DecodeOptions {
+    bool lens_correction = false;
+    LensChoice lens;
+    // A film edge's gate (SpektraLab 2's `HostCut`): the engine takes the frame it is handed as the gate,
+    // so the picture is cut to the gate's shape first -- the largest cut about the middle, in the
+    // picture's own orientation. The long side over the short; 0: no cut.
+    double cut_aspect = 0;
+    // A half-frame pair (SpektraLab 2's `PairDevelop`): the second picture, laid beside this one on one
+    // piece of 135 film (two 18 x 24 frames and the 1 mm between them). Empty: no pair.
+    std::string pair_second;
+    bool pair_swap = false;   // the second picture first along the film
+    // A double exposure (SpektraLab 2's `DoubleDevelop`, RFC-048): a second picture's light added over the
+    // whole frame. `double_balance` is its share of the light (Balance, 0.1-0.9). Empty: none.
+    std::string double_second;
+    double double_balance = 0.5;
+};
+
 struct Session {
     std::string id;
     spk_session* handle = nullptr;
@@ -140,6 +158,10 @@ struct Session {
     uint32_t width = 0, height = 0;
     Metadata metadata;
     std::string output_space = "ProPhoto RGB";
+    // How the file was decoded at open (or at the last redecode). A half-size
+    // decode is the interactive preview; ensure_full_size() replaces it with
+    // the file's own pixels before a full render or an export.
+    HostDecode decode;
 };
 
 struct State {
@@ -504,24 +526,6 @@ Json m_thumbnail(const Request& q, std::vector<uint8_t>& payload) {
     return r;
 }
 
-// The decode request: LibRaw's options, and lens correction after it (lens_correct.cpp).
-struct HostDecode : DecodeOptions {
-    bool lens_correction = false;
-    LensChoice lens;
-    // A film edge's gate (SpektraLab 2's `HostCut`): the engine takes the frame it is handed as the gate,
-    // so the picture is cut to the gate's shape first -- the largest cut about the middle, in the
-    // picture's own orientation. The long side over the short; 0: no cut.
-    double cut_aspect = 0;
-    // A half-frame pair (SpektraLab 2's `PairDevelop`): the second picture, laid beside this one on one
-    // piece of 135 film (two 18 x 24 frames and the 1 mm between them). Empty: no pair.
-    std::string pair_second;
-    bool pair_swap = false;   // the second picture first along the film
-    // A double exposure (SpektraLab 2's `DoubleDevelop`, RFC-048): a second picture's light added over the
-    // whole frame. `double_balance` is its share of the light (Balance, 0.1-0.9). Empty: none.
-    std::string double_second;
-    double double_balance = 0.5;
-};
-
 // --- a half-frame pair's piece ---------------------------------------------------------
 namespace pairing {
 // The centred cut of the half frame's shape, 18 wide by 24 tall.
@@ -629,8 +633,9 @@ HostDecode decode_options(const Json& decode) {
     options.raw_mode = optional_string(decode, "raw_mode", "compatible16");
     if (options.raw_mode != "compatible16" && options.raw_mode != "headroom")
         throw HostError{"bad_request", "decode.raw_mode must be compatible16 or headroom"};
+    options.half_size = decode.at("half_size").as_bool(false);
     for (const auto& kv : decode.fields()) {
-        if (kv.first == "raw_mode") continue;
+        if (kv.first == "raw_mode" || kv.first == "half_size") continue;
         if (kv.first == "white_balance") {
             const Json& wb = kv.second;
             const std::string mode = optional_string(wb, "mode", "as_shot");
@@ -741,6 +746,10 @@ Decoded decode_frame(const fs::path& path, const HostDecode& options) {
         if (!fs::exists(second, ec3)) throw HostError{"not_found", "the double exposure's second picture is not there: " + options.double_second};
         DecodeOptions plain;
         plain.raw_mode = options.raw_mode;
+        // Both pieces keep the same scale; a raster second picture has no half size.
+        Probe second_kind;
+        plain.half_size = options.half_size && probe_file(second, second_kind, error) &&
+                          second_kind.kind == FileKind::Raw;
         FloatImage b;
         Probe pb;
         if (!decode_linear_prophoto(second, plain, b, pb, error)) throw HostError{"decode_failed", "the double exposure's second picture: " + error};
@@ -758,6 +767,10 @@ Decoded decode_frame(const fs::path& path, const HostDecode& options) {
         if (!fs::exists(second, ec2)) throw HostError{"not_found", "the pair's second picture is not there: " + options.pair_second};
         DecodeOptions plain;
         plain.raw_mode = options.raw_mode;
+        // Both pieces keep the same scale; a raster second picture has no half size.
+        Probe second_kind;
+        plain.half_size = options.half_size && probe_file(second, second_kind, error) &&
+                          second_kind.kind == FileKind::Raw;
         FloatImage b;
         Probe pb;
         if (!decode_linear_prophoto(second, plain, b, pb, error)) throw HostError{"decode_failed", "the pair's second picture: " + error};
@@ -810,6 +823,10 @@ Json open_reply(const Session& s, const Decoded& d, const Json& opened, double o
     r.set("session", str(s.id));
     r.set("width", number(d.frame.width));
     r.set("height", number(d.frame.height));
+    // The file's own size: with a half-size decode the frame above is half of it.
+    r.set("source_width", number(d.probe.width));
+    r.set("source_height", number(d.probe.height));
+    r.set("half_size", Json(s.decode.half_size));
     r.set("kind", str(kind_name(d.probe.kind)));
     r.set("metadata", metadata_json(d.probe.metadata));
     r.set("params", opened.at("params"));
@@ -843,6 +860,7 @@ Json m_open(const Request& q) {
     s->height = d.frame.height;
     s->metadata = d.probe.metadata;
     s->output_space = output_space_of(opened.at("params"));
+    s->decode = options;
     {
         std::lock_guard<std::mutex> lock(g.sessions_mutex);
         s->id = "s" + std::to_string(g.next_session++);
@@ -859,7 +877,11 @@ Json m_open(const Request& q) {
 // negative); on any failure the old one is untouched.
 Json m_redecode(const Request& q) {
     auto s = find_session(q.params);
-    const HostDecode options = decode_options(q.params.at("decode"));
+    HostDecode options = decode_options(q.params.at("decode"));
+    // A white-balance change re-decodes what the session already holds: a
+    // session upgraded to full size for a render stays full, and the
+    // interactive half-size one stays half. The client's own wish is ignored.
+    options.half_size = s->decode.half_size;
     Decoded d = decode_frame(utf8_path(s->path), options);
     char* current = nullptr;
     const spk_status st = spk_get_params(s->handle, &current);
@@ -879,6 +901,7 @@ Json m_redecode(const Request& q) {
     s->height = d.frame.height;
     s->metadata = d.probe.metadata;
     s->output_space = output_space_of(opened.at("params"));
+    s->decode = options;
     return open_reply(*s, d, opened, open_ms);
 }
 
@@ -972,9 +995,43 @@ std::string tier_of(const Json& params, const char* fallback) {
     return tier;
 }
 
+// A half-size session carries the interactive preview only. A full render or
+// an export needs the file's own pixels: decode it again at native size and
+// hand the engine a new session with the params the old one holds, then drop
+// the old handle. On any failure the session is untouched and stays usable.
+void ensure_full_size(Session& s) {
+    if (!s.decode.half_size) return;
+    HostDecode full = s.decode;
+    full.half_size = false;
+    Decoded d = decode_frame(utf8_path(s.path), full);
+    char* current = nullptr;
+    const spk_status st = spk_get_params(s.handle, &current);
+    if (st != SPK_OK) engine_fail(st, "get_params");
+    Json params = take_json(current);
+    Json opened;
+    double open_ms = 0;
+    spk_session* handle = engine_open(d.frame, params.dump(), opened, open_ms);
+    spk_session* old = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(g.sessions_mutex);
+        old = s.handle;
+        s.handle = handle;
+    }
+    spk_session_release(old);
+    s.decode = full;
+    s.width = d.frame.width;
+    s.height = d.frame.height;
+    s.metadata = d.probe.metadata;
+    s.output_space = output_space_of(opened.at("params"));
+    log_line(1, "full-size " + s.id + " " + std::to_string(s.width) + "x" + std::to_string(s.height) +
+                    " decode " + std::to_string(int(d.decode_ms)) + " ms, open " +
+                    std::to_string(int(open_ms)) + " ms");
+}
+
 Json m_render(const Request& q, std::vector<uint8_t>& payload) {
     auto s = find_session(q.params);
     const std::string tier = tier_of(q.params, "preview");
+    if (tier == "full") ensure_full_size(*s);
     const bool want_reprint = q.params.at("reprint").as_bool(false);
     const std::string progress_id = optional_string(q.params, "progress_id");
     Running running(s->id, progress_id);
@@ -1126,6 +1183,7 @@ Json written(const fs::path& path, uint32_t w, uint32_t h, size_t bytes, const s
 
 Json m_export_image(const Request& q) {
     auto s = find_session(q.params);
+    ensure_full_size(*s);
     const fs::path path = utf8_path(require_string(q.params, "path"));
     const std::string format = optional_string(q.params, "format", "tiff16");
     check_format(format);
@@ -1227,6 +1285,7 @@ Json m_export_cube(const Request& q) {
 
 Json m_export_di(const Request& q) {
     auto s = find_session(q.params);
+    ensure_full_size(*s);
     const fs::path path = utf8_path(require_string(q.params, "path"));
     const std::string stock = optional_string(q.params, "print_stock");
     Result result;

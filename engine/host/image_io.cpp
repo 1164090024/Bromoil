@@ -783,7 +783,15 @@ bool decode_linear_prophoto(const fs::path& path, const DecodeOptions& options, 
         error = std::string(kUnsupportedPrefix) + "white balance at decode applies to RAW files only";
         return false;
     }
+    if (options.half_size && probe.kind != FileKind::Raw) {
+        error = std::string(kUnsupportedPrefix) + "a half-size decode applies to RAW files only";
+        return false;
+    }
     if (probe.kind == FileKind::Raw) {
+        if (options.half_size && options.raw_mode == "headroom") {
+            error = std::string(kUnsupportedPrefix) + "a half-size decode is not available in headroom mode";
+            return false;
+        }
         spk::io::DecodedRaw decoded;
         std::array<float, 4> mul{};
         if (custom_wb) {
@@ -800,7 +808,8 @@ bool decode_linear_prophoto(const fs::path& path, const DecodeOptions& options, 
         }
         const bool ok = options.raw_mode == "headroom"
                             ? spk::io::decode_raw_headroom(path, decoded, error)
-                            : spk::io::decode_raw_compatible(path, custom_wb ? &mul : nullptr, decoded, error);
+                            : spk::io::decode_raw_compatible(path, custom_wb ? &mul : nullptr, decoded, error,
+                                                             options.half_size);
         if (!ok) return false;
         out.width = decoded.width;
         out.height = decoded.height;

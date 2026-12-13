@@ -76,6 +76,8 @@ export interface SessionState {
   sidecar: Sidecar;
   engineSession: string | null;
   nativeSize: { width: number; height: number } | null;
+  /** The file's own pixel size (a half-size decode makes `nativeSize` half of it). */
+  sourceSize: { width: number; height: number } | null;
   metadata: FileMetadata | null;
   /** The open frame's kind as the host decoded it (`raw`, `tiff`, …); null until it lands. */
   frameKind: string | null;
@@ -122,6 +124,7 @@ const INITIAL: SessionState = {
   sidecar: newSidecar(),
   engineSession: null,
   nativeSize: null,
+  sourceSize: null,
   metadata: null,
   frameKind: null,
   redecoding: false,
@@ -241,8 +244,10 @@ async function renderFull(gen: number) {
   const s = get();
   const sid = s.engineSession;
   if (!sid || inFlight || gen !== wantedGen) return;
-  const native = s.nativeSize;
-  // A frame no larger than the preview edge is already at its own size.
+  const native = s.sourceSize ?? s.nativeSize;
+  // A frame no larger than the preview edge is already at its own size. The
+  // comparison is against the file's size: after a half-size decode
+  // `nativeSize` is half of it, and skipping here would keep the session half.
   if (native && Math.max(native.width, native.height) <= previewEdge()) {
     set({ badge: 'full' });
     await refreshThumb();
@@ -256,7 +261,9 @@ async function renderFull(gen: number) {
     if (gen !== wantedGen || get().engineSession !== sid) return;
     frameImages.print = r;
     platform().log('info', `session: full render ${r.width}x${r.height} landed in ${Math.round(performance.now() - t0)} ms`);
-    set({ imageVersion: get().imageVersion + 1, badge: 'full' });
+    // A half-size session is re-decoded at native size for this render; the
+    // layout follows the pixels it now has, so 100% stays one pixel per pixel.
+    set({ imageVersion: get().imageVersion + 1, badge: 'full', nativeSize: { width: r.width, height: r.height } });
     await refreshThumb();
   } catch (e) {
     noteError(tz('Full render', '全尺寸渲染'), e);
@@ -390,7 +397,12 @@ async function redecodeNow() {
     const r = await host().redecode(sid, wire);
     if (get().engineSession !== sid) return;
     sentDecode = key;
-    set({ nativeSize: { width: r.width, height: r.height }, metadata: r.metadata ?? get().metadata, status: '' });
+    set({
+      nativeSize: { width: r.width, height: r.height },
+      sourceSize: r.source_width && r.source_height ? { width: r.source_width, height: r.source_height } : { width: r.width, height: r.height },
+      metadata: r.metadata ?? get().metadata,
+      status: '',
+    });
     void requestPrint();
   } catch (e) {
     noteError(tz('White balance', '白平衡'), e);
@@ -627,6 +639,7 @@ export async function select(path: string): Promise<void> {
     picked: get().picked.includes(path) ? get().picked : [path],
     sidecar,
     nativeSize: null,
+    sourceSize: null,
     metadata: null,
     frameKind: null,
     badge: null,
@@ -676,7 +689,13 @@ async function develop(path: string, gen: number) {
     }
     sentParams = params;
     sentDecode = JSON.stringify(decode);
-    set({ engineSession: r.session, nativeSize: { width: r.width, height: r.height }, metadata: r.metadata, frameKind: r.kind ?? (isRawPath(path) ? 'raw' : null) });
+    set({
+      engineSession: r.session,
+      nativeSize: { width: r.width, height: r.height },
+      sourceSize: r.source_width && r.source_height ? { width: r.source_width, height: r.source_height } : { width: r.width, height: r.height },
+      metadata: r.metadata,
+      frameKind: r.kind ?? (isRawPath(path) ? 'raw' : null),
+    });
     noteAsShot();
     platform().log(
       'info',

@@ -144,6 +144,10 @@ export interface OpenResult {
   session: string;
   width: number;
   height: number;
+  /** The file's own pixel size; `width`/`height` are half of it after a half-size decode. */
+  source_width?: number;
+  source_height?: number;
+  half_size?: boolean;
   /** `raw` | `tiff` | `jpeg` | `png`. */
   kind?: string;
   metadata: FileMetadata;

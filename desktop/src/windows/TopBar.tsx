@@ -24,7 +24,7 @@ export function TopBar() {
   const status = useSession((s) => s.status);
   const [copied, setCopied] = useState(false);
   const view = useSession((s) => s.view);
-  const native = useSession((s) => s.nativeSize);
+  const native = useSession((s) => s.sourceSize ?? s.nativeSize);
   const hello = useSession((s) => s.hello);
   const zoomLocked = tool === 'crop';
   const fitZoom = useSession((s) => s.fitZoom);

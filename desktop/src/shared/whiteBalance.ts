@@ -91,12 +91,18 @@ export function isRawPath(path: string): boolean {
 
 export interface WireDecode {
   white_balance: { mode: 'as_shot' } | { mode: 'custom'; temperature_k: number; tint: number };
+  /** RAW open: LibRaw's half-size output, which turns into full size on a full render or an export. */
+  half_size?: boolean;
 }
 
 /** `open.decode` / `redecode.decode` for a RAW; null for anything else (the host refuses it there). */
 export function decodeWire(d: DecodeSettings, isRaw: boolean): WireDecode | null {
   if (!isRaw) return null;
-  if (modeOf(d) === 'As Shot') return { white_balance: { mode: 'as_shot' } };
+  // The interactive session opens on half-size pixels: the preview is far
+  // smaller anyway, and the host re-decodes at native size for a full render
+  // or an export. A redecode keeps whatever size the session already holds.
+  const half = { half_size: true };
+  if (modeOf(d) === 'As Shot') return { white_balance: { mode: 'as_shot' }, ...half };
   const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-  return { white_balance: { mode: 'custom', temperature_k: clamp(d.temperature, 2000, 50000), tint: clamp(d.tint, -150, 150) } };
+  return { white_balance: { mode: 'custom', temperature_k: clamp(d.temperature, 2000, 50000), tint: clamp(d.tint, -150, 150) }, ...half };
 }

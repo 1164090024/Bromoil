@@ -206,6 +206,26 @@ def exercise(host, path, tmp, label, raw):
         h2, _ = host.call("export_image", {"session": sid, "path": out, "format": fmt, "color_space": cs})
         check(not h2["ok"] and h2["error"]["code"] == "io_error", f"{label}: export refuses to overwrite")
 
+    if raw:
+        # The interactive open: LibRaw's half-size output, upgraded to the
+        # file's own pixels the moment a full render asks for them.
+        h, _ = host.call("open", {"path": path, "decode": {"half_size": True}})
+        if check(h["ok"], f"{label}: open half size", h.get("error")):
+            hs = h["result"]
+            check(hs.get("half_size") is True and hs.get("source_width") == r["width"],
+                  f"{label}: half size is flagged and names the source",
+                  f'source {hs.get("source_width")}x{hs.get("source_height")}')
+            check(abs(hs["width"] * 2 - r["width"]) <= 1 and abs(hs["height"] * 2 - r["height"]) <= 1,
+                  f"{label}: half size frame",
+                  f'{hs["width"]}x{hs["height"]} vs {r["width"]}x{r["height"]}, timings {hs.get("timings_ms")}')
+            h, px = host.call("render", {"session": hs["session"], "tier": "full", "format": "rgba16"})
+            if check(h["ok"], f"{label}: full render upgrades the half size", h.get("error")):
+                im = h["result"]["image"]
+                check(im["width"] == r["width"] and im["height"] == r["height"] and
+                      len(px) == im["width"] * im["height"] * 8,
+                      f"{label}: upgraded render is native", f'{im["width"]}x{im["height"]}')
+            host.call("close", {"session": hs["session"]})
+
     extras(host, sid, path, tmp, label, raw, r)
     host.call("close", {"session": sid})
     h, _ = host.call("render", {"session": sid, "tier": "live"})

@@ -29,9 +29,9 @@ bool libraw_ok(int status, const char* stage, std::string& error) {
     return false;
 }
 
-void configure_compatible(libraw_output_params_t& params) {
+void configure_compatible(libraw_output_params_t& params, bool half_size = false) {
     params.user_qual = 3;  // AHD (LibRaw still selects its native X-Trans path).
-    params.half_size = 0;
+    params.half_size = half_size ? 1 : 0;
     params.four_color_rgb = 0;
     params.output_color = 4;
     params.output_bps = 16;
@@ -199,7 +199,7 @@ bool decode_raw_compatible(const std::filesystem::path& source,
 }
 
 bool decode_raw_compatible(const std::filesystem::path& source, const std::array<float, 4>* user_mul,
-                           DecodedRaw& out, std::string& error) {
+                           DecodedRaw& out, std::string& error, bool half_size) {
     error.clear();
     const auto total_start = Clock::now();
     try {
@@ -209,7 +209,7 @@ bool decode_raw_compatible(const std::filesystem::path& source, const std::array
         }
         // LibRaw carries substantial metadata; keep it off the Windows stack.
         auto raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
-        configure_compatible(raw->imgdata.params);
+        configure_compatible(raw->imgdata.params, half_size);
         if (user_mul) {
             // A caller-chosen white balance (the host's Temperature/Tint):
             // LibRaw's own user multipliers replace the as-shot ones, through

@@ -79,10 +79,12 @@ bool decode_raw_compatible(const std::filesystem::path& source,
                            DecodedRaw& out, std::string& error);
 
 // The same policy with caller-chosen white-balance multipliers (R, G, B, G2;
-// LibRaw's user_mul) in place of the as-shot ones. nullptr is the overload
-// above. Used by spektralab-host for Temperature/Tint at decode.
+// LibRaw's user_mul) in place of the as-shot ones. nullptr uses the as-shot
+// ones. `half_size` asks LibRaw for its half-size output: unpack and conversion
+// still run over the whole sensor, but AHD is replaced by 2x2 binning, so the
+// frame is half as wide and tall and is meant for a preview, not a print.
 bool decode_raw_compatible(const std::filesystem::path& source, const std::array<float, 4>* user_mul,
-                           DecodedRaw& out, std::string& error);
+                           DecodedRaw& out, std::string& error, bool half_size = false);
 
 // Experimental expanded-output policy for conventional three-colour Bayer
 // RAW only. As-shot WB is normalised by its largest multiplier (highlight=1)

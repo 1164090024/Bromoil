@@ -186,6 +186,14 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   **0 失败**；Linux 上 CTest 19/20（唯一失败是既有的 lavapipe `negative_hue`），
   host smoke 0 失败，staged host 只依赖 libc/libm/Vulkan loader（libgomp 静态链接）。
   6/10/14/20 线程对比后保留默认（全核）：6 线程明显更慢，14 与 20 在噪声内。
+- **两段式 RAW 打开**：桌面端打开 RAW 时发 `decode.half_size`，LibRaw 以 2×2 合并输出
+  半尺寸（无 AHD）；`render tier=full`、`export_image`、`export_di` 前 host 的
+  `ensure_full_size()` 用同样的解码设置与参数按原生尺寸重解，并在同一 session id 下
+  替换引擎会话，所以打印与导出始终是全像素。`redecode` 保持会话当前尺寸。
+  实测同一张 Z8 HE\* NEF：半尺寸解码 **176 ms**（3032×2020），`open` 回复 373 ms；
+  桌面端日志 `TOTAL 829 ms`（全尺寸单段打开时是 **1237 ms**）。后台 full 渲染触发
+  重解 562 ms + 引擎 open 131 ms，再渲染 6064×4040。标题栏用 `sourceSize`
+  显示文件本身尺寸，`nativeSize` 跟随实际拿到的像素（100% 仍是 1:1）。
 
 ### 4.3 待办
 
@@ -269,7 +277,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 | 前端 | `npm run check`（typecheck + lint + vitest）与 Playwright | W2 |
 | 导出 | TIFF16/PNG/JPEG 内嵌 ICC，外部工具读回；画布 vs 文件 ΔE ≤2 | W5 |
 | 交互 | live ≤150 ms p95（12 MP）、preview ≤600 ms、45 MP 全画 ≤2.5 s | G0 实测后定 |
-| 打开 | 45 MP RAW ≤4 s | G0 |
+| 打开 | 45 MP RAW ≤4 s | 24 MP HE\*：全尺寸 0.8 s；交互半尺寸 0.37 s（host `open`），桌面端 TOTAL 0.83 s |
 | 内存 | 45 MP ≤6 GB；预览 ≤1.5 GB；100 次编辑不增长 | W9 |
 | 稳定性 | 2 小时无崩溃；host 被杀可恢复 | W9 |
 | 法务 | 每次发布带源码、NOTICE、SBOM、校验和 | W11 |

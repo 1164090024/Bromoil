@@ -147,3 +147,15 @@ compile and link options instead. On Linux the same target would add a
 `libgomp.so.1` dependency; with `SPEKTRALAB_STATIC_RUNTIME` the build names
 `libgomp.a` (from `-print-file-name`) so the host keeps needing only
 glibc, libm and the Vulkan loader.
+
+**22. A half-size session must be upgraded before anything prints.** The
+desktop opens RAW with `decode.half_size` (LibRaw's binning, no AHD) so the
+preview appears in about a third of the time; the host's `open` reply then has
+half `width`/`height` and the file's own `source_width`/`source_height`. A
+full render, export or redecode on that session must not silently produce half
+pixels: `ensure_full_size()` re-decodes at native size and swaps in a new
+engine session under the same id (main.cpp). Any new method that renders
+`"full"` needs the same call, and `redecode` must keep the session's current
+size instead of trusting the client's flag. `nativeSize` in the desktop follows
+the render it receives, while `sourceSize` keeps the file's dimensions for the
+title bar.

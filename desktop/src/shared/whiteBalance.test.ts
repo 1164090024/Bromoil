@@ -36,9 +36,10 @@ describe('the As Shot boxes (WhiteBalanceBoxes)', () => {
 
 describe('the wire', () => {
   it('As Shot is the camera mode; everything else is custom numbers', () => {
-    expect(decodeWire(DECODE_DEFAULT, true)).toEqual({ white_balance: { mode: 'as_shot' } });
+    expect(decodeWire(DECODE_DEFAULT, true)).toEqual({ white_balance: { mode: 'as_shot' }, half_size: true });
     expect(decodeWire({ ...DECODE_DEFAULT, whiteBalance: 'Daylight', temperature: 5500, tint: 0 }, true)).toEqual({
       white_balance: { mode: 'custom', temperature_k: 5500, tint: 0 },
+      half_size: true,
     });
   });
   it('a raster carries no decode white balance (the host refuses it)', () => {
