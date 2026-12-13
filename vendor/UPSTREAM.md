@@ -38,6 +38,7 @@ sync.
 | `engine/setup-libraw.{sh,ps1}`, `engine/cmake/LibRaw.cmake`, `engine/src/io/raw_decoder.cpp`, `engine/stage-host.sh` | pin LibRaw 0.23.0-Snapshot202611 and drop the HE refusal | 0.22.2/0.22.3 cannot decode Nikon HE/HE\*; the snapshot can |
 | `engine/cmake/LibRaw.cmake`, `engine/CMakeLists.txt` | `SPEKTRALAB_LIBRAW_OPENMP` (default ON): LibRaw's Nikon HE unpack and AHD tile loops on OpenMP; static libgomp | 3.3× faster RAW decode, identical pixels; no new runtime DLL/SO |
 | `engine/host/main.cpp`, `engine/host/image_io.*`, `engine/src/io/raw_decoder.*`, `desktop/src/shared/whiteBalance.ts`, `desktop/src/state/session.ts` | interactive RAW sessions open on LibRaw's `half_size` output; `render` full, `export_image`, `export_di` and `redecode` upgrade the session to native pixels first | first paint is about 3× faster; prints still come from full pixels |
+| `DESIGN.md`, `desktop/src/styles/theme.css`, `desktop/src/canvas/Canvas.tsx`, `desktop/src/windows/Filmstrip.tsx`, `desktop/src/panels/RightRail.tsx` | Linear-derived design tokens: near-black surfaces, hairlines, lavender accent, rounded-rectangle controls; the canvas surround follows | one accent for state only, neutral chrome around the photograph |
 | desktop strings (`session.ts`, `menus.ts`, `Dialogs.tsx`, `ExportPage.tsx`, `recipes.ts`, `lib.rs`, `host.rs`, i18n, `index.html`) | product name Bromoil; engine attribution kept | branding |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
 

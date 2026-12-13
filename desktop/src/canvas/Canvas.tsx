@@ -43,7 +43,8 @@ import { HistogramOverlay, histogramOf, type Histogram } from './histogram';
 import { publishOutput } from './output';
 import { useI18n } from '../i18n';
 
-const SURROUND = 0x5f / 255;
+// Matches --ground (#050506): the space around the print in the Linear palette.
+const SURROUND = 0x05 / 255;
 
 export interface Layout {
   viewport: { width: number; height: number };

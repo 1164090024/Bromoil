@@ -202,6 +202,13 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   卸验证。
 - 待做：安装包在干净机器/用户上安装并导出一次；导出页的真机验证（host smoke 已覆盖）。
 - 真机 RAW：已完成（Z8 HE\* NEF，见 §4.2）。
+- **界面：采用 Linear 设计语言**（来自 awesome-design-md，见仓库根 `DESIGN.md`）：
+  近黑 `#050506` 画布、`#0f1011` 面板、1px hairline、单一薰衣草强调色 `#5e6ad2`；
+  胶囊全部改为 4/6/10px 圆角矩形，选中行改为淡紫底 + 2px 内嵌竖条，模式按钮选中为
+  实心强调色。`theme.css` 仍是唯一的 token 来源，组件无硬编码颜色；`SURROUND`
+  与胶片条、色轮渐变的字面颜色已同步。中文文本不受影响。
+- **中文界面**：已完整（`en`/`zh-Hans` 各 264 条；设置 ▸ 界面 ▸ 语言：跟随系统 /
+  English / 简体中文；TSX 文本审计无硬编码英文，品牌与胶片名按规范保留英文）。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。

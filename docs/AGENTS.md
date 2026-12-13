@@ -14,6 +14,9 @@ the traps before debugging: each one presents as something else.
   `.spektra.json` sidecar suffix) stay until a deliberate rename; do not
   half-rename them.
 - Comments explain **why**. A comment that restates the code is deleted.
+- The interface follows `DESIGN.md` (the Linear-derived system). Add a token to
+  `desktop/src/styles/theme.css` instead of a hex value in a component; user
+  text goes through `t()` or `tz()`, never a bare English literal.
 - Tests: engine `ctest`, host `engine/tests/host_smoke.py`, frontend
   `npm run check` and `npm run test:e2e`.
 
