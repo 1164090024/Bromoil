@@ -100,7 +100,15 @@ if(NOT APPLE)
     option(SPEKTRALAB_REQUIRE_VULKAN "Fail configuration when the Vulkan toolchain is missing" OFF)
     option(SPEKTRALAB_BUILD_TEST_DLL "Build the C ABI shared library used by parity tests" ${BUILD_TESTING})
     option(SPEKTRALAB_STATIC_RUNTIME "Link libstdc++/libgcc (and winpthread) statically into executables" OFF)
-option(SPEKTRALAB_LIBRAW_OPENMP "Run LibRaw's tile loops (Nikon HE unpack, AHD) on OpenMP threads" ON)
+# LibRaw's tile loops are OpenMP-parallel and give the same pixels. Apple's
+# clang needs libomp from Homebrew, so the macOS CMake build keeps it off; the
+# app itself is built by engine/build.sh/Xcode, not this file.
+if(APPLE)
+    set(SPEKTRALAB_LIBRAW_OPENMP_DEFAULT OFF)
+else()
+    set(SPEKTRALAB_LIBRAW_OPENMP_DEFAULT ON)
+endif()
+option(SPEKTRALAB_LIBRAW_OPENMP "Run LibRaw's tile loops (Nikon HE unpack, AHD) on OpenMP threads" ${SPEKTRALAB_LIBRAW_OPENMP_DEFAULT})
 
     # Headers: the pinned Khronos tree when setup-deps.sh fetched it, else an
     # installed SDK or the system's. Only headers -- volk loads the loader.
