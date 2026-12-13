@@ -31,7 +31,7 @@ for arg in "$@"; do
   esac
 done
 
-if [[ $fetch == 1 ]]; then "$here/setup-deps.sh" >/dev/null; fi
+if [[ $fetch == 1 ]]; then bash "$here/setup-deps.sh" >/dev/null; fi
 
 version="$(git -C "$repo" describe --always --dirty 2>/dev/null || echo unknown)"
 cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -40,7 +40,7 @@ cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DSPEKTRALAB_HOST_VERSION="0.1.0+$version" ${SPEKTRALAB_CMAKE_ARGS:-}   # e.g. -DSPEKTRALAB_LENSFUN=ON
 ninja -C "$build"
 
-"$here/stage-host.sh" "$build" "$stage" spektralab-host
+bash "$here/stage-host.sh" "$build" "$stage" spektralab-host
 
 if [[ $run_tests == 1 ]]; then
   (cd "$build" && ctest --output-on-failure)

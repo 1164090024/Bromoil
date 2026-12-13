@@ -27,7 +27,7 @@ for arg in "$@"; do
     *) echo "usage: $0 [--test] [--no-deps]" >&2; exit 2 ;;
   esac
 done
-if [[ $fetch == 1 ]]; then "$here/setup-deps.sh" >/dev/null; fi
+if [[ $fetch == 1 ]]; then bash "$here/setup-deps.sh" >/dev/null; fi
 
 version="$(git -C "$repo" describe --always --dirty 2>/dev/null || echo unknown)"
 glslang="$(command -v glslangValidator || true)"
@@ -40,7 +40,7 @@ cmake -S "$repo" -B "$build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DSPEKTRALAB_HOST_VERSION="0.1.0+$version"
 ninja -C "$build" spektralab-host spektralab_vulkan_resources
 
-"$here/stage-host.sh" "$build" "$stage" spektralab-host.exe
+bash "$here/stage-host.sh" "$build" "$stage" spektralab-host.exe
 
 # Nothing but system DLLs may be imported.
 if command -v x86_64-w64-mingw32-objdump >/dev/null; then

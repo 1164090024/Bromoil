@@ -75,3 +75,8 @@ another.** `overscan_active` and `date_imprint_active` are accepted by the
 Linux build and refused by the Windows build ("no edge fonts"). Do not assume
 a capability from the UI: read `capabilities.backend.unsupported_features`
 per platform, and run the host smoke on both before claiming a feature.
+
+**13. Static libstdc++ is a separate package on EL.** `-static-libstdc++`
+is deliberate: the staged host must depend only on glibc and the Vulkan
+loader. On Debian the archive ships with g++; on Rocky/RHEL the link stops at
+`cannot find -lstdc++` until `libstdc++-static` (CRB) is installed.

@@ -25,6 +25,7 @@ sync.
 | `desktop/src-tauri/Cargo.toml` | package name, library name, description, authors, default run | Bromoil identity |
 | `desktop/src-tauri/src/main.rs` | `bromoil_lib::run()` | follows the library rename |
 | `engine/stage-host.sh` | reads the profile licences from `license/` and names the GPL text after Bromoil | upstream keeps those two files inside `modern_UI/`, which is not vendored |
+| `engine/build-linux.sh`, `build-windows-cross.sh`, `setup-deps.sh` | invoke their helper scripts with `bash` | a Windows checkout, a zip or a bundle loses the executable bit, and `"$here/stage-host.sh"` then fails with "permission denied" |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
 
 Renaming the internal identifiers (`SPEKTRALAB_*` environment variables, the
