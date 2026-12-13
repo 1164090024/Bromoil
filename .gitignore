@@ -20,3 +20,5 @@ Thumbs.db
 
 samples/
 desktop/public/assets/
+desktop/release/
+desktop/src-tauri/tauri.bundle.json

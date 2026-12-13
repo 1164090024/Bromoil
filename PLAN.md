@@ -162,6 +162,11 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   在 RX 9070 上渲染出图，导航器、直方图、胶片列表、参数栏都工作；标题已改为
   **Bromoil — samples**。过程中修掉一个上游启动竞态：host 在 webview 订阅 `host-state`
   之前就绪时，界面会永远停在"等待引擎"（见 `AGENTS.md` 第 16 条）。
+- 打包布局（未安装，直接跑 `target/x86_64-pc-windows-msvc/release/`）：同目录的
+  `spektralab-host.exe` + `host/engine`（213 个文件、35 MB）被找到并出图。这一步抓出
+  上游第 17 条坑：`resource_dir()` 带 `\\?\` 前缀，引擎用 `/` 拼资源名，报
+  `minilab/index.json: missing or invalid`；已在 Rust 侧去掉前缀。
+  NSIS 安装包已能生成（18.6 MB），待用修复后的 exe 重打并安装验证。
 
 ### 4.3 待办
 

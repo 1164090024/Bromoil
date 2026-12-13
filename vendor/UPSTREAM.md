@@ -29,6 +29,7 @@ sync.
 | `desktop/scripts/copy-assets.mjs` | reads `assets/` instead of `modern_UI/.../Resources` | the macOS tree is not vendored |
 | `assets/` | stock catalogue, film covers and licence texts copied from upstream's bundle | the window reads them before Vite runs |
 | `desktop/src/state/session.ts` | `boot()` polls `host_state` until it leaves `starting` | the ready event can fire before `listen()` is live |
+| `desktop/src-tauri/src/host.rs` | `plain_path` strips the `\\?\` prefix from `resource_dir()`; error message says Bromoil | the engine joins resource names with `/`, which an extended-length path rejects |
 | desktop strings (`session.ts`, `menus.ts`, `Dialogs.tsx`, `ExportPage.tsx`, `recipes.ts`, `lib.rs`, `host.rs`, i18n, `index.html`) | product name Bromoil; engine attribution kept | branding |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
 

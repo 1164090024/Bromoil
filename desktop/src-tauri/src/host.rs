@@ -415,6 +415,17 @@ fn launch_in_dir(dir: &Path, origin: &str) -> Option<Launch> {
     Some(Launch { program, args, mock: false, origin: origin.into() })
 }
 
+/// Tauri's `resource_dir()` carries the Windows extended-length prefix
+/// (`\\?\`), and the engine joins resource names with forward slashes;
+/// `\\?\` rejects those, so the host reports `minilab/index.json: missing or
+/// invalid` on a path that exists. Drop the prefix before it reaches the host.
+fn plain_path(p: &Path) -> PathBuf {
+    match p.to_str().and_then(|s| s.strip_prefix(r"\\?\")) {
+        Some(rest) => PathBuf::from(rest),
+        None => p.to_path_buf(),
+    }
+}
+
 /// Where the host is, in order:
 ///
 /// 1. `SPEKTRALAB_MOCK_HOST=1` — the TypeScript mock (`desktop/mock-host`),
@@ -447,8 +458,8 @@ pub fn resolve_launch<R: Runtime>(app: &AppHandle<R>) -> Result<Launch, String> 
             let resources = app
                 .path()
                 .resource_dir()
-                .map(|r| r.join("host").join("engine"))
-                .unwrap_or_else(|_| dir.join("engine"));
+                .map(|r| plain_path(&r).join("host").join("engine"))
+                .unwrap_or_else(|_| plain_path(dir).join("engine"));
             let mut args = vec!["--resources".to_string(), resources.display().to_string()];
             if let Ok(device) = std::env::var("SPEKTRALAB_HOST_DEVICE") {
                 args.push("--device".into());

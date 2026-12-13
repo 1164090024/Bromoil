@@ -102,3 +102,11 @@ and the snapshot still says `starting`, so the canvas waits forever while the
 filmstrip (which issues requests) works. `boot()` polls until the phase leaves
 `starting`. A first run that works and a second that hangs is this race, not
 the image or the sidecar.
+
+**17. Tauri's `resource_dir()` is a `\\?\` path, and the engine joins with
+`/`.** The bundled build passed `\\?\E:\...\host\engine` to the host; the
+engine then asked for `.../minilab/index.json` with a forward slash, which an
+extended-length path rejects, and reported `missing or invalid v2 print
+catalog` for a file that exists. The Rust side strips the prefix before it
+becomes an argument (`plain_path`). The dev path (`SPEKTRALAB_HOST_DIR`) has
+no prefix, so this only appears in a packaged build.
