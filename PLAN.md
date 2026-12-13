@@ -158,11 +158,17 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   `SPEKTRALAB_VULKAN_DEVICE=1` 才切到 RTX。引擎的设备索引与 `vulkaninfo` 的顺序不同。
   产品需要"渲染设备"设置项，v1 至少要在设置页暴露这个环境变量。
 - host smoke 在三台设备上都是 **0 失败**：严格内核测试失败，实际渲染链路是通的。
+- Windows 桌面端（debug 构建 + 真 host）：窗口起来、打开 `samples/gradient.png`、
+  在 RX 9070 上渲染出图，导航器、直方图、胶片列表、参数栏都工作；标题已改为
+  **Bromoil — samples**。过程中修掉一个上游启动竞态：host 在 webview 订阅 `host-state`
+  之前就绪时，界面会永远停在"等待引擎"（见 `AGENTS.md` 第 16 条）。
 
 ### 4.3 待办
 
 - Windows：本机已用 WSL 的 MinGW 交叉编译出 `spektralab-host.exe` 并通过真机 smoke；
-  桌面端尚未接真 host（下一步：`SPEKTRALAB_HOST_DIR` 指向 `build/host-win-x64`）。
+  桌面端 debug 构建已接真 host 出图。打包（NSIS）进行中：`package.mjs` 已把 host 与
+  engine/licenses 放进 `src-tauri/{binaries,host-staging}`。
+- 待做：安装包在干净机器/用户上安装并导出一次；导出页的真机验证；渲染设备设置。
 - 真机 RAW：需要一张 NEF/CR2/ARW 做 host smoke 与观感确认。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
