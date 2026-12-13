@@ -95,4 +95,5 @@ Follow system / English / 简体中文, persisted with the other settings.
 - Add gradients except the semantic ones already in the sliders and the hue
   wheel.
 - Reintroduce capsules, 1px-high frosted headers, or drop shadows on panels.
-- Hard-code a hex value in a component; add a token to `theme.css` instead.
+- Hard-code a hex value in a component; add a token to `theme.css` instead. The
+  one canvas fill in `Filmstrip.tsx` mirrors `--card` and says so.

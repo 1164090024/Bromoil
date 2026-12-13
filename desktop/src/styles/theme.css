@@ -251,6 +251,9 @@ input {
   font-size: var(--fs-body);
   font-variant-numeric: tabular-nums;
 }
+.zoom-pill:hover {
+  background: var(--rule-region);
+}
 
 /* ------------------------------------------------------------------ canvas */
 
@@ -377,6 +380,9 @@ input {
   justify-content: center;
   outline: 1px solid transparent;
   outline-offset: 1px;
+}
+.thumb:hover:not(.open) {
+  outline-color: var(--rule-strong);
 }
 .thumb.open {
   outline: 2px solid var(--accent);
@@ -580,6 +586,9 @@ input {
 .pill-menu.fill {
   flex: 1;
 }
+.pill-menu:hover {
+  background: var(--rule-region);
+}
 .checkbox {
   width: 10px;
   height: 10px;
@@ -598,6 +607,12 @@ input {
 .toggle-row .row-label {
   width: auto;
   flex: 1;
+}
+.unit-field, .value-field {
+  transition: border-color 0.12s ease-out;
+}
+.unit-field:hover, .value-field:hover {
+  border-color: var(--rule-strong);
 }
 .unit-field {
   width: 50px;
@@ -949,8 +964,11 @@ input {
   max-width: 190px;
   outline: 1px solid var(--rule);
 }
+.export-cell:hover:not(.open) canvas {
+  outline-color: var(--rule-strong);
+}
 .export-cell.open canvas {
-  outline: 2px solid var(--selection-frame);
+  outline: 2px solid var(--accent);
 }
 .recipe-list {
   min-height: 90px;
@@ -967,6 +985,10 @@ input {
   border: 1px solid var(--export-chip);
   color: var(--dim);
   font-size: var(--fs-small);
+}
+.chip:hover:not(.on) {
+  border-color: var(--rule-strong);
+  color: var(--text);
 }
 .chip.on {
   background: var(--accent);
