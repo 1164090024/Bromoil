@@ -6,7 +6,7 @@
 import { useEffect, useRef } from 'react';
 import { ScrubSlider, Section, ToggleRow, PillMenu, Checkbox, signed } from '../controls/controls';
 import { FlipH, FlipV, RotateLeft, RotateRight } from '../controls/icons';
-import { t, tz, useI18n } from '../i18n';
+import { t, tz } from '../i18n';
 import {
   copySettings,
   pasteSettings,
@@ -35,24 +35,40 @@ import {
 } from '@shared/geometry';
 import { clamp } from '@shared/params';
 import { useOutput } from '../canvas/output';
+import { settingsStore, useSettings } from '../state/settings';
 import { StockList } from './StockList';
 import { unsupportedReason } from './gate';
 
 export function LeftRail() {
-  const { t: tr } = useI18n();
+  const tab = useSettings((s) => s.leftTab);
   return (
     <aside className="rail left" data-testid="left-rail">
-      <div className="rail-header">{tr('railFilmAndPrint')}</div>
+      <div className="rail-header">{tz('Darkroom', '暗房')}</div>
+      <div className="rail-tabs" role="tablist" aria-label={tz('Darkroom sections', '暗房面板')}>
+        <button role="tab" aria-selected={tab === 'film'} className={tab === 'film' ? 'on' : ''} onClick={() => settingsStore.getState().set('leftTab', 'film')}>
+          {tz('Film & paper', '胶片与相纸')}
+        </button>
+        <button role="tab" aria-selected={tab === 'scene'} className={tab === 'scene' ? 'on' : ''} onClick={() => settingsStore.getState().set('leftTab', 'scene')}>
+          {tz('Scene & output', '场景与输出')}
+        </button>
+      </div>
       <div className="hairline" />
       <div className="rail-scroll">
         <NavigatorSection />
-        <ClipboardSection />
-        <FilmSection />
-        <FilmEdgeSection />
-        <DateBackSection />
-        <PrintSection />
-        <CropSection />
-        <EnlargerSection />
+        {tab === 'film' ? (
+          <>
+            <ClipboardSection />
+            <FilmSection />
+            <PrintSection />
+          </>
+        ) : (
+          <>
+            <FilmEdgeSection />
+            <DateBackSection />
+            <CropSection />
+            <EnlargerSection />
+          </>
+        )}
       </div>
     </aside>
   );

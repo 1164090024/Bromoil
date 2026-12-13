@@ -14,6 +14,17 @@ export type InterfaceScale = 100 | 115 | 130;
 export const INTERFACE_SCALES: InterfaceScale[] = [100, 115, 130];
 export const PREVIEW_EDGES = [3840, 2560, 1920, 1080] as const;
 
+/** What the left rail shows under its navigator. */
+export type LeftTab = 'film' | 'scene';
+export const LEFT_TAB_ORDER: LeftTab[] = ['film', 'scene'];
+
+/** The rails and the filmstrip are draggable; these are the clamps (CSS px). */
+export const LEFT_WIDTH: [number, number] = [200, 360];
+export const RIGHT_WIDTH: [number, number] = [220, 420];
+export const FILMSTRIP_HEIGHT: [number, number] = [120, 220];
+const clampTo = (v: unknown, [lo, hi]: [number, number], fallback: number) =>
+  typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback;
+
 export interface Settings {
   language: LanguageSetting;
   interfaceScale: InterfaceScale;
@@ -30,6 +41,8 @@ export interface Settings {
   filmstripCollapsed: boolean;
   leftWidth: number;
   rightWidth: number;
+  filmstripHeight: number;
+  leftTab: LeftTab;
   collapsedSections: Record<string, boolean>;
   lastFolder: string | null;
   settingsPage: 'general' | 'rendering' | 'diagnostics';
@@ -50,6 +63,8 @@ export const SETTINGS_DEFAULT: Settings = {
   filmstripCollapsed: false,
   leftWidth: 254,
   rightWidth: 288,
+  filmstripHeight: 132,
+  leftTab: 'film',
   collapsedSections: {},
   lastFolder: null,
   settingsPage: 'general',
@@ -72,6 +87,10 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
     if (!INTERFACE_SCALES.includes(s.interfaceScale)) s.interfaceScale = SETTINGS_DEFAULT.interfaceScale;
     if (!(PREVIEW_EDGES as readonly number[]).includes(s.previewLongEdge)) s.previewLongEdge = SETTINGS_DEFAULT.previewLongEdge;
     if (s.renderDevice !== null && (typeof s.renderDevice !== 'number' || s.renderDevice < 0)) s.renderDevice = null;
+    s.leftWidth = clampTo(s.leftWidth, LEFT_WIDTH, SETTINGS_DEFAULT.leftWidth);
+    s.rightWidth = clampTo(s.rightWidth, RIGHT_WIDTH, SETTINGS_DEFAULT.rightWidth);
+    s.filmstripHeight = clampTo(s.filmstripHeight, FILMSTRIP_HEIGHT, SETTINGS_DEFAULT.filmstripHeight);
+    if (!LEFT_TAB_ORDER.includes(s.leftTab)) s.leftTab = SETTINGS_DEFAULT.leftTab;
     return s;
   } catch {
     return SETTINGS_DEFAULT;

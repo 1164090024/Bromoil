@@ -162,3 +162,11 @@ engine session under the same id (main.cpp). Any new method that renders
 size instead of trusting the client's flag. `nativeSize` in the desktop follows
 the render it receives, while `sourceSize` keeps the file's dimensions for the
 title bar.
+
+**23. A collapsed rail still owns its grid cells.** `.editor` is five
+columns (left, handle, canvas, handle, right); auto-placement assigns children
+in order. Rendering nothing for a collapsed rail or its handle moves the canvas
+into the zero-width column and the window looks blank. Always render the
+placeholder `<div />` for the missing cells. The drag handles commit
+`base + total delta` from the pointer-down width — committing the previewed
+value plus the last delta double-counts, and the rail runs away.

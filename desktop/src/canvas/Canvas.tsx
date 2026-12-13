@@ -336,7 +336,8 @@ export function Canvas() {
     else setView({ fit: false, zoom, cx, cy });
   };
 
-  // Space held: the original (one draw).
+  // Space held: the original (one draw). A key released while the window is
+  // not focused never arrives, so losing focus also puts the print back.
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
       if (e.code === 'Space' && !e.repeat && !isTyping(e.target)) {
@@ -347,11 +348,19 @@ export function Canvas() {
     const up = (e: KeyboardEvent) => {
       if (e.code === 'Space') setOriginal(false);
     };
+    const release = () => setOriginal(false);
+    const onHidden = () => {
+      if (document.hidden) release();
+    };
     window.addEventListener('keydown', down);
     window.addEventListener('keyup', up);
+    window.addEventListener('blur', release);
+    document.addEventListener('visibilitychange', onHidden);
     return () => {
       window.removeEventListener('keydown', down);
       window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', release);
+      document.removeEventListener('visibilitychange', onHidden);
     };
   }, []);
 

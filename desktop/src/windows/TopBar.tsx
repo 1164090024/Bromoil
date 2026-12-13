@@ -1,16 +1,17 @@
-// TopBar.tsx — the canvas's own bar (`Windows/TopBar.swift`, v4):
-// ◧ · import · export · select · crop · [Process] [Original] … status …
-// before/after · [zoom %] · zoom out · zoom in · ◨
-// Selection is orange, not grey (Capture One's convention).
+// TopBar.tsx — the canvas's own bar, in three groups:
+//   file    ◧ · open · export
+//   tools   select · crop
+//   view    original (hold) · before/after · zoom % · zoom out/in
+//   act     [Process] · ◨
+// The document's facts and the engine's status moved to the bottom status bar
+// so the bar stays a set of actions rather than a readout.
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useState } from 'react';
 import { BeforeAfter, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../controls/icons';
 import { t, tz } from '../i18n';
 import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
 import { settingsStore, useSettings } from '../state/settings';
 import { openDialog } from './actions';
-import { baseName } from '../platform';
 
 export function TopBar() {
   const leftCollapsed = useSettings((s) => s.leftCollapsed);
@@ -21,73 +22,43 @@ export function TopBar() {
   const developing = useSession((s) => s.developing);
   const original = useSession((s) => s.showingOriginal);
   const comparing = useSession((s) => s.comparing);
-  const status = useSession((s) => s.status);
-  const [copied, setCopied] = useState(false);
   const view = useSession((s) => s.view);
-  const native = useSession((s) => s.sourceSize ?? s.nativeSize);
-  const hello = useSession((s) => s.hello);
   const zoomLocked = tool === 'crop';
   const fitZoom = useSession((s) => s.fitZoom);
   const pct = Math.round((view.fit ? fitZoom : view.zoom) * 100);
-  const info = selection
-    ? [baseName(selection), native ? `${native.width}×${native.height}` : '', hello?.mock ? 'mock host' : 'sRGB'].filter(Boolean).join(' · ')
-    : '';
+
   return (
     <div className="topbar" data-testid="topbar">
+      {/* file */}
       <button className="icon-btn" title={leftCollapsed ? t('helpDevelopRailShow') : t('helpDevelopRailHide')} onClick={() => settingsStore.getState().set('leftCollapsed', !leftCollapsed)}>
         <SidebarLeft />
       </button>
-      <span style={{ width: 14 }} />
+      <span className="topbar-sep" />
       <button className="icon-btn" title={t('helpOpen') + ' (Ctrl+O)'} onClick={() => void openDialog()} data-testid="open-button">
         <Import />
       </button>
       <button className="icon-btn" title={t('helpExport') + ' (Ctrl+E)'} disabled={!selection} onClick={() => setPages({ exportOpen: true })} data-testid="export-button">
         <Export />
       </button>
-      <span style={{ width: 14 }} />
+
+      {/* tools */}
+      <span className="topbar-sep" />
       <button className={'icon-btn ' + (tool === 'select' ? 'active' : 'dim')} title={t('helpSelect') + ' (V)'} onClick={() => setTool('select')}>
         <Cursor />
       </button>
       <button className={'icon-btn ' + (tool === 'crop' ? 'active' : 'dim')} title={tz('Crop (C)', '裁剪（C）')} onClick={() => setTool(tool === 'crop' ? 'select' : 'crop')} data-testid="crop-tool">
         <Crop />
       </button>
-      <span style={{ width: 40 }} />
-      <button
-        className={'action-pill' + (engine && !developing ? ' active' : '')}
-        disabled={!engine || developing}
-        onClick={() => void solveNow()}
-        title={tz('Auto-exposure and the enlarger filter pack for this paper — print this frame.', '自动曝光并为这张相纸求解放大机滤色——印放这张照片。')}
-        data-testid="process"
-      >
-        {t('actionSolve')}
-      </button>
-      <span style={{ width: 12 }} />
+
+      <span className="topbar-gap" />
+
+      {/* view */}
       <button className={'action-pill' + (original ? ' active' : '')} disabled={!selection} onClick={() => setOriginal(!original)} title={tz('Show the camera’s own rendering, before any film simulation (Space, while held).', '显示相机自身的渲染，未经胶片模拟（按住空格键）。')}>
         {t('actionOriginal')}
-      </button>
-      <button
-        type="button"
-        className="bar-status"
-        data-testid="status"
-        title={status || info}
-        style={{ background: 'none', border: 0, color: 'inherit', font: 'inherit', padding: 0, textAlign: 'left', cursor: 'pointer' }}
-        onClick={() => {
-          const text = status || info;
-          if (!text) return;
-          const written = navigator.clipboard?.writeText(text);
-          if (!written) return;
-          void written.then(() => {
-            setCopied(true);
-            window.setTimeout(() => setCopied(false), 1200);
-          });
-        }}
-      >
-        {copied ? tz('Copied', '已复制') : `${developing ? '⏳ ' : ''}${status || info}`}
       </button>
       <button className={'icon-btn' + (comparing ? ' active' : '')} style={{ width: 34 }} disabled={!selection} onClick={toggleCompare} title={t('helpBeforeAfter') + ' (Y)'}>
         <BeforeAfter />
       </button>
-      <span style={{ width: 24 }} />
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild disabled={zoomLocked}>
           <button className="zoom-pill" title={view.fit ? tz('Fitted to the window (,)', '适合窗口（,）') : tz('Zoom', '缩放')} data-testid="zoom-pill">
@@ -109,14 +80,26 @@ export function TopBar() {
           </DropdownMenu.Content>
         </DropdownMenu.Portal>
       </DropdownMenu.Root>
-      <span style={{ width: 16 }} />
       <button className="icon-btn" disabled={zoomLocked || !selection} title={t('helpZoomOut') + ' (Ctrl+−)'} onClick={() => zoomStep(-1, currentFitZoom)}>
         <ZoomOut />
       </button>
       <button className="icon-btn" disabled={zoomLocked || !selection} title={t('helpZoomIn') + ' (Ctrl++)'} onClick={() => zoomStep(1, currentFitZoom)}>
         <ZoomIn />
       </button>
-      <span style={{ width: 14 }} />
+
+      {/* act */}
+      <span className="topbar-sep" />
+      <button
+        className="top-action"
+        disabled={!engine || developing}
+        onClick={() => void solveNow()}
+        title={tz('Auto-exposure and the enlarger filter pack for this paper — print this frame.', '自动曝光并为这张相纸求解放大机滤色——印放这张照片。')}
+        data-testid="process"
+      >
+        {developing ? '⏳ ' : ''}
+        {t('actionSolve')}
+      </button>
+      <span className="topbar-sep" />
       <button className="icon-btn" title={rightCollapsed ? t('helpEditRailShow') : t('helpEditRailHide')} onClick={() => settingsStore.getState().set('rightCollapsed', !rightCollapsed)}>
         <SidebarRight />
       </button>

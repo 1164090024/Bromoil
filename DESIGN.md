@@ -80,6 +80,24 @@ are no capsules: the old 999px pills became rounded rectangles.
 - **Focus** is a 2px `rgba(94,106,210,.75)` ring at 2px offset.
 - Shadows appear only on menus, dialogs, the tooltip and the slider knob.
 
+## Workspace
+
+The window is one darkroom: a left rail (film, paper, scene), the canvas with
+its top bar, a right adjustments rail, the filmstrip and a status bar. The two
+rails and the filmstrip have drag handles (5px, `cursor: col-resize` /
+`row-resize`); the widths and the filmstrip height are CSS px stored in
+`ui2.settings`, clamped on load, and a double-click on a handle resets it.
+The handles are also `role="separator"` and take arrow keys.
+
+- The left rail's header is **Darkroom**, with two tabs under it: **Film &
+  paper** (navigator, clipboard, film, print) and **Scene & output** (film
+  edge, date back, crop, enlarger). The tab is remembered.
+- The top bar carries actions only, in groups: file (open, export), tools
+  (select, crop), view (original, before/after, zoom) and the primary
+  **Process** action; the document's facts live in the status bar.
+- The status bar shows the engine's line on the left and the frame's facts on
+  the right, and its chevron shows or hides the filmstrip. A click copies it.
+
 ## Chinese
 
 Every user-facing string goes through `t(key)` (the table, `en.json` /

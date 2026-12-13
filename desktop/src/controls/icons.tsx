@@ -78,6 +78,16 @@ export const ChevronLeft = ({ size, ...p }: P) => (
     <path d="M10 2.5L4.5 8l5.5 5.5" />
   </svg>
 );
+export const ChevronUp = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 12, p)}>
+    <path d="M2.5 10L8 4.5l5.5 5.5" />
+  </svg>
+);
+export const ChevronDown = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 12, p)}>
+    <path d="M2.5 4.5L8 10l5.5-5.5" />
+  </svg>
+);
 export const ChevronRight = ({ size, ...p }: P) => (
   <svg {...base(size ?? 12, p)}>
     <path d="M6 2.5L11.5 8 6 13.5" />
