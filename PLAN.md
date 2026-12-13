@@ -195,6 +195,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 - [ ] 应用数据目录、日志前缀、窗口标题、About、NSIS 显示名
 - [ ] NOTICE/THIRD-PARTY 与 `license/` 一致；About 能从安装包读出
 - [ ] CI：Linux（构建 engine + host + ctest + host smoke with lavapipe）；Windows（host 构建 + smoke）
+- [x] CI 已建（`.github/workflows/ci.yml`）：Linux 引擎 + CTest + host smoke、Windows host 交叉编译、前端 check
 - [ ] `docs/AGENTS.md`：记录 vendor、CRLF、DrvFs 属主这几个坑
 - [ ] 图标占位（灰底 + 齿孔 + 墨滴）
 
