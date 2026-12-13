@@ -1,3 +1,4 @@
+import type { CatalogPhoto, CatalogRoot, CatalogScanEvent } from './index';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -16,6 +17,20 @@ export function tauriPlatform(): Platform {
     sidecarSave: (image, sidecar) => invoke<string>('sidecar_save', { image, sidecar }),
     sidecarPath: (image) => invoke<string>('sidecar_path', { image }),
     storeRead: (area, name) => invoke<unknown | null>('store_read', { area, name }),
+  catalogRoots: () => invoke<CatalogRoot[]>('catalog_roots'),
+  catalogAddRoot: (path) => invoke<number>('catalog_add_root', { path }),
+  catalogRemoveRoot: (id) => invoke<void>('catalog_remove_root', { id }),
+  catalogScan: (root_id) => invoke<void>('catalog_scan', { rootId: root_id ?? null }),
+  catalogQuery: (query) => invoke<{ photos: CatalogPhoto[]; total: number }>('catalog_query', { query }),
+  catalogSetMarks: (paths, rating, flag) => invoke<number>('catalog_set_marks', { paths, rating: rating ?? null, flag: flag ?? null }),
+  catalogMarks: (paths) => invoke<Record<string, { rating: number; flag: string }>>('catalog_marks', { paths }),
+  onCatalogScan: (cb) => {
+    let un: (() => void) | null = null;
+    void listen<CatalogScanEvent>('catalog-scan', (e) => cb(e.payload)).then((f) => {
+      un = f;
+    });
+    return () => un?.();
+  },
     storeWrite: (area, name, value) => invoke<void>('store_write', { area, name, value }),
     takeLaunchPaths: () => invoke<string[]>('take_launch_paths'),
     pathExists: (path) => invoke<boolean>('path_exists', { path }),

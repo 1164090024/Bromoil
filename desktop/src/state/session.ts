@@ -66,7 +66,11 @@ export interface HistoryStep extends EditSnapshot {
   label: string;
 }
 
+export type Module = 'develop' | 'library';
+
 export interface SessionState {
+  /** Which window is on top: the catalog or the darkroom. */
+  module: Module;
   // host
   hostState: HostState;
   hello: HelloResult | null;
@@ -126,6 +130,7 @@ export interface SessionState {
 }
 
 const INITIAL: SessionState = {
+  module: 'develop',
   hostState: { phase: 'starting' },
   hello: null,
   gate: ALL_FEATURES,
@@ -702,6 +707,18 @@ async function setLibrary(folder: string, files: FileEntry[]) {
     // A mark the user made while the store read was in flight wins.
     .then((raw) => set({ marks: { ...decodeMarks(raw), ...get().marks } }))
     .catch(() => {});
+  // The catalog is authoritative once a folder is in it; the JSON is the
+  // fallback for folders that were never added as a root.
+  void platform()
+    .catalogMarks(files.map((f) => f.path))
+    .then((found) => {
+      const fromCatalog: Record<string, FrameMark> = {};
+      for (const [path, mark] of Object.entries(found)) {
+        fromCatalog[path] = { rating: mark.rating, flag: (mark.flag as MarkFlag) ?? 'none' };
+      }
+      set({ marks: { ...get().marks, ...fromCatalog } });
+    })
+    .catch(() => {});
   // The thumbnails' crop masks come from each frame's saved geometry.
   void Promise.all(
     files.map(async (f) => {
@@ -990,6 +1007,7 @@ export function rateSelection(rating: number) {
   for (const p of targets) marks[p] = { ...(marks[p] ?? MARK_DEFAULT), rating: n };
   set({ marks, status: n ? tz(`Rated ${n}`, `评为 ${n} 星`) : tz('Rating cleared', '已清除评级') });
   saveMarks();
+  void platform().catalogSetMarks(targets, n, undefined).catch(() => {});
 }
 
 export function flagSelection(flag: MarkFlag) {
@@ -1006,6 +1024,7 @@ export function flagSelection(flag: MarkFlag) {
     status: flag === 'pick' ? tz('Picked', '已标记保留') : flag === 'reject' ? tz('Rejected', '已标记排除') : tz('Flag cleared', '已清除旗标'),
   });
   saveMarks();
+  void platform().catalogSetMarks(targets, undefined, flag).catch(() => {});
 }
 
 let maskTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1107,6 +1126,10 @@ export async function pickWhiteBalanceAt(x: number, y: number) {
     noteError(tz('White balance picker', '白平衡吸管'), e);
     set({ pickingWB: false });
   }
+}
+
+export function setModule(module: Module) {
+  set({ module });
 }
 
 export function setCursorPixel(p: { r: number; g: number; b: number } | null) {

@@ -82,8 +82,15 @@ are no capsules: the old 999px pills became rounded rectangles.
 
 ## Workspace
 
-The window is one darkroom: a left rail (film, paper, scene), the canvas with
-its top bar, a right adjustments rail, the filmstrip and a status bar. The two
+The window has two modules, switched in the top bar or with **G** and **D**:
+
+- **Library** is the catalog: a search and filter bar, the roots on the left,
+  a virtualised grid of thumbnails in the middle (the frame's facts on the
+  right), and a status line. Double-click opens a frame in Develop, with its
+  folder as the filmstrip.
+- **Develop** is the darkroom: a left rail (film, paper, scene), the canvas
+  with its top bar, a right adjustments rail, the filmstrip (or a filmstrip
+  placeholder) and a status bar. The two
 rails and the filmstrip have drag handles (5px, `cursor: col-resize` /
 `row-resize`); the widths and the filmstrip height are CSS px stored in
 `ui2.settings`, clamped on load, and a double-click on a handle resets it.

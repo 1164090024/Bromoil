@@ -12,6 +12,7 @@ import { t, tz } from '../i18n';
 import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
 import { settingsStore, useSettings } from '../state/settings';
 import { openDialog } from './actions';
+import { ModuleSwitch } from './ModuleSwitch';
 
 export function TopBar() {
   const leftCollapsed = useSettings((s) => s.leftCollapsed);
@@ -30,6 +31,8 @@ export function TopBar() {
 
   return (
     <div className="topbar" data-testid="topbar">
+      <ModuleSwitch />
+      <span className="topbar-sep" />
       {/* file */}
       <button className="icon-btn" title={leftCollapsed ? t('helpDevelopRailShow') : t('helpDevelopRailHide')} onClick={() => settingsStore.getState().set('leftCollapsed', !leftCollapsed)}>
         <SidebarLeft />

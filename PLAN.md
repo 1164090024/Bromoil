@@ -244,6 +244,20 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   真机：Z8 HE\* NEF 添加径向 +0.5 档后画面中心变亮，重启后 sidecar 恢复并
   重新应用；host smoke 新增 scene_layers 接受/渲染/清除检查，0 失败。
   前端 82 测试通过（新增 masks 栅格化/解码 6 项、sidecar 往返 1 项、蒙版历史 1 项）。
+- **C1 目录库（SQLite）**：`desktop/src-tauri/src/catalog.rs`，库在应用数据
+  `Catalog/catalog.sqlite`（WAL）；roots/photos/collections/meta 模式；递归扫描
+  沿用扩展名表、跳过隐藏项，按 path 增量 upsert、消失项标 missing；进度通过
+  `catalog-scan` 事件；命令 `catalog_roots/add_root/remove_root/scan/query/
+  set_marks/marks`。路径按用户选择保存（不做 Windows `\\?\` canonicalize），
+  星级首次启动从 `Library/marks.json` 迁移，若当时无照片则下次扫描后再迁。
+  Rust 单测覆盖递归扫描/隐藏项/missing 与星级旗标/搜索过滤。
+- **C2 库视图**：`desktop/src/library/LibraryPage.tsx`；顶栏模块切换（G/D）
+  与搜索/星级/旗标/排序；左侧根目录与计数；中间虚拟化网格（168px 单元，
+  可见行渲染，2000 张上限并可搜索收窄）；缩略图用现有 host thumbnail 缓存；
+  多选（Ctrl/Shift）、1–5/0/P/X/U、双击在显影中打开；右栏检查器显示相机/
+  镜头/尺寸/时间/曝光/路径。开发时用种子数据验证：目录查询、网格、星标旗标
+  与根目录计数均正常。C3（EXIF 补齐、缩略图落盘、missing 重连）与 C4
+  （集合、最近目录）尚未做。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。

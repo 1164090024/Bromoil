@@ -26,7 +26,7 @@ vi.mock('../host/client', () => {
   return { HostCallError, host: () => h };
 });
 vi.mock('../platform', () => ({
-  platform: () => ({ log: () => {}, sidecarSave: async () => '', storeRead: async () => null, storeWrite: async () => {} }),
+  platform: () => ({ log: () => {}, sidecarSave: async () => '', storeRead: async () => null, storeWrite: async () => {}, catalogMarks: async () => ({}), catalogSetMarks: async () => 0 }),
   baseName: (p: string) => p.split(/[\\/]/).pop() ?? p,
   dirName: (p: string) => p,
 }));

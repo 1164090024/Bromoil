@@ -13,6 +13,64 @@ export interface FileEntry {
   mtime_ms: number;
 }
 
+export interface CatalogRoot {
+  id: number;
+  path: string;
+  added_at: number;
+  last_scan: number | null;
+  photos: number;
+}
+
+export interface CatalogPhoto {
+  id: number;
+  path: string;
+  name: string;
+  dir: string;
+  ext: string;
+  size: number;
+  mtime_ms: number;
+  width: number | null;
+  height: number | null;
+  make: string | null;
+  model: string | null;
+  lens: string | null;
+  iso: number | null;
+  shutter: number | null;
+  aperture: number | null;
+  focal: number | null;
+  captured_at: string | null;
+  orientation: number | null;
+  rating: number;
+  flag: string;
+  missing: boolean;
+}
+
+export interface CatalogQuery {
+  root?: number | null;
+  dir?: string | null;
+  search?: string;
+  min_rating?: number;
+  flag?: string;
+  make?: string;
+  model?: string;
+  lens?: string;
+  from?: string;
+  to?: string;
+  sort?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface CatalogScanEvent {
+  phase: 'start' | 'scan' | 'root-done' | 'done' | 'error';
+  root?: number;
+  scanned?: number;
+  added?: number;
+  updated?: number;
+  missing?: number;
+  message?: string;
+}
+
 export interface AppPaths {
   appData: string;
   sidecars: string;
@@ -32,6 +90,14 @@ export interface Platform {
   sidecarPath(image: string): Promise<string>;
   storeRead(area: string, name: string): Promise<unknown | null>;
   storeWrite(area: string, name: string, value: unknown): Promise<void>;
+  catalogRoots(): Promise<CatalogRoot[]>;
+  catalogAddRoot(path: string): Promise<number>;
+  catalogRemoveRoot(id: number): Promise<void>;
+  catalogScan(rootId?: number): Promise<void>;
+  catalogQuery(query: CatalogQuery): Promise<{ photos: CatalogPhoto[]; total: number }>;
+  catalogSetMarks(paths: string[], rating?: number, flag?: string): Promise<number>;
+  catalogMarks(paths: string[]): Promise<Record<string, { rating: number; flag: string }>>;
+  onCatalogScan(cb: (event: CatalogScanEvent) => void): () => void;
   takeLaunchPaths(): Promise<string[]>;
   pathExists(path: string): Promise<boolean>;
   ensureDir(path: string): Promise<void>;

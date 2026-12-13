@@ -16,6 +16,7 @@ import { StatusBar } from './StatusBar';
 import { TopBar } from './TopBar';
 import { AboutDialog, HostFailure, SettingsDialog } from './Dialogs';
 import { ExportPage } from '../export/ExportPage';
+import { LibraryPage } from '../library/LibraryPage';
 
 export function EditorWindow() {
   const left = useSettings((s) => s.leftCollapsed);
@@ -25,6 +26,7 @@ export function EditorWindow() {
   const rightWidth = useSettings((s) => s.rightWidth);
   const stripHeight = useSettings((s) => s.filmstripHeight);
   const batch = useSession((s) => s.batchExporting);
+  const module = useSession((s) => s.module);
   // While a handle is down the grid follows the pointer; the store is written once on release.
   const [liveLeft, setLiveLeft] = useState<number | null>(null);
   const [liveRight, setLiveRight] = useState<number | null>(null);
@@ -33,6 +35,16 @@ export function EditorWindow() {
   const rw = liveRight ?? rightWidth;
   const sh = liveStrip ?? stripHeight;
   const set = settingsStore.getState().set;
+
+  if (module === 'library') {
+    return (
+      <div className="window">
+        <LibraryPage />
+        <SettingsDialog />
+        <AboutDialog />
+      </div>
+    );
+  }
 
   return (
     <div className="window">

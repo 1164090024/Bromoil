@@ -2,6 +2,7 @@
 //! narrow file commands the webview needs. Everything else — the interface,
 //! the session, the menus — is the TypeScript app in `desktop/src`.
 
+pub mod catalog;
 pub mod files;
 pub mod framing;
 pub mod host;
@@ -19,6 +20,7 @@ use host::HostManager;
 struct AppState {
     host: Arc<HostManager>,
     sidecars: files::SidecarStore,
+    catalog: catalog::CatalogState,
     /// Paths from the command line (open-with) not yet taken by the webview.
     launch_paths: Mutex<Vec<String>>,
 }
@@ -85,6 +87,52 @@ async fn host_restart(state: State<'_, AppState>, device: Option<i32>) -> Result
     let host = Arc::clone(&state.host);
     tauri::async_runtime::spawn(async move { host.restart_with_device(device).await });
     Ok(())
+}
+
+#[tauri::command]
+fn catalog_roots(state: State<'_, AppState>) -> Result<Vec<catalog::RootRow>, String> {
+    state.catalog.roots()
+}
+
+#[tauri::command]
+fn catalog_add_root(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<i64, String> {
+    let p = PathBuf::from(&path);
+    catalog::ensure_root(&p)?;
+    let id = state.catalog.add_root(&p)?;
+    catalog::spawn_scan(app, Arc::clone(&state.catalog), Some(id));
+    Ok(id)
+}
+
+#[tauri::command]
+fn catalog_remove_root(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.catalog.remove_root(id)
+}
+
+#[tauri::command]
+fn catalog_scan(app: AppHandle, state: State<'_, AppState>, root_id: Option<i64>) -> Result<(), String> {
+    catalog::spawn_scan(app, Arc::clone(&state.catalog), root_id);
+    Ok(())
+}
+
+#[tauri::command]
+fn catalog_query(state: State<'_, AppState>, query: catalog::CatalogQuery) -> Result<Value, String> {
+    let (photos, total) = state.catalog.query(&query)?;
+    Ok(json!({"photos": photos, "total": total}))
+}
+
+#[tauri::command]
+fn catalog_set_marks(state: State<'_, AppState>, paths: Vec<String>, rating: Option<i64>, flag: Option<String>) -> Result<usize, String> {
+    state.catalog.set_marks(&paths, rating, flag.as_deref())
+}
+
+#[tauri::command]
+fn catalog_marks(state: State<'_, AppState>, paths: Vec<String>) -> Result<Value, String> {
+    let marks = state.catalog.marks(&paths)?;
+    let mut out = serde_json::Map::new();
+    for (path, (rating, flag)) in marks {
+        out.insert(path, json!({"rating": rating, "flag": flag}));
+    }
+    Ok(Value::Object(out))
 }
 
 #[tauri::command]
@@ -223,9 +271,12 @@ pub fn run() {
             let sidecar_dir = app.path().app_data_dir()?.join("Sidecars");
             let host = HostManager::new(handle.clone());
             let argv: Vec<String> = std::env::args().collect();
+            let catalog = Arc::new(catalog::Catalog::open(app.handle()).expect("the catalog cannot be opened"));
+            log::info!("catalog: {}", catalog.path().display());
             app.manage(AppState {
                 host: Arc::clone(&host),
                 sidecars: files::SidecarStore { dir: sidecar_dir },
+                catalog,
                 launch_paths: Mutex::new(file_args(&argv)),
             });
             log::info!("Bromoil {} starting on {}", app.package_info().version, std::env::consts::OS);
@@ -246,6 +297,13 @@ pub fn run() {
             host_state,
             host_diagnostics,
             host_restart,
+            catalog_roots,
+            catalog_add_root,
+            catalog_remove_root,
+            catalog_scan,
+            catalog_query,
+            catalog_set_marks,
+            catalog_marks,
             list_images,
             expand_paths,
             sidecar_load,

@@ -35,6 +35,26 @@ export function browserPlatform(): Platform {
       return 'localStorage:sidecar:' + image;
     },
     sidecarPath: async (image) => 'localStorage:sidecar:' + image,
+    async catalogRoots() {
+      return [];
+    },
+    async catalogAddRoot() {
+      return 0;
+    },
+    async catalogRemoveRoot() {},
+    async catalogScan() {},
+    async catalogQuery() {
+      return { photos: [], total: 0 };
+    },
+    async catalogSetMarks() {
+      return 0;
+    },
+    async catalogMarks() {
+      return {};
+    },
+    onCatalogScan() {
+      return () => {};
+    },
     async storeRead(area, name) {
       const v = ls()?.getItem(`store:${area}/${name}`);
       return v ? JSON.parse(v) : null;
