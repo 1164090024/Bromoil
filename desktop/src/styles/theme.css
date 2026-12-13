@@ -358,6 +358,11 @@ input {
 .status-text:hover {
   color: var(--text);
 }
+.status-pixel {
+  flex: none;
+  color: var(--secondary-text);
+  font-variant-numeric: tabular-nums;
+}
 .status-meta {
   flex: none;
   max-width: 58%;

@@ -440,7 +440,7 @@ Json m_hello(const Request&) {
     r.set("capabilities", std::move(caps));
     Json methods = Json::array();
     for (const char* m : {"hello", "ping", "shutdown", "params_schema", "print_lut_catalog", "memory_report",
-                          "devices", "probe", "thumbnail", "lenses", "scene_layers", "open", "redecode", "close", "set_params", "get_params", "solve", "render",
+                          "devices", "probe", "thumbnail", "lenses", "scene_layers", "open", "redecode", "wb_pick", "close", "set_params", "get_params", "solve", "render",
                           "scene_latitude", "overscan_geometry", "preview_stock_lut", "cancel", "progress",
                           "export_image", "export_cube", "export_di", "write_image"})
         methods.push(str(m));
@@ -905,6 +905,30 @@ Json m_redecode(const Request& q) {
     return open_reply(*s, d, opened, open_ms);
 }
 
+// R2: the white balance that makes a picked spot neutral. The desktop sends
+// display-normalised coordinates; the reply is the custom Temperature/Tint to
+// set (one redecode follows, with the same settings).
+Json m_wb_pick(const Request& q) {
+    auto s = find_session(q.params);
+    if (s->decode.cut_aspect > 0 || !s->decode.pair_second.empty() || !s->decode.double_second.empty())
+        throw HostError{"unsupported", "a white-balance pick is not available on a cut, pair or double exposure"};
+    const double x = q.params.at("x").as_double(-1);
+    const double y = q.params.at("y").as_double(-1);
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) throw HostError{"bad_request", "x and y must be between 0 and 1"};
+    double temperature = 0, tint = 0;
+    std::string error;
+    if (!pick_white_balance(utf8_path(s->path), s->decode, x, y, temperature, tint, error)) {
+        const std::string prefix = kUnsupportedPrefix;
+        if (error.rfind(prefix, 0) == 0) throw HostError{"unsupported", error.substr(prefix.size())};
+        throw HostError{"decode_failed", error};
+    }
+    Json r = Json::object();
+    r.set("temperature_k", number(temperature));
+    r.set("tint", number(tint));
+    log_line(1, "wb_pick " + s->id + " " + std::to_string(int(temperature)) + " K " + std::to_string(tint));
+    return r;
+}
+
 Json m_close(const Request& q) {
     std::shared_ptr<Session> s;
     {
@@ -1324,6 +1348,7 @@ void dispatch(const Request& q) {
     else if (m == "open") result = m_open(q);
     else if (m == "close") result = m_close(q);
     else if (m == "redecode") result = m_redecode(q);
+    else if (m == "wb_pick") result = m_wb_pick(q);
     else if (m == "set_params") result = m_set_params(q);
     else if (m == "get_params") result = m_get_params(q);
     else if (m == "solve") result = m_solve(q);

@@ -8,7 +8,7 @@
 // characters, arrows and delete to a focused editable element. Ctrl/Alt
 // combinations and Return/Enter/Esc/Tab are not typing keys.
 
-import { setGeometry, selectRelative, setOriginal, setTool, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages } from '../state/session';
+import { setGeometry, selectRelative, setOriginal, setPickingWB, setTool, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages } from '../state/session';
 import { turned } from '@shared/geometry';
 import { openDialog, openExport, restartHost } from './actions';
 import { settingsStore } from '../state/settings';
@@ -83,6 +83,8 @@ export function shortcutTable(): Record<string, Action> {
     h: () => setTool('hand'),
     c: () => setTool(sessionStore.getState().tool === 'crop' ? 'select' : 'crop'),
     y: toggleCompare,
+    j: () => settingsStore.getState().set('clipWarn', !settingsStore.getState().clipWarn),
+    w: () => setPickingWB(!sessionStore.getState().pickingWB),
     ',': zoomToFit,
     '.': () => zoomTo(1),
     arrowleft: () => selectRelative(-1),
@@ -93,6 +95,7 @@ export function shortcutTable(): Record<string, Action> {
       else if (s.settingsOpen) setPages({ settingsOpen: false });
       else if (s.aboutOpen) setPages({ aboutOpen: false });
       else if (s.tool === 'crop') setTool('select');
+      else if (s.pickingWB) setPickingWB(false);
       else setOriginal(false);
     },
   };

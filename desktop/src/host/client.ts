@@ -12,6 +12,7 @@ import type {
   ParamsSchema,
   ProbeResult,
   Tier,
+  WhiteBalancePick,
   WireParams,
 } from '@shared/protocol';
 import { browserTransport } from './browserShim';
@@ -106,6 +107,10 @@ export class Host {
     return (await this.call<OpenResult>('open', decode ? { path, params, decode } : { path, params }, 300_000)).result;
   }
   /** Decode the session's file again with other decode settings; params are kept (R2). */
+  async wbPick(session: string, x: number, y: number): Promise<WhiteBalancePick> {
+    return (await this.call<WhiteBalancePick>('wb_pick', { session, x, y }, 120_000)).result;
+  }
+
   async redecode(session: string, decode: object): Promise<OpenResult> {
     return (await this.call<OpenResult>('redecode', { session, decode }, 300_000)).result;
   }

@@ -73,6 +73,20 @@ export const BeforeAfter = ({ size, ...p }: P) => (
     <rect x="12.5" y="1.5" width="11.5" height="13" fill="currentColor" />
   </svg>
 );
+export const Eyedropper = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 12, p)}>
+    <path d="M10.6 2.2l3.2 3.2" />
+    <path d="M12.2 2.6l1.2 1.2-1.9 1.9-1.2-1.2z" />
+    <path d="M11 6.4l-6.1 6.1-.8 2.7 2.7-.8 6.1-6.1" />
+  </svg>
+);
+export const ClipWarning = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 12, p)}>
+    <path d="M8 2.5L14 13.5H2z" />
+    <path d="M8 6.2v3.4" />
+    <path d="M8 11.3v.7" />
+  </svg>
+);
 export const ChevronLeft = ({ size, ...p }: P) => (
   <svg {...base(size ?? 12, p)}>
     <path d="M10 2.5L4.5 8l5.5 5.5" />

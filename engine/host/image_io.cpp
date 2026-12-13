@@ -829,6 +829,84 @@ bool decode_linear_prophoto(const fs::path& path, const DecodeOptions& options, 
     return true;
 }
 
+bool pick_white_balance(const fs::path& path, const DecodeOptions& options, double x, double y,
+                        double& temperature_k, double& tint, std::string& error) {
+    Probe probe;
+    if (!probe_file(path, probe, error)) return false;
+    if (probe.kind != FileKind::Raw) {
+        error = std::string(kUnsupportedPrefix) + "a white-balance pick applies to RAW files only";
+        return false;
+    }
+    if (options.raw_mode == "headroom") {
+        error = std::string(kUnsupportedPrefix) + "a white-balance pick is not available in headroom mode";
+        return false;
+    }
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+        error = "the picked point is outside the photograph";
+        return false;
+    }
+    auto meta = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+    if (!raw_open(*meta, path, error)) return false;
+    std::array<float, 4> mul{};
+    const bool custom = options.temperature_k.has_value();
+    if (custom && !multipliers_for(*meta, *options.temperature_k, options.tint.value_or(0.0), mul, error)) return false;
+
+    spk::io::DecodedRaw decoded;
+    if (!spk::io::decode_raw_compatible(path, custom ? &mul : nullptr, decoded, error, options.half_size)) return false;
+    const uint32_t w = decoded.width, h = decoded.height;
+    if (w == 0 || h == 0) {
+        error = "the decoded frame is empty";
+        return false;
+    }
+    const int cx = std::clamp(int(x * double(w)), 0, int(w) - 1);
+    const int cy = std::clamp(int(y * double(h)), 0, int(h) - 1);
+    // A 5x5 average: one noisy pixel is a poor white balance.
+    double sum[3] = {0, 0, 0};
+    int n = 0;
+    for (int dy = -2; dy <= 2; ++dy) {
+        for (int dx = -2; dx <= 2; ++dx) {
+            const int px = cx + dx, py = cy + dy;
+            if (px < 0 || py < 0 || px >= int(w) || py >= int(h)) continue;
+            const auto& rgb = decoded.rgb;
+            const std::size_t at = (std::size_t(py) * w + std::size_t(px)) * 3;
+            for (int c = 0; c < 3; ++c) sum[c] += rgb[at + std::size_t(c)];
+            ++n;
+        }
+    }
+    if (n == 0) {
+        error = "the picked point has no pixels";
+        return false;
+    }
+    const double D[3] = {sum[0] / n, sum[1] / n, sum[2] / n};
+
+    // Camera response after the applied white balance: inv(rgb_cam) * D.
+    const auto& cam = decoded.metadata.rgb_cam;
+    const std::array<double, 9> m = {cam[0], cam[1], cam[2], cam[4], cam[5], cam[6], cam[8], cam[9], cam[10]};
+    const std::array<double, 9> inv = invert3(m);
+    double A[3];
+    for (int r = 0; r < 3; ++r) A[r] = inv[r * 3] * D[0] + inv[r * 3 + 1] * D[1] + inv[r * 3 + 2] * D[2];
+    if (!(A[0] > 1e-6 && A[1] > 1e-6 && A[2] > 1e-6)) {
+        error = "the picked spot is too dark or too clipped to carry a white balance";
+        return false;
+    }
+    const auto& applied = decoded.metadata.post_scale_pre_mul;
+    std::array<double, 3> target = {applied[0] / A[0], applied[1] / A[1], applied[2] / A[2]};
+    const double g = target[1];
+    if (!(g > 0) || !std::isfinite(g)) {
+        error = "the picked spot has no usable green";
+        return false;
+    }
+    for (double& v : target) v /= g;
+
+    if (!spkhost::temperature_tint_for_multipliers(*meta, target, temperature_k, tint)) {
+        error = "the picked spot is outside what this camera can neutralise";
+        return false;
+    }
+    temperature_k = std::clamp(temperature_k, 2000.0, 50000.0);
+    tint = std::clamp(tint, -150.0, 150.0);
+    return true;
+}
+
 static void to_rgba8_srgb(const RgbSpace& space, const std::vector<float>& rgb, uint32_t codes, std::vector<uint8_t>& rgba) {
     // source encoded -> linear -> XYZ D50 -> linear sRGB (D50-adapted) -> sRGB.
     const RgbSpace srgb = srgb_space();

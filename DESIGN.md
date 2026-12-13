@@ -99,6 +99,11 @@ The handles are also `role="separator"` and take arrow keys.
   **Process** action; the document's facts live in the status bar.
 - The status bar shows the engine's line on the left and the frame's facts on
   the right, and its chevron shows or hides the filmstrip. A click copies it.
+  While the pointer is over the print it also shows the displayed sRGB pixel.
+- Clipping warnings (**J**, or the warning button in the view group) paint
+  clipped highlights red and shadows blue: a diagnostic, not a colour.
+- The camera white balance has a picker beside it; the crosshair then takes one
+  canvas click and the host solves the Temperature/Tint from that spot.
 
 ## Chinese
 

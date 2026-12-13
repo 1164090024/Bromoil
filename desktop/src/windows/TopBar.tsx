@@ -7,7 +7,7 @@
 // so the bar stays a set of actions rather than a readout.
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { BeforeAfter, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../controls/icons';
+import { BeforeAfter, ClipWarning, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../controls/icons';
 import { t, tz } from '../i18n';
 import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
 import { settingsStore, useSettings } from '../state/settings';
@@ -21,6 +21,7 @@ export function TopBar() {
   const engine = useSession((s) => s.engineSession);
   const developing = useSession((s) => s.developing);
   const original = useSession((s) => s.showingOriginal);
+  const clipWarn = useSettings((s) => s.clipWarn);
   const comparing = useSession((s) => s.comparing);
   const view = useSession((s) => s.view);
   const zoomLocked = tool === 'crop';
@@ -58,6 +59,15 @@ export function TopBar() {
       </button>
       <button className={'icon-btn' + (comparing ? ' active' : '')} style={{ width: 34 }} disabled={!selection} onClick={toggleCompare} title={t('helpBeforeAfter') + ' (Y)'}>
         <BeforeAfter />
+      </button>
+      <button
+        className={'icon-btn' + (clipWarn ? ' active' : 'dim')}
+        disabled={!selection}
+        onClick={() => settingsStore.getState().set('clipWarn', !clipWarn)}
+        title={tz('Clipping warnings (J)', '剪切警告（J）')}
+        data-testid="clip-warn"
+      >
+        <ClipWarning />
       </button>
       <DropdownMenu.Root>
         <DropdownMenu.Trigger asChild disabled={zoomLocked}>

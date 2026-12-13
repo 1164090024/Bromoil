@@ -19,6 +19,7 @@ export function StatusBar() {
   const badge = useSession((s) => s.badge);
   const hello = useSession((s) => s.hello);
   const stripCollapsed = useSettings((s) => s.filmstripCollapsed);
+  const pixel = useSession((s) => s.cursorPixel);
   const [copied, setCopied] = useState(false);
 
   const pct = Math.round((view.fit ? fitZoom : view.zoom) * 100);
@@ -43,6 +44,11 @@ export function StatusBar() {
       <button type="button" className="status-text" title={message} onClick={copy}>
         {copied ? tz('Copied', '已复制') : `${developing ? '⏳ ' : ''}${message}`}
       </button>
+      {pixel && (
+        <span className="status-pixel num" data-testid="pixel-readout" title={tz('Displayed sRGB pixel under the cursor', '光标处显示像素（sRGB）')}>
+          R {pixel.r} · G {pixel.g} · B {pixel.b}
+        </span>
+      )}
       <span className="status-meta num" title={facts || undefined}>
         {facts}
       </span>

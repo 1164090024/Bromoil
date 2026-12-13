@@ -121,6 +121,21 @@ bool as_shot_temperature_tint(const LibRaw& raw, double& temperature, double& ti
     return std::isfinite(temperature) && std::isfinite(tint);
 }
 
+bool temperature_tint_for_multipliers(const LibRaw& raw, const std::array<double, 3>& mul,
+                                      double& temperature, double& tint) {
+    if (!(mul[0] > 0 && mul[1] > 0 && mul[2] > 0)) return false;
+    double m[9], inv[9];
+    if (!camera_matrix(raw, m) || !invert3(m, inv)) return false;
+    const double neutral[3] = {1.0 / mul[0], 1.0 / mul[1], 1.0 / mul[2]};
+    double xyz[3];
+    for (int r = 0; r < 3; ++r)
+        xyz[r] = inv[r * 3] * neutral[0] + inv[r * 3 + 1] * neutral[1] + inv[r * 3 + 2] * neutral[2];
+    const double s = xyz[0] + xyz[1] + xyz[2];
+    if (!(s > 0)) return false;
+    xy_to_temperature_tint(xyz[0] / s, xyz[1] / s, temperature, tint);
+    return std::isfinite(temperature) && std::isfinite(tint);
+}
+
 bool multipliers_for(const LibRaw& raw, double temperature, double tint, std::array<float, 4>& mul,
                      std::string& error) {
     double m[9];

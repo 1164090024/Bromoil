@@ -30,4 +30,9 @@ bool as_shot_temperature_tint(const LibRaw& raw, double& temperature_k, double& 
 bool multipliers_for(const LibRaw& raw, double temperature_k, double tint, std::array<float, 4>& mul,
                      std::string& error);
 
+// The illuminant whose multipliers are `mul` (R, G, B; G = 1): the inverse of
+// multipliers_for, through the same single cam_xyz matrix.
+bool temperature_tint_for_multipliers(const LibRaw& raw, const std::array<double, 3>& mul,
+                                      double& temperature_k, double& tint);
+
 }  // namespace spkhost

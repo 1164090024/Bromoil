@@ -103,6 +103,7 @@ export async function installMenu(): Promise<void> {
         'CmdOrCtrl+B',
       ),
       await item(tz('Toggle Filmstrip', '显示/隐藏胶片条'), () => settingsStore.getState().set('filmstripCollapsed', !settingsStore.getState().filmstripCollapsed), 'CmdOrCtrl+Shift+F'),
+      await item(tz('Clipping Warnings', '剪切警告'), () => settingsStore.getState().set('clipWarn', !settingsStore.getState().clipWarn), 'J'),
       await item(tz('Full Screen', '全屏'), () => void platform().toggleFullscreen(), 'F11'),
       await sep(),
       await item(

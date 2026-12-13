@@ -157,6 +157,12 @@ export interface OpenResult {
 
 export type Tier = 'live' | 'preview' | 'full';
 
+/** The custom white balance that neutralises a picked spot. */
+export interface WhiteBalancePick {
+  temperature_k: number;
+  tint: number;
+}
+
 export interface RenderResult {
   image: ImageInfo;
   tier: Tier;

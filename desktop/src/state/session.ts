@@ -88,6 +88,8 @@ export interface SessionState {
   frameKind: string | null;
   /** A decode-setting change (white balance) is being re-decoded. */
   redecoding: boolean;
+  /** The next canvas click picks a white balance instead of moving the view. */
+  pickingWB: boolean;
   imageVersion: number;
   badge: Tier | null;
   developing: boolean;
@@ -99,6 +101,8 @@ export interface SessionState {
   fitZoom: number;
   /** The canvas in device px (the navigator draws the visible part from it). */
   canvasPx: { width: number; height: number };
+  /** The displayed sRGB pixel under the cursor, for the status bar's readout. */
+  cursorPixel: { r: number; g: number; b: number } | null;
   showingOriginal: boolean;
   comparing: boolean;
   comparePosition: number;
@@ -133,6 +137,7 @@ const INITIAL: SessionState = {
   metadata: null,
   frameKind: null,
   redecoding: false,
+  pickingWB: false,
   imageVersion: 0,
   badge: null,
   developing: false,
@@ -143,6 +148,7 @@ const INITIAL: SessionState = {
   tool: 'select',
   fitZoom: 1,
   canvasPx: { width: 1, height: 1 },
+  cursorPixel: null,
   view: { fit: true, zoom: 1, cx: 0.5, cy: 0.5 },
   showingOriginal: false,
   comparing: false,
@@ -760,7 +766,10 @@ export async function select(path: string): Promise<void> {
     sourceSize: null,
     metadata: null,
     frameKind: null,
+    redecoding: false,
+    pickingWB: false,
     badge: null,
+    cursorPixel: null,
     history: [
       {
         label: tz('Open', '打开'),
@@ -935,6 +944,36 @@ export async function syncSettings() {
 // --------------------------------------------------------------------- view
 
 export const ZOOM_STEPS = [0.0625, 0.125, 0.25, 0.333, 0.5, 0.667, 1, 2, 3, 4, 8, 16];
+
+export function setPickingWB(on: boolean) {
+  set({ pickingWB: on });
+}
+
+/** Ask the host for the white balance that makes the point at (x, y) neutral. */
+export async function pickWhiteBalanceAt(x: number, y: number) {
+  const s = get();
+  const sid = s.engineSession;
+  if (!sid || !s.selection) return;
+  set({ pickingWB: false, status: tz('Picking a white balance…', '正在拾取白平衡…') });
+  try {
+    const r = await host().wbPick(sid, x, y);
+    const d = get().sidecar.decode;
+    setDecode(() => ({
+      ...d,
+      whiteBalance: 'Custom',
+      temperature: Math.round(r.temperature_k * 10) / 10,
+      tint: Math.round(r.tint * 10) / 10,
+    }));
+    set({ status: tz(`White balance ${Math.round(r.temperature_k)} K`, `白平衡 ${Math.round(r.temperature_k)} K`) });
+  } catch (e) {
+    noteError(tz('White balance picker', '白平衡吸管'), e);
+    set({ pickingWB: false });
+  }
+}
+
+export function setCursorPixel(p: { r: number; g: number; b: number } | null) {
+  set({ cursorPixel: p });
+}
 
 export function setView(v: Partial<ViewState>) {
   set({ view: { ...get().view, ...v } });

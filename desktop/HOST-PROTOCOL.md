@@ -120,6 +120,7 @@ What a file is decoded *to* (the engine develops linear ProPhoto RGB, top row fi
 |---|---|---|
 | `open` | `{path, decode?: {raw_mode?: "compatible16"\|"headroom", white_balance?: {mode: "as_shot"\|"custom", temperature_k?, tint?}, half_size?: false, lens_correction?: false}, params?: <full or partial params JSON>}` | `{session: "<sid>", width, height, source_width, source_height, half_size, kind, metadata, params, detected_input, output_color_space, timings_ms: {decode, open}}` — any other `decode` key is `unsupported` |
 | `redecode` | `{session, decode}` | as `open` (same `session` id, params kept): decode the session's file again with other decode settings. The engine session is replaced; on failure the old one is untouched (R2) |
+| `wb_pick` | `{session, x, y}` | `{temperature_k, tint}`: the custom white balance that makes the source at (x, y) neutral. Coordinates are normalised, top-left origin, in the display frame. RAW and `compatible16` only; a cut, pair or double exposure is refused |
 | `close` | `{session}` | `{}` |
 | `set_params` | `{session, delta: {...}}` | `{params}` (the delta is applied transactionally: on error the session is unchanged) |
 | `get_params` | `{session}` | `{params}` |

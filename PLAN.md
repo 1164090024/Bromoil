@@ -221,6 +221,12 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   adjustments 作为一步；左栏新增“预设 / 历史”两个页签；裁剪网格可选
   三分 / 黄金分割 / 中心 / 无。`npm run check` 66 测试通过（新增 6 项
   settings、5 项 presets、2 项 history/applyLook 覆盖）。
+- **P2.5 修图工具**：剪切警告（顶栏警示按钮 / J，红=高光、蓝=阴影，输出阈值
+  0.995/0.006）；状态栏像素读数（光标处显示 sRGB 0–255，40 ms 节流，离画布清空）；
+  白平衡吸管（右栏“显影前 ▸ 吸管”，host 新方法 `wb_pick`：用会话解码设置再解一次、
+  5×5 平均、经 `rgb_cam` 逆矩阵还原相机响应，再由 `cam_xyz` 反解出 Temperature/Tint；
+  非 RAW/裁剪/拼接/双重曝光拒绝）。Z8 HE\* NEF 冒烟实测：湖心拾取 6515 K、
+  tint −1.4，host smoke 0 失败。
 - `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。

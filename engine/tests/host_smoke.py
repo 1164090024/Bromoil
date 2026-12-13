@@ -226,6 +226,14 @@ def exercise(host, path, tmp, label, raw):
                       f"{label}: upgraded render is native", f'{im["width"]}x{im["height"]}')
             host.call("close", {"session": hs["session"]})
 
+        # A white balance picked from the negative (m2: wb_pick).
+        h, _ = host.call("wb_pick", {"session": sid, "x": 0.5, "y": 0.5})
+        check(
+            h["ok"] and 2000 <= h["result"]["temperature_k"] <= 50000 and -150 <= h["result"]["tint"] <= 150,
+            f"{label}: white-balance pick",
+            h.get("error") or f'{h["result"].get("temperature_k")} K, tint {h["result"].get("tint")}',
+        )
+
     extras(host, sid, path, tmp, label, raw, r)
     host.call("close", {"session": sid})
     h, _ = host.call("render", {"session": sid, "tier": "live"})

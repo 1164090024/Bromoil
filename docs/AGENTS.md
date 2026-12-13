@@ -173,6 +173,15 @@ gesture or by the same changed key within 600ms; a drag without
 `endGesture()` stays one step but the next click merges into it. `jumpTo`
 restores a step and truncates the future on the next edit.
 
+**25. A white-balance pick works on the negative, not the display.** The shader
+value under the cursor includes the film and the grade, so `wb_pick` decodes the
+file again with the session's settings, averages a 5x5 patch of the linear
+ProPhoto frame, inverts `rgb_cam` to recover the post-WB camera response, and
+solves the multipliers that neutralise it (`cam_xyz` -> xy -> Robertson). Picks
+on a cut, pair or double session are refused because their frames no longer map
+to the raw decode; a clipped or near-black spot is `decode_failed`, not a
+temperature.
+
 **23. A collapsed rail still owns its grid cells.** `.editor` is five
 columns (left, handle, canvas, handle, right); auto-placement assigns children
 in order. Rendering nothing for a collapsed rail or its handle moves the canvas

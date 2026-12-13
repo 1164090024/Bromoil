@@ -72,6 +72,13 @@ constexpr const char* kUnsupportedPrefix = "unsupported: ";
 bool decode_linear_prophoto(const std::filesystem::path& path, const DecodeOptions& options,
                             FloatImage& out, Probe& probe, std::string& error);
 
+// The camera white balance that makes the source at (x, y) — normalised,
+// top-left origin, in the display frame — neutral. Decodes with `options`
+// (the interactive half size is enough) and solves through the camera matrix;
+// `unsupported:` when the file is not a RAW or the spot carries no colour.
+bool pick_white_balance(const std::filesystem::path& path, const DecodeOptions& options, double x, double y,
+                        double& temperature_k, double& tint, std::string& error);
+
 // A display thumbnail, sRGB 8-bit, orientation applied, long edge <= long_edge.
 // RAW: the embedded preview when there is one, else a half-size decode.
 bool thumbnail(const std::filesystem::path& path, uint32_t long_edge, Rgba8& out,

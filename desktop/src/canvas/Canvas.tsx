@@ -33,7 +33,9 @@ import {
   endGesture,
   noteFitZoom,
   noteCanvasPx,
+  pickWhiteBalanceAt,
   sessionStore,
+  setCursorPixel,
   setComparePosition,
   setGeometry,
   setOriginal,
@@ -107,6 +109,8 @@ export function Canvas() {
   const showingOriginal = useSession((s) => s.showingOriginal);
   const badge = useSession((s) => s.badge);
   const cropGrid = useSettings((s) => s.cropGrid);
+  const clipWarn = useSettings((s) => s.clipWarn);
+  const picking = useSession((s) => s.pickingWB);
   const selection = useSession((s) => s.selection);
   const batch = useSession((s) => s.batchExporting);
   const exportOpen = useSession((s) => s.exportOpen);
@@ -196,9 +200,10 @@ export function Canvas() {
       compare: showingOriginal ? 2 : comparing ? 1 : 0,
       split: comparePosition,
       surround: SURROUND,
+      clipWarn,
     };
     r.draw(state);
-  }, [imageVersion, layout?.zoom, layout?.offset.x, layout?.offset.y, size, geometry, adjustments, cropping, comparing, comparePosition, showingOriginal, layout]);
+  }, [imageVersion, layout?.zoom, layout?.offset.x, layout?.offset.y, size, geometry, adjustments, cropping, comparing, comparePosition, showingOriginal, layout, clipWarn]);
 
   // The output, small: navigator and histogram (the canvas's frame, trap 33).
   useEffect(() => {
@@ -226,6 +231,7 @@ export function Canvas() {
         compare: 0,
         split: 0.5,
         surround: SURROUND,
+        clipWarn: false,
       };
       ensureUploaded(r);
       const px = r.renderOutput(state, w, h);
@@ -246,6 +252,7 @@ export function Canvas() {
           compare: showingOriginal ? 2 : comparing ? 1 : 0,
           split: comparePosition,
           surround: SURROUND,
+          clipWarn: false,
         });
     }, 60);
     return () => clearTimeout(t);
@@ -275,6 +282,11 @@ export function Canvas() {
   const onPointerDown = (e: React.PointerEvent) => {
     if (!layout || batch) return;
     (e.target as Element).setPointerCapture?.(e.pointerId);
+    if (picking && e.button === 0) {
+      const s = toSource(e.clientX, e.clientY);
+      if (s) void pickWhiteBalanceAt(s.x, s.y);
+      return;
+    }
     if (cropping && e.button === 0) {
       const s = toSource(e.clientX, e.clientY);
       if (!s) return;
@@ -323,6 +335,26 @@ export function Canvas() {
     endGesture();
   };
 
+  // The displayed pixel under the pointer, for the status bar. Throttled: a
+  // readback waits for the GPU once per 40 ms, not per pointer event.
+  const lastSample = useRef(0);
+  const samplePixel = (clientX: number, clientY: number) => {
+    if (!layout || !gl.current || !wrap.current) return;
+    const now = performance.now();
+    if (now - lastSample.current < 40) return;
+    lastSample.current = now;
+    const rect = wrap.current.getBoundingClientRect();
+    const px = (clientX - rect.left) * size.dpr;
+    const py = (clientY - rect.top) * size.dpr;
+    const inside =
+      px >= layout.offset.x &&
+      py >= layout.offset.y &&
+      px < layout.offset.x + layout.outSize.width &&
+      py < layout.offset.y + layout.outSize.height;
+    const rgb = inside ? gl.current.sample(px, py) : null;
+    setCursorPixel(rgb ? { r: rgb[0], g: rgb[1], b: rgb[2] } : null);
+  };
+
   const onWheel = (e: React.WheelEvent) => {
     if (!layout || cropping || !wrap.current) return;
     const rect = wrap.current.getBoundingClientRect();
@@ -368,7 +400,7 @@ export function Canvas() {
     };
   }, []);
 
-  const cursor = cropping ? 'crosshair' : tool === 'hand' ? 'grab' : 'default';
+  const cursor = picking ? 'crosshair' : cropping ? 'crosshair' : tool === 'hand' ? 'grab' : 'default';
   const css = (v: number) => v / size.dpr;
 
   return (
@@ -377,9 +409,13 @@ export function Canvas() {
       className="canvas-wrap"
       style={{ cursor }}
       onPointerDown={onPointerDown}
-      onPointerMove={onPointerMove}
+      onPointerMove={(e) => {
+        onPointerMove(e);
+        samplePixel(e.clientX, e.clientY);
+      }}
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
+      onPointerLeave={() => setCursorPixel(null)}
       onWheel={onWheel}
       data-testid="canvas"
     >

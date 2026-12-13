@@ -4,8 +4,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox, NumberField, PillMenu, ScrubSlider, Section, SegmentedSwitch, ToggleRow, signed } from '../controls/controls';
+import { Eyedropper } from '../controls/icons';
 import { t, tz } from '../i18n';
-import { hostRedecodes, setAdjustments, setDecode, setFilmFrame, setFilmSide, setParams, setSideLengthMM, useSession } from '../state/session';
+import { hostRedecodes, setAdjustments, setDecode, setFilmFrame, setFilmSide, setParams, setPickingWB, setSideLengthMM, useSession } from '../state/session';
 import { settingsStore, useSettings } from '../state/settings';
 import {
   type AEMethod,
@@ -158,6 +159,8 @@ function LatitudePlot({ reply }: { reply: LatitudeReply | null }) {
 
 function CameraSection() {
   const p = useSession((s) => s.sidecar.params);
+  const selection = useSession((s) => s.selection);
+  const picking = useSession((s) => s.pickingWB);
   const vignette = useSession((s) => s.sidecar.adjustments.vignette.amount);
   const ae = aeMethodOf(p);
   const lensReason = tz(
@@ -235,6 +238,20 @@ function CameraSection() {
         gradient="linear-gradient(90deg,#00A93A,#8AA45E,#E4007F)"
         testId="wb-tint"
       />
+      <div className="row">
+        <span className="row-label">{tz('Picker', '吸管')}</span>
+        <button
+          className={'btn' + (picking ? ' primary' : '')}
+          style={{ height: 22, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
+          disabled={!!wb.reason || !selection}
+          onClick={() => setPickingWB(!picking)}
+          title={tz('Click a neutral area of the photograph', '点击照片中的中性区域')}
+          data-testid="wb-pick"
+        >
+          <Eyedropper />
+          {picking ? tz('Click a neutral area', '点击中性区域') : tz('Pick white balance', '拾取白平衡')}
+        </button>
+      </div>
       <ScrubSlider label={t('cameraVignetting')} value={vignette} range={[-100, 100]} snap={5} format={signed(0)} onChange={(v) => setAdjustments((a) => ({ ...a, vignette: { ...a.vignette, amount: v } }))} />
       <ToggleRow label={t('cameraLensCorrection')} on={false} onChange={() => {}} disabled reason={lensReason} />
     </Section>

@@ -51,6 +51,7 @@ uniform int gFlips;
 uniform bool gActive;
 
 // crop being edited: dim outside it
+uniform bool uClipWarn;        // mark clipped highlights / shadows
 uniform bool uEditingCrop;
 uniform vec2 cCentre;
 uniform vec2 cHalf;
@@ -179,6 +180,12 @@ void main() {
   } else {
     c = vec3(uSurround);
   }
+  if (uClipWarn && !before) {
+    float hi = max(c.r, max(c.g, c.b));
+    float lo = min(c.r, min(c.g, c.b));
+    if (hi >= 0.995) c = vec3(1.0, 0.12, 0.12);
+    else if (lo <= 0.006) c = vec3(0.18, 0.4, 1.0);
+  }
   if (uEditingCrop && !insideCrop(suv)) c *= 0.4;
   outColor = vec4(c, 1.0);
 }`;
@@ -199,6 +206,8 @@ export interface DrawState {
   compare: 0 | 1 | 2;
   split: number;
   surround: number;
+  /** Mark clipped highlights (red) and shadows (blue) instead of their colour. */
+  clipWarn: boolean;
 }
 
 export class GLRenderer {
@@ -212,6 +221,7 @@ export class GLRenderer {
   private hasOriginal = false;
   private curvesKey = '';
   private fbo: WebGLFramebuffer | null = null;
+  private sampleError = false;
   private fboTex: WebGLTexture | null = null;
   private fboSize = { width: 0, height: 0 };
   readonly maxTexture: number;
@@ -282,6 +292,21 @@ export class GLRenderer {
   setImage(img: { width: number; height: number; data: Uint8Array } | null) {
     this.hasImage = this.upload(this.image, img);
   }
+  /** The displayed sRGB byte triple at a device-px position (top-left origin). */
+  sample(x: number, y: number): [number, number, number] | null {
+    const gl = this.gl;
+    const px = Math.round(x);
+    const py = Math.round(y);
+    if (px < 0 || py < 0 || px >= gl.drawingBufferWidth || py >= gl.drawingBufferHeight) return null;
+    const out = new Uint8Array(4);
+    gl.readPixels(px, gl.drawingBufferHeight - 1 - py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    if (!this.sampleError && gl.getError() !== gl.NO_ERROR) {
+      this.sampleError = true;   // report once; the readout simply stays empty
+      return null;
+    }
+    return [out[0]!, out[1]!, out[2]!];
+  }
+
   setOriginal(img: { width: number; height: number; data: Uint8Array } | null) {
     this.hasOriginal = this.upload(this.original, img);
   }
@@ -333,6 +358,7 @@ export class GLRenderer {
     gl.uniform2f(this.u('cCentre'), crop.centre[0], crop.centre[1]);
     gl.uniform2f(this.u('cHalf'), crop.halfExtent[0], crop.halfExtent[1]);
     gl.uniform2f(this.u('cCosSin'), crop.cosSin[0], crop.cosSin[1]);
+    gl.uniform1i(this.u('uClipWarn'), !offscreen && s.clipWarn ? 1 : 0);
     gl.uniform1i(this.u('uCompare'), offscreen ? 0 : s.compare);
     gl.uniform1f(this.u('uSplit'), s.split);
     const l = layer2Uniforms(s.adjustments, SRGB_MID_GREY);

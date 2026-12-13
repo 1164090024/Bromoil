@@ -48,6 +48,8 @@ export interface Settings {
   filmstripHeight: number;
   leftTab: LeftTab;
   cropGrid: CropGrid;
+  /** Mark clipped highlights (red) and shadows (blue) on the canvas. */
+  clipWarn: boolean;
   collapsedSections: Record<string, boolean>;
   lastFolder: string | null;
   settingsPage: 'general' | 'rendering' | 'diagnostics';
@@ -71,6 +73,7 @@ export const SETTINGS_DEFAULT: Settings = {
   filmstripHeight: 132,
   leftTab: 'film',
   cropGrid: 'thirds',
+  clipWarn: false,
   collapsedSections: {},
   lastFolder: null,
   settingsPage: 'general',
