@@ -80,3 +80,17 @@ per platform, and run the host smoke on both before claiming a feature.
 is deliberate: the staged host must depend only on glibc and the Vulkan
 loader. On Debian the archive ships with g++; on Rocky/RHEL the link stops at
 `cannot find -lstdc++` until `libstdc++-static` (CRB) is installed.
+
+**14. The engine may pick a compute card on a multi-GPU machine.** The device
+is scored by type and memory, so a 16 GB Tesla T10 wins over a 6 GB RTX 2060
+— and the compute card is the one that fails. The engine's index order is not
+`vulkaninfo`'s. Pin with `SPEKTRALAB_VULKAN_DEVICE=<n>` (the host's `--device`)
+before blaming the engine for a device's results.
+
+**15. A test that samples exactly at a CCTF knee is a test of `pow`.**
+`spk_vulkan_pointwise`'s BT.709 case uses the host-computed breakpoint as a
+sample; the kernel recomputes that breakpoint on the device, and NVIDIA's
+`pow` lands one ULP away, so the sample takes the other branch and misses by
+0.3 %. Two different NVIDIA cards produce the identical wrong value. Decide
+where the breakpoint is computed (constant versus device `pow`) before
+widening the tolerance.

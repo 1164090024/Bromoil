@@ -138,6 +138,26 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
   `date_imprint_active`，Windows 构建以 "no edge fonts" 拒绝。即胶片边缘/日期在 Linux
   上可能是可用的，在 Windows 上不可用；v1 的界面按 `capabilities` 分平台显示，测试与
   发布说明都要把这个差异写清楚。
+- Rocky Linux 10 真机（GCC 14.4，CMake 3.31，NVIDIA 580.178）：
+
+  | 设备 | CTest | 失败项 |
+  |---|---|---|
+  | lavapipe（WSL，Mesa 25.2） | 19/20 | negative_hue 2.79e-5 |
+  | Tesla T10 | 17/20 | smoke（IIR 非活动通道）、pointwise（cctf_decode 5.51e-5）、negative_hue 2.71e-5 |
+  | RTX 2060 | 17/20 | 同上，数值逐位相同 |
+
+  三个失败的性质不同：
+  - **cctf_decode**：两张 NVIDIA 卡在同一像素给出同一偏差（5.51e-5 vs 1.1e-7），
+    host 用 double 计算 BT.709 拐点，内核在设备上用 `pow` 重算；测试采样正好取在
+    拐点上，NVIDIA 的 `pow` 少一个 ULP 就换了分支。是"边界采样 + 设备重算边界"，
+    不是某张卡坏了。
+  - **negative_hue**：三台设备都略超 2.47e-5 的界，倾向测试界过紧，而非引擎错误。
+  - **IIR 非活动通道**：NVIDIA 上 copy/accumulate 不是逐位相等；尚未定性，需要读
+    `reference_iir` 与内核的分支。
+- 设备选择：引擎按显存/类型选中了 Tesla T10（16 GB）而不是 RTX 2060（6 GB）；
+  `SPEKTRALAB_VULKAN_DEVICE=1` 才切到 RTX。引擎的设备索引与 `vulkaninfo` 的顺序不同。
+  产品需要"渲染设备"设置项，v1 至少要在设置页暴露这个环境变量。
+- host smoke 在三台设备上都是 **0 失败**：严格内核测试失败，实际渲染链路是通的。
 
 ### 4.3 待办
 
@@ -164,6 +184,10 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 ### P1 真机 bring-up（W3–W4）
 
 - [ ] Linux 真 GPU（NVIDIA 或 Mesa）：`--device 0`，记录 `backend.math_mode` 与三档耗时
+- [ ] 设置页暴露"渲染设备"下拉（读 `capabilities`/设备列表，写 `SPEKTRALAB_VULKAN_DEVICE`）；
+      多 GPU 工作站默认不能选到计算卡
+- [ ] NVIDIA 一致性：三项 CTest 失败（cctf_decode 拐点、IIR 非活动通道、negative_hue）
+      ——决定是修内核、改测试采样、还是按设备分类记录容差；先给上游一份可复现报告
 - [ ] Windows 真机：host + 桌面端；WebView2 缺失时的提示；DPI 与多显示器
 - [ ] Wayland 与 X11 各跑一遍；分数缩放；文件对话框
 - [ ] host 崩溃恢复：杀进程后应用重开当前帧并保留编辑
@@ -208,7 +232,7 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 
 | 项 | 门槛 | 现状 |
 |---|---|---|
-| 引擎 CTest | 全绿（实际 20 个；lavapipe 上 19 过、negative_hue 差 2.79e-5 vs 2e-5 待真机判定） | G0 |
+| 引擎 CTest | lavapipe 19/20（negative_hue）；NVIDIA 580 17/20（+cctf_decode 拐点、IIR 非活动通道）；三项已定性，W2 决定修法 | G0 |
 | host smoke | 合成 PNG/TIFF + 一张真实 RAW，全方法 | Linux 0 失败；Windows 0 失败（RX 9070） |
 | 前端 | `npm run check`（typecheck + lint + vitest）与 Playwright | W2 |
 | 导出 | TIFF16/PNG/JPEG 内嵌 ICC，外部工具读回；画布 vs 文件 ΔE ≤2 | W5 |
@@ -278,6 +302,7 @@ X11 + Wayland 都要过；colord 不可用时不承诺显示器 ICC；CJK 字体
 |---|---|---|---|
 | R1 | 上游桌面端是开发中而非成品 | G0 打不开 RAW / 导出失败 | 仍走 A，W3–W6 加长；先修阻断项 |
 | R2 | 真实 Windows/GPU 未验证 | 花屏、host 崩溃 | W3 上真机；lavapipe 与三档 GPU 矩阵 |
+| R2b | NVIDIA 与 Mesa 的内核一致性差异 | 3 项 CTest 在 NVIDIA 上失败（cctf_decode 拐点、IIR 非活动通道、negative_hue） | host smoke 已证明渲染链路可用；W2 逐项定性，必要时修内核或按设备分类记录容差 |
 | R3 | WebKitGTK 4.1 限制发行版 | 22.04 用户装不上 | 基线 24.04 + Rocky 10（EPEL）；AppImage/Flatpak；发布说明 |
 | R3b | Rocky 10 的 GUI 依赖 EPEL | 只装 BaseOS 的机器起不来窗口 | 发布说明第一节写 `dnf install epel-release`；rpm 声明依赖 |
 | R4 | WebView2 缺失 | Win10 装机后白屏 | bootstrapper；离线安装器选项 |

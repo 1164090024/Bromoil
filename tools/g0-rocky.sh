@@ -16,6 +16,7 @@
 #   # Rust and Node from their upstream installers or dnf module streams.
 #
 #   sudo ./tools/g0-rocky.sh
+#   G0_DEVICE=1 sudo ./tools/g0-rocky.sh   # pin a Vulkan device (multi-GPU hosts)
 #
 set -euo pipefail
 
@@ -52,6 +53,10 @@ if [[ -d build/deps/LibRaw-0.22.2 && -d build/deps/Vulkan-Headers ]]; then
 fi
 
 echo "== build =="
+if [[ -n "${G0_DEVICE:-}" ]]; then
+  export SPEKTRALAB_VULKAN_DEVICE="$G0_DEVICE"
+  echo "device pinned: SPEKTRALAB_VULKAN_DEVICE=$SPEKTRALAB_VULKAN_DEVICE"
+fi
 bash ./engine/build-linux.sh "${deps_args[@]}"
 
 echo "== staged =="
