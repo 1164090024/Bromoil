@@ -4,7 +4,7 @@
 // draw).
 
 import { useEffect, useRef } from 'react';
-import { TabStrip } from '../design/primitives';
+import { Button, IconButton, TabStrip } from '../design/primitives';
 import { ScrubSlider, Section, ToggleRow, PillMenu, Checkbox, signed } from '../controls/controls';
 import { FlipH, FlipV, RotateLeft, RotateRight } from '../controls/icons';
 import { t, tz } from '../i18n';
@@ -196,15 +196,15 @@ function ClipboardSection() {
         </div>
       ))}
       <div className="row" style={{ gap: 8 }}>
-        <button className="btn" disabled={!selection || !groups.length} onClick={copySettings} title={t('clipCopyHelp')}>
+        <Button disabled={!selection || !groups.length} onClick={copySettings} title={t('clipCopyHelp')}>
           {t('clipCopy')}
-        </button>
-        <button className="btn" disabled={!clip || !selection} onClick={() => void pasteSettings()}>
+        </Button>
+        <Button disabled={!clip || !selection} onClick={() => void pasteSettings()}>
           {others > 0 ? t('clipPasteTo').replace('%d', String(others + 1)) : t('clipPaste')}
-        </button>
-        <button className="btn" disabled={!selection || others === 0 || !groups.length} onClick={() => void syncSettings()}>
+        </Button>
+        <Button disabled={!selection || others === 0 || !groups.length} onClick={() => void syncSettings()}>
           {others > 0 ? t('clipSyncTo').replace('%d', String(others)) : t('clipSync')}
-        </button>
+        </Button>
       </div>
       <div className="caption">{clip ? tz(`Holds: ${clip.sourceName} · ${clip.groups.length} groups`, `内容：${clip.sourceName} · ${clip.groups.length} 组`) : t('clipEmpty')}</div>
     </Section>
@@ -415,18 +415,18 @@ function CropSection() {
       </div>
       <div className="row">
         <span className="row-label">{t('cropRotate')}</span>
-        <button className="icon-btn" title={tz('Rotate Left (Ctrl+Alt+[)', '向左旋转（Ctrl+Alt+[）')} onClick={() => setGeometry((q) => turned(q, -1))}>
+        <IconButton label={tz('Rotate Left', '向左旋转')} title={tz('Rotate Left (Ctrl+Alt+[)', '向左旋转（Ctrl+Alt+[）')} onClick={() => setGeometry((q) => turned(q, -1))}>
           <RotateLeft />
-        </button>
-        <button className="icon-btn" title={tz('Rotate Right (Ctrl+Alt+])', '向右旋转（Ctrl+Alt+]）')} onClick={() => setGeometry((q) => turned(q, 1))} data-testid="rotate-right">
+        </IconButton>
+        <IconButton label={tz('Rotate Right', '向右旋转')} title={tz('Rotate Right (Ctrl+Alt+])', '向右旋转（Ctrl+Alt+]）')} onClick={() => setGeometry((q) => turned(q, 1))} data-testid="rotate-right">
           <RotateRight />
-        </button>
-        <button className="icon-btn" title={tz('Flip Horizontally', '水平翻转')} onClick={() => setGeometry((q) => ({ ...q, flipH: !q.flipH }))}>
+        </IconButton>
+        <IconButton label={tz('Flip Horizontally', '水平翻转')} onClick={() => setGeometry((q) => ({ ...q, flipH: !q.flipH }))}>
           <FlipH />
-        </button>
-        <button className="icon-btn" title={tz('Flip Vertically', '垂直翻转')} onClick={() => setGeometry((q) => ({ ...q, flipV: !q.flipV }))}>
+        </IconButton>
+        <IconButton label={tz('Flip Vertically', '垂直翻转')} onClick={() => setGeometry((q) => ({ ...q, flipV: !q.flipV }))}>
           <FlipV />
-        </button>
+        </IconButton>
       </div>
       {out && (
         <div className="caption num" data-testid="crop-size">

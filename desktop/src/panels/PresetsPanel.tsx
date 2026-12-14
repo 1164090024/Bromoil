@@ -2,9 +2,9 @@
 // apply one with a click, rename, update or delete it. The list is the user's
 // own data (ui2.presets), not a project setting.
 
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useState } from 'react';
 import { Ellipsis } from '../controls/icons';
+import { Button, IconButton, Menu } from '../design/primitives';
 import { tz } from '../i18n';
 import { LayoutItem, LayoutList } from '../motion/primitives';
 import { applyLook, useSession } from '../state/session';
@@ -52,9 +52,9 @@ export function PresetsPanel() {
           aria-label={tz('Preset name', '预设名称')}
           data-testid="preset-name"
         />
-        <button className="btn primary" disabled={!selection || !name.trim()} onClick={save} data-testid="preset-save">
+        <Button variant="primary" disabled={!selection || !name.trim()} onClick={save} data-testid="preset-save">
           {tz('Save', '保存')}
-        </button>
+        </Button>
       </div>
       {items.length === 0 ? (
         <p className="rail-empty">{tz('Save the current film, paper and grade as a look you can reuse.', '把当前胶片、相纸与调色保存成可复用的预设。')}</p>
@@ -91,34 +91,33 @@ export function PresetsPanel() {
                     {p.name}
                   </button>
                 )}
-                <DropdownMenu.Root>
-                  <DropdownMenu.Trigger asChild>
-                    <button className="icon-btn preset-menu" aria-label={tz('Preset actions', '预设操作')}>
+                <Menu.Root>
+                  <Menu.Trigger asChild>
+                    <IconButton className="preset-menu" label={tz('Preset actions', '预设操作')}>
                       <Ellipsis />
-                    </button>
-                  </DropdownMenu.Trigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.Content className="menu" align="end" sideOffset={4}>
-                      <DropdownMenu.Item
-                        className="menu-item"
+                    </IconButton>
+                  </Menu.Trigger>
+                  <Menu.Portal>
+                    <Menu.Content align="end" sideOffset={4}>
+                      <Menu.Item
                         disabled={!selection}
                         onSelect={() => presetsStore.getState().overwrite(p.id, params, adjustments)}
                       >
-                        <span className="check" />
+                        <Menu.Check />
                         {tz('Update from current', '更新为当前')}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Item className="menu-item" onSelect={() => setRenaming({ id: p.id, name: p.name })}>
-                        <span className="check" />
+                      </Menu.Item>
+                      <Menu.Item onSelect={() => setRenaming({ id: p.id, name: p.name })}>
+                        <Menu.Check />
                         {tz('Rename…', '重命名…')}
-                      </DropdownMenu.Item>
-                      <DropdownMenu.Separator className="menu-sep" />
-                      <DropdownMenu.Item className="menu-item" onSelect={() => presetsStore.getState().remove(p.id)}>
-                        <span className="check" />
+                      </Menu.Item>
+                      <Menu.Separator />
+                      <Menu.Item onSelect={() => presetsStore.getState().remove(p.id)}>
+                        <Menu.Check />
                         {tz('Delete', '删除')}
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Root>
+                      </Menu.Item>
+                    </Menu.Content>
+                  </Menu.Portal>
+                </Menu.Root>
                 </LayoutItem>
               ))}
           </LayoutList>

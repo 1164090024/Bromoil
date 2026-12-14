@@ -2,39 +2,16 @@
 // carries), About (licences: CC BY-SA requires the attribution be visible),
 // and the engine-failure dialog.
 
-import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { PillMenu, ToggleRow } from '../controls/controls';
+import { Button, Dialog, TabStrip } from '../design/primitives';
 import { t, tz } from '../i18n';
-import { TabStrip } from '../design/primitives';
 import { host, type GpuDevice } from '../host/client';
 import { platform, type AppPaths } from '../platform';
 import { recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
 import { INTERFACE_SCALE_OPTIONS, PREVIEW_EDGES, settingsStore, useSettings, SETTINGS_DEFAULT, type InterfaceScale } from '../state/settings';
 import { useUiScale } from '../state/uiScale';
 import { featureGate } from '@shared/params';
-
-function Frame({ open, onClose, title, children, actions, testId }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; actions?: React.ReactNode; testId?: string }) {
-  return (
-    <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog" data-testid={testId} aria-describedby={undefined}>
-          <Dialog.Title asChild>
-            <h2>{title}</h2>
-          </Dialog.Title>
-          {children}
-          <div className="dialog-actions">
-            {actions}
-            <Dialog.Close asChild>
-              <button className="btn primary">{tz('Done', '完成')}</button>
-            </Dialog.Close>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
-  );
-}
 
 export function SettingsDialog() {
   const open = useSession((s) => s.settingsOpen);
@@ -69,7 +46,7 @@ export function SettingsDialog() {
   }, [open, page]);
   const set = settingsStore.getState().set;
   return (
-    <Frame open={open} onClose={() => setPages({ settingsOpen: false })} title={tz('Settings', '设置')} testId="settings">
+    <Dialog open={open} onClose={() => setPages({ settingsOpen: false })} title={tz('Settings', '设置')} testId="settings" doneLabel={tz('Done', '完成')}>
       <TabStrip
         variant="dialog"
         value={page}
@@ -113,14 +90,13 @@ export function SettingsDialog() {
               />
               <div className="caption">{t('setScaleCaption')}</div>
               <div className="row">
-                <button
-                  className="btn"
+                <Button
                   onClick={() => {
                     for (const k of ['interfaceScale', 'leftCollapsed', 'rightCollapsed', 'filmstripCollapsed', 'leftWidth', 'rightWidth', 'filmstripHeight', 'leftTab', 'collapsedSections'] as const) set(k, SETTINGS_DEFAULT[k] as never);
                   }}
                 >
                   {t('setResetLayout')}
-                </button>
+                </Button>
               </div>
             </div>
           </>
@@ -229,15 +205,15 @@ export function SettingsDialog() {
                 {tz('Sidecars', '设置文件')}: {paths?.sidecars}
               </div>
               <div className="row" style={{ gap: 8 }}>
-                <button className="btn" onClick={() => paths && void platform().reveal(paths.logs)}>
+                <Button onClick={() => paths && void platform().reveal(paths.logs)}>
                   {tz('Show logs', '显示日志')}
-                </button>
-                <button className="btn" onClick={() => paths && void platform().reveal(paths.sidecars)}>
+                </Button>
+                <Button onClick={() => paths && void platform().reveal(paths.sidecars)}>
                   {tz('Show sidecars', '显示设置文件')}
-                </button>
-                <button className="btn" onClick={() => void host().restart()}>
+                </Button>
+                <Button onClick={() => void host().restart()}>
                   {tz('Restart engine', '重启引擎')}
-                </button>
+                </Button>
               </div>
             </div>
             <div className="settings-group">
@@ -249,7 +225,7 @@ export function SettingsDialog() {
           </>
         )}
       </div>
-    </Frame>
+    </Dialog>
   );
 }
 
@@ -276,7 +252,7 @@ export function AboutDialog() {
     ).then(setTexts);
   }, [open]);
   return (
-    <Frame open={open} onClose={() => setPages({ aboutOpen: false })} title="Bromoil" testId="about">
+    <Dialog open={open} onClose={() => setPages({ aboutOpen: false })} title="Bromoil" testId="about" doneLabel={tz('Done', '完成')}>
       <div className="dialog-body">
         <p>
           {tz('Version', '版本')} {paths?.version ?? '0.1.0'} — {tz('film and print emulation built on the SpektraLab engine, derived from spektrafilm by Andrea Volpato.', '基于 SpektraLab 引擎的胶片与相纸模拟；该引擎派生自 Andrea Volpato 的 spektrafilm。')}
@@ -296,7 +272,7 @@ export function AboutDialog() {
           </details>
         ))}
       </div>
-    </Frame>
+    </Dialog>
   );
 }
 
@@ -324,42 +300,40 @@ export function HostFailure() {
   const detail = tail || st.detail || '';
   const vulkan = /vulkan|\bvk|no .*device|GPU/i.test(st.reason + ' ' + detail);
   return (
-    <Dialog.Root open>
-      <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog" data-testid="host-failure" aria-describedby={undefined}>
-          <Dialog.Title asChild>
-            <h2>{tz('The render engine could not start', '渲染引擎无法启动')}</h2>
-          </Dialog.Title>
-          <div className="dialog-body">
-            <p>{st.reason}</p>
-            {vulkan && (
-              <p className="caption">
-                {tz(
-                  'Bromoil renders on the GPU through Vulkan. Make sure a Vulkan driver is installed for your graphics card (on Linux: mesa-vulkan-drivers or your vendor’s driver; on Windows: the latest driver from your GPU vendor), then restart the engine.',
-                  'Bromoil 通过 Vulkan 在 GPU 上渲染。请确认已为显卡安装 Vulkan 驱动（Linux：mesa-vulkan-drivers 或厂商驱动；Windows：显卡厂商的最新驱动），然后重启引擎。',
-                )}
-              </p>
+    <Dialog
+      open
+      title={tz('The render engine could not start', '渲染引擎无法启动')}
+      testId="host-failure"
+      actions={
+        <>
+          <Button onClick={() => void platform().appPaths().then((p) => platform().reveal(p.logs))}>
+            {tz('Show logs', '显示日志')}
+          </Button>
+          <Button variant="primary" onClick={() => void host().restart()}>
+            {tz('Restart engine', '重启引擎')}
+          </Button>
+        </>
+      }
+    >
+      <div className="dialog-body">
+        <p>{st.reason}</p>
+        {vulkan && (
+          <p className="caption">
+            {tz(
+              'Bromoil renders on the GPU through Vulkan. Make sure a Vulkan driver is installed for your graphics card (on Linux: mesa-vulkan-drivers or your vendor’s driver; on Windows: the latest driver from your GPU vendor), then restart the engine.',
+              'Bromoil 通过 Vulkan 在 GPU 上渲染。请确认已为显卡安装 Vulkan 驱动（Linux：mesa-vulkan-drivers 或厂商驱动；Windows：显卡厂商的最新驱动），然后重启引擎。',
             )}
-            {detail && (
-              <details open={detailOpen} onToggle={(e) => setDetailOpen((e.target as HTMLDetailsElement).open)}>
-                <summary>{tz('Engine log', '引擎日志')}</summary>
-                <div className="mono" style={{ maxHeight: 220, overflow: 'auto' }}>
-                  {detail}
-                </div>
-              </details>
-            )}
-          </div>
-          <div className="dialog-actions">
-            <button className="btn" onClick={() => void platform().appPaths().then((p) => platform().reveal(p.logs))}>
-              {tz('Show logs', '显示日志')}
-            </button>
-            <button className="btn primary" onClick={() => void host().restart()}>
-              {tz('Restart engine', '重启引擎')}
-            </button>
-          </div>
-        </Dialog.Content>
-      </Dialog.Portal>
-    </Dialog.Root>
+          </p>
+        )}
+        {detail && (
+          <details open={detailOpen} onToggle={(e) => setDetailOpen((e.target as HTMLDetailsElement).open)}>
+            <summary>{tz('Engine log', '引擎日志')}</summary>
+            <div className="mono" style={{ maxHeight: 220, overflow: 'auto' }}>
+              {detail}
+            </div>
+          </details>
+        )}
+      </div>
+    </Dialog>
   );
 }

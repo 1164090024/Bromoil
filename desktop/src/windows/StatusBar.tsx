@@ -2,7 +2,7 @@
 // the left, the open frame's own facts on the right. A click copies the line
 // (the top bar used to carry this text; it belongs here now).
 
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { Menu } from '../design/primitives';
 import { ChevronDown, ChevronUp, Funnel } from '../controls/icons';
 import { tz } from '../i18n';
 import { CopyStateIcon, useCopyFeedback } from '../motion/primitives';
@@ -85,8 +85,8 @@ export function StatusBar() {
           </button>
         </span>
       )}
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild disabled={!frames.length}>
+      <Menu.Root>
+        <Menu.Trigger asChild disabled={!frames.length}>
           <button
             type="button"
             className={'status-filter' + (filtered ? ' active' : '')}
@@ -96,44 +96,44 @@ export function StatusBar() {
             <Funnel />
             <span className="num">{filtered ? `${shown}/${frames.length}` : frames.length}</span>
           </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu" sideOffset={6} align="end">
-            <DropdownMenu.Label className="menu-label">{tz('Stars', '星级')}</DropdownMenu.Label>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content sideOffset={6} align="end">
+            <Menu.Label>{tz('Stars', '星级')}</Menu.Label>
             {[0, 1, 2, 3, 4, 5].map((n) => (
-              <DropdownMenu.Item key={n} className="menu-item" onSelect={() => set('minRating', n)}>
-                <span className="check">{minRating === n ? '✓' : ''}</span>
+              <Menu.Item key={n} onSelect={() => set('minRating', n)}>
+                <Menu.Check checked={minRating === n} />
                 {n === 0 ? tz('All ratings', '全部星级') : tz(`${n} stars or more`, `${n} 星及以上`)}
-              </DropdownMenu.Item>
+              </Menu.Item>
             ))}
-            <DropdownMenu.Separator className="menu-sep" />
-            <DropdownMenu.Label className="menu-label">{tz('Flag', '旗标')}</DropdownMenu.Label>
+            <Menu.Separator />
+            <Menu.Label>{tz('Flag', '旗标')}</Menu.Label>
             {([
               ['all', tz('All flags', '全部旗标')],
               ['pick', tz('Picks only', '仅保留')],
               ['reject', tz('Rejects only', '仅排除')],
               ['none', tz('Unflagged only', '仅无旗标')],
             ] as const).map(([value, label]) => (
-              <DropdownMenu.Item key={value} className="menu-item" onSelect={() => set('flagFilter', value as MarkFlag | 'all')}>
-                <span className="check">{flagFilter === value ? '✓' : ''}</span>
+              <Menu.Item key={value} onSelect={() => set('flagFilter', value as MarkFlag | 'all')}>
+                <Menu.Check checked={flagFilter === value} />
                 {label}
-              </DropdownMenu.Item>
+              </Menu.Item>
             ))}
-            <DropdownMenu.Separator className="menu-sep" />
-            <DropdownMenu.Label className="menu-label">{tz('Order', '排序')}</DropdownMenu.Label>
+            <Menu.Separator />
+            <Menu.Label>{tz('Order', '排序')}</Menu.Label>
             {([
               ['name', tz('File name', '文件名')],
               ['date', tz('Date', '日期')],
               ['rating', tz('Rating', '评分')],
             ] as const).map(([value, label]) => (
-              <DropdownMenu.Item key={value} className="menu-item" onSelect={() => set('sortOrder', value as SortOrder)}>
-                <span className="check">{sortOrder === value ? '✓' : ''}</span>
+              <Menu.Item key={value} onSelect={() => set('sortOrder', value as SortOrder)}>
+                <Menu.Check checked={sortOrder === value} />
                 {label}
-              </DropdownMenu.Item>
+              </Menu.Item>
             ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
       {pixel && (
         <span className="status-pixel num" data-testid="pixel-readout" title={tz('Displayed sRGB pixel under the cursor', '光标处显示像素（sRGB）')}>
           R {pixel.r} · G {pixel.g} · B {pixel.b}

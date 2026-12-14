@@ -10,6 +10,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox, NumberField, PillMenu, ScrubSlider, Section } from '../controls/controls';
+import { Button, IconButton } from '../design/primitives';
 import { t, tz } from '../i18n';
 import { platform, baseName } from '../platform';
 import { select, sessionStore, setPages, useSession } from '../state/session';
@@ -157,17 +158,17 @@ export function ExportPage() {
           {tz(`${frames.length} image${frames.length === 1 ? '' : 's'}`, `${frames.length} 张`)}
         </span>
         {batch ? (
-          <button className="btn" onClick={() => (stop.current = true)}>
+          <Button onClick={() => (stop.current = true)}>
             {tz('Stop', '停止')}
-          </button>
+          </Button>
         ) : (
           <>
-            <button className="btn" onClick={() => setPages({ exportOpen: false })} style={{ marginRight: 8 }}>
+            <Button onClick={() => setPages({ exportOpen: false })} style={{ marginRight: 8 }}>
               {tz('Close', '关闭')}
-            </button>
-            <button className="btn primary" disabled={!frames.length} onClick={() => void run()} data-testid="export-run">
+            </Button>
+            <Button variant="primary" disabled={!frames.length} onClick={() => void run()} data-testid="export-run">
               {tz('Export', '导出')}
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -194,12 +195,12 @@ export function ExportPage() {
                 ))}
               </div>
               <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
-                <button className="icon-btn" title={tz('Add a recipe', '添加方案')} onClick={() => save([...recipes, { ...r, id: 'r' + Date.now(), name: r.name + ' ' + tz('copy', '副本') }])}>
+                <IconButton label={tz('Add a recipe', '添加方案')} onClick={() => save([...recipes, { ...r, id: 'r' + Date.now(), name: r.name + ' ' + tz('copy', '副本') }])}>
                   +
-                </button>
-                <button className="icon-btn" title={tz('Remove this recipe', '删除方案')} disabled={recipes.length <= 1} onClick={() => { save(recipes.filter((_, i) => i !== current)); setCurrent(0); }}>
+                </IconButton>
+                <IconButton label={tz('Remove this recipe', '删除方案')} disabled={recipes.length <= 1} onClick={() => { save(recipes.filter((_, i) => i !== current)); setCurrent(0); }}>
                   −
-                </button>
+                </IconButton>
               </div>
               <div className="row">
                 <span className="row-label">{tz('Name', '名称')}</span>
@@ -220,9 +221,9 @@ export function ExportPage() {
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.folder.kind === 'fixed' ? r.folder.path : tz('Beside the original', '原图旁')}</span>
                 </button>
                 {r.folder.kind === 'fixed' && (
-                  <button className="icon-btn" title={tz('Beside the original', '原图旁')} onClick={() => edit({ folder: { kind: 'besideOriginal' } })}>
+                  <IconButton label={tz('Beside the original', '原图旁')} onClick={() => edit({ folder: { kind: 'besideOriginal' } })}>
                     ×
-                  </button>
+                  </IconButton>
                 )}
               </div>
               <div className="row">
@@ -328,15 +329,14 @@ export function ExportPage() {
                 </div>
               ))}
               {log.some((l) => l.outcome.kind === 'written') && (
-                <button
-                  className="btn"
+                <Button
                   onClick={() => {
                     const w = log.find((l) => l.outcome.kind === 'written');
                     if (w && w.outcome.kind === 'written') void platform().reveal(w.outcome.path);
                   }}
                 >
                   {tz('Show in folder', '在文件夹中显示')}
-                </button>
+                </Button>
               )}
             </Section>
           </div>

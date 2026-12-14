@@ -6,7 +6,7 @@
 // The document's facts and the engine's status moved to the bottom status bar
 // so the bar stays a set of actions rather than a readout.
 
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
+import { IconButton, Menu } from '../design/primitives';
 import { BeforeAfter, ClipWarning, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../controls/icons';
 import { t, tz } from '../i18n';
 import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
@@ -36,25 +36,25 @@ export function TopBar() {
       <ModuleSwitch />
       <span className="topbar-sep" />
       {/* file */}
-      <button className="icon-btn" title={leftCollapsed ? t('helpDevelopRailShow') : t('helpDevelopRailHide')} onClick={() => settingsStore.getState().set('leftCollapsed', !leftCollapsed)}>
+      <IconButton label={leftCollapsed ? t('helpDevelopRailShow') : t('helpDevelopRailHide')} onClick={() => settingsStore.getState().set('leftCollapsed', !leftCollapsed)}>
         <SidebarLeft />
-      </button>
+      </IconButton>
       <span className="topbar-sep" />
-      <button className="icon-btn" title={t('helpOpen') + ' (Ctrl+O)'} onClick={() => void openDialog()} data-testid="open-button">
+      <IconButton label={t('helpOpen')} title={t('helpOpen') + ' (Ctrl+O)'} onClick={() => void openDialog()} data-testid="open-button">
         <Import />
-      </button>
-      <button className="icon-btn" title={t('helpExport') + ' (Ctrl+E)'} disabled={!selection} onClick={() => setPages({ exportOpen: true })} data-testid="export-button">
+      </IconButton>
+      <IconButton label={t('helpExport')} title={t('helpExport') + ' (Ctrl+E)'} disabled={!selection} onClick={() => setPages({ exportOpen: true })} data-testid="export-button">
         <Export />
-      </button>
+      </IconButton>
 
       {/* tools */}
       <span className="topbar-sep" />
-      <button className={'icon-btn ' + (tool === 'select' ? 'active' : 'dim')} title={t('helpSelect') + ' (V)'} onClick={() => setTool('select')}>
+      <IconButton label={t('helpSelect')} title={t('helpSelect') + ' (V)'} active={tool === 'select'} dim={tool !== 'select'} onClick={() => setTool('select')}>
         <Cursor />
-      </button>
-      <button className={'icon-btn ' + (tool === 'crop' ? 'active' : 'dim')} title={tz('Crop (C)', '裁剪（C）')} onClick={() => setTool(tool === 'crop' ? 'select' : 'crop')} data-testid="crop-tool">
+      </IconButton>
+      <IconButton label={tz('Crop', '裁剪')} title={tz('Crop (C)', '裁剪（C）')} active={tool === 'crop'} dim={tool !== 'crop'} onClick={() => setTool(tool === 'crop' ? 'select' : 'crop')} data-testid="crop-tool">
         <Crop />
-      </button>
+      </IconButton>
 
       <span className="topbar-gap" />
 
@@ -62,45 +62,47 @@ export function TopBar() {
       <button className={'action-pill' + (original ? ' active' : '')} disabled={!selection} onClick={() => setOriginal(!original)} title={tz('Show the camera’s own rendering, before any film simulation (Space, while held).', '显示相机自身的渲染，未经胶片模拟（按住空格键）。')}>
         {t('actionOriginal')}
       </button>
-      <button className={'icon-btn' + (comparing ? ' active' : '')} style={{ width: 34 * scale }} disabled={!selection} onClick={toggleCompare} title={t('helpBeforeAfter') + ' (Y)'}>
+      <IconButton label={t('helpBeforeAfter')} title={t('helpBeforeAfter') + ' (Y)'} active={comparing} style={{ width: 34 * scale }} disabled={!selection} onClick={toggleCompare}>
         <BeforeAfter />
-      </button>
-      <button
-        className={'icon-btn' + (clipWarn ? ' active' : 'dim')}
+      </IconButton>
+      <IconButton
+        label={tz('Clipping warnings', '剪切警告')}
+        title={tz('Clipping warnings (J)', '剪切警告（J）')}
+        active={clipWarn}
+        dim={!clipWarn}
         disabled={!selection}
         onClick={() => settingsStore.getState().set('clipWarn', !clipWarn)}
-        title={tz('Clipping warnings (J)', '剪切警告（J）')}
         data-testid="clip-warn"
       >
         <ClipWarning />
-      </button>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger asChild disabled={zoomLocked}>
+      </IconButton>
+      <Menu.Root>
+        <Menu.Trigger asChild disabled={zoomLocked}>
           <button className="zoom-pill" title={view.fit ? tz('Fitted to the window (,)', '适合窗口（,）') : tz('Zoom', '缩放')} data-testid="zoom-pill">
             {selection ? `${pct} %` : '—'}
           </button>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal>
-          <DropdownMenu.Content className="menu" sideOffset={4}>
-            <DropdownMenu.Item className="menu-item" onSelect={zoomToFit}>
-              <span className="check">{view.fit ? '✓' : ''}</span>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content sideOffset={4}>
+            <Menu.Item onSelect={zoomToFit}>
+              <Menu.Check checked={view.fit} />
               {t('helpFit')}
-            </DropdownMenu.Item>
+            </Menu.Item>
             {[0.25, 0.5, 1, 2, 4].map((f) => (
-              <DropdownMenu.Item key={f} className="menu-item" onSelect={() => zoomTo(f)}>
-                <span className="check">{!view.fit && view.zoom === f ? '✓' : ''}</span>
+              <Menu.Item key={f} onSelect={() => zoomTo(f)}>
+                <Menu.Check checked={!view.fit && view.zoom === f} />
                 {f * 100} %
-              </DropdownMenu.Item>
+              </Menu.Item>
             ))}
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-      <button className="icon-btn" disabled={zoomLocked || !selection} title={t('helpZoomOut') + ' (Ctrl+−)'} onClick={() => zoomStep(-1, currentFitZoom)}>
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      <IconButton label={t('helpZoomOut')} title={t('helpZoomOut') + ' (Ctrl+−)'} disabled={zoomLocked || !selection} onClick={() => zoomStep(-1, currentFitZoom)}>
         <ZoomOut />
-      </button>
-      <button className="icon-btn" disabled={zoomLocked || !selection} title={t('helpZoomIn') + ' (Ctrl++)'} onClick={() => zoomStep(1, currentFitZoom)}>
+      </IconButton>
+      <IconButton label={t('helpZoomIn')} title={t('helpZoomIn') + ' (Ctrl++)'} disabled={zoomLocked || !selection} onClick={() => zoomStep(1, currentFitZoom)}>
         <ZoomIn />
-      </button>
+      </IconButton>
 
       {/* act */}
       <span className="topbar-sep" />
@@ -115,9 +117,9 @@ export function TopBar() {
         {t('actionSolve')}
       </button>
       <span className="topbar-sep" />
-      <button className="icon-btn" title={rightCollapsed ? t('helpEditRailShow') : t('helpEditRailHide')} onClick={() => settingsStore.getState().set('rightCollapsed', !rightCollapsed)}>
+      <IconButton label={rightCollapsed ? t('helpEditRailShow') : t('helpEditRailHide')} onClick={() => settingsStore.getState().set('rightCollapsed', !rightCollapsed)}>
         <SidebarRight />
-      </button>
+      </IconButton>
     </div>
   );
 }

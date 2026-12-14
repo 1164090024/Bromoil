@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PillMenu } from '../controls/controls';
+import { Button } from '../design/primitives';
 import { tz } from '../i18n';
 import {
   baseName,
@@ -494,16 +495,16 @@ export function LibraryPage() {
           />
         )}
         <span className="library-gap" />
-        <button className={'btn' + (activeFilters ? ' primary' : '')} onClick={() => setShowFilters((v) => !v)}>
+        <Button variant={activeFilters ? 'primary' : 'secondary'} onClick={() => setShowFilters((v) => !v)}>
           {tz('Filters', '筛选')}
           {activeFilters ? ` ${activeFilters}` : ''}
-        </button>
-        <button className="btn" onClick={() => void addRoot()}>
+        </Button>
+        <Button onClick={() => void addRoot()}>
           {tz('Add folder…', '添加文件夹…')}
-        </button>
-        <button className="btn" disabled={!roots.length || busy} onClick={() => void platform().catalogScan(rootId ?? undefined)}>
+        </Button>
+        <Button disabled={!roots.length || busy} onClick={() => void platform().catalogScan(rootId ?? undefined)}>
           {tz('Refresh', '刷新')}
-        </button>
+        </Button>
       </div>
 
       {showFilters && (
@@ -527,9 +528,9 @@ export function LibraryPage() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label={tz('Captured to', '拍摄日期到')} />
           </label>
           {activeFilters > 0 && (
-            <button className="btn" onClick={clearFilters}>
+            <Button onClick={clearFilters}>
               {tz('Clear filters', '清除筛选')}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -636,9 +637,9 @@ export function LibraryPage() {
               }}
               aria-label={tz('New collection', '新集合')}
             />
-            <button className="btn" disabled={!newCollection.trim()} onClick={() => void createCollection()}>
+            <Button disabled={!newCollection.trim()} onClick={() => void createCollection()}>
               +
-            </button>
+            </Button>
           </div>
         </aside>
 
@@ -646,9 +647,9 @@ export function LibraryPage() {
           {!roots.length && !missingCount ? (
             <div className="library-empty">
               <p>{tz('The library is empty.', '图库还是空的。')}</p>
-              <button className="btn primary" onClick={() => void addRoot()}>
+              <Button variant="primary" onClick={() => void addRoot()}>
                 {tz('Add photographs', '添加照片文件夹')}
-              </button>
+              </Button>
             </div>
           ) : photos.length === 0 && !loading ? (
             <div className="library-empty">
@@ -729,22 +730,22 @@ export function LibraryPage() {
               </div>
               {current.missing ? (
                 <>
-                  <button className="btn primary" style={{ marginTop: 10 }} onClick={() => void locateMissing(current)}>
+                  <Button variant="primary" style={{ marginTop: 10 }} onClick={() => void locateMissing(current)}>
                     {tz('Locate…', '重新定位…')}
-                  </button>
-                  <button className="btn" style={{ marginTop: 6 }} onClick={() => void forgetMissing(current)}>
+                  </Button>
+                  <Button style={{ marginTop: 6 }} onClick={() => void forgetMissing(current)}>
                     {tz('Remove from catalog', '从图库移除')}
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
-                  <button className="btn primary" style={{ marginTop: 10 }} onClick={() => void openInDevelop(current)}>
+                  <Button variant="primary" style={{ marginTop: 10 }} onClick={() => void openInDevelop(current)}>
                     {tz('Open in Develop', '在显影中打开')}
-                  </button>
+                  </Button>
                   {collectionId != null && (
-                    <button className="btn" style={{ marginTop: 6 }} onClick={() => removeFromCollection(collectionId)}>
+                    <Button style={{ marginTop: 6 }} onClick={() => removeFromCollection(collectionId)}>
                       {tz('Remove from collection', '移出集合')}
-                    </button>
+                    </Button>
                   )}
                 </>
               )}
@@ -764,16 +765,16 @@ export function LibraryPage() {
         )}
         <span className="library-gap" />
         {missingOnly && missingCount > 0 && (
-          <button className="btn" onClick={() => void removeAllMissing()}>
+          <Button onClick={() => void removeAllMissing()}>
             {tz('Remove all missing', '移除全部缺失')}
-          </button>
+          </Button>
         )}
         {!missingOnly && photos.length < total && (
-          <button className="btn" disabled={loading || loadingMore} onClick={loadMore}>
+          <Button disabled={loading || loadingMore} onClick={loadMore}>
             {loadingMore
               ? tz('Loading…', '正在加载…')
               : tz(`Load ${Math.min(PAGE, total - photos.length)} more`, `再加载 ${Math.min(PAGE, total - photos.length)} 张`)}
-          </button>
+          </Button>
         )}
         {picked.length > 1 && <span>{tz(`${picked.length} selected`, `已选 ${picked.length} 张`)}</span>}
         {selection && (

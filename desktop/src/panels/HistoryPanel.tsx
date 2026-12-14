@@ -2,6 +2,7 @@
 // the document to that state; rows after the current one are the redo path.
 
 import { Reset } from '../controls/icons';
+import { IconButton } from '../design/primitives';
 import { tz } from '../i18n';
 import { clearHistory, jumpTo, useSession } from '../state/session';
 import { useUiScale } from '../state/uiScale';
@@ -18,16 +19,15 @@ export function HistoryPanel() {
     <div className="panel-section" data-testid="history-panel">
       <div className="panel-head">
         <span className="panel-title">{tz('History', '历史')}</span>
-        <button
-          className="icon-btn"
+        <IconButton
+          label={tz('Clear the history', '清除历史')}
           style={{ width: 20 * scale, height: 18 * scale }}
-          title={tz('Clear the history', '清除历史')}
           disabled={history.length <= 1}
           onClick={clearHistory}
           data-testid="history-clear"
         >
           <Reset />
-        </button>
+        </IconButton>
       </div>
       <div className="history-list" role="listbox" aria-label={tz('History', '历史')}>
         {history

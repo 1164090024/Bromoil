@@ -7,9 +7,9 @@
 // value is an editable field (Enter commits, Esc cancels). `onChange` runs
 // while dragging; `onCommit` on release.
 
-import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { clamp } from '@shared/params';
+import { IconButton, Menu } from '../design/primitives';
 import { Collapse } from '../motion/primitives';
 import { settingsStore, useSettings } from '../state/settings';
 import { useUiScale } from '../state/uiScale';
@@ -45,10 +45,9 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
         </span>
         {trailing && <span className="trailing">{trailing}</span>}
         {onReset && (
-          <button
-            className="icon-btn"
+          <IconButton
+            label={resetHelp ?? title}
             style={{ width: 18 * scale, height: 18 * scale }}
-            title={resetHelp}
             disabled={!resetEnabled || !!unsupported}
             onClick={() => {
               noteEdit(title);
@@ -56,34 +55,33 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
             }}
           >
             <Reset />
-            </button>
+          </IconButton>
         )}
         {menu && menu.length > 0 && (
-          <DropdownMenu.Root>
-            <DropdownMenu.Trigger asChild>
-              <button className="icon-btn" style={{ width: 22 * scale, height: 18 * scale }} aria-label="More" disabled={!!unsupported}>
+          <Menu.Root>
+            <Menu.Trigger asChild>
+              <IconButton label="More" style={{ width: 22 * scale, height: 18 * scale }} disabled={!!unsupported}>
                 <Ellipsis />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content className="menu" align="end" sideOffset={4}>
+              </IconButton>
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Content align="end" sideOffset={4}>
                 {menu.map((m) => (
-                  <DropdownMenu.Item
+                  <Menu.Item
                     key={m.label}
-                    className="menu-item"
                     disabled={m.disabled}
                     onSelect={() => {
                       noteEdit(m.label);
                       m.onSelect();
                     }}
                   >
-                    {m.checked !== undefined && <span className="check">{m.checked ? '✓' : ''}</span>}
+                    {m.checked !== undefined && <Menu.Check checked={m.checked} />}
                     {m.label}
-                  </DropdownMenu.Item>
+                  </Menu.Item>
                 ))}
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+              </Menu.Content>
+            </Menu.Portal>
+          </Menu.Root>
         )}
       </div>
       <Collapse open={!collapsed}>
@@ -304,45 +302,44 @@ export function PillMenu<T extends string | number>(p: {
   const cur = p.options.find((o) => o.value === p.value);
   let lastGroup: string | undefined;
   const pill = (
-    <DropdownMenu.Root>
-      <DropdownMenu.Trigger asChild disabled={p.disabled}>
+    <Menu.Root>
+      <Menu.Trigger asChild disabled={p.disabled}>
         <button className={'pill-menu' + (p.fill ? ' fill' : '')} data-testid={p.testId} title={p.disabled ? p.reason : undefined}>
           <span>{p.display ?? cur?.label ?? String(p.value)}</span>
           <svg width="7" height="5" viewBox="0 0 7 5">
             <path d="M0.5 0.5h6L3.5 4.5z" fill="none" stroke="currentColor" strokeWidth="0.9" />
           </svg>
         </button>
-      </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content className="menu" align="start" sideOffset={4}>
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content align="start" sideOffset={4}>
           {p.options.map((o) => {
             const header = o.group && o.group !== lastGroup ? o.group : null;
             lastGroup = o.group;
             return (
               <div key={String(o.value)}>
-                {header && <DropdownMenu.Label className="menu-label">{header}</DropdownMenu.Label>}
-                <DropdownMenu.Item
-                  className="menu-item"
+                {header && <Menu.Label>{header}</Menu.Label>}
+                <Menu.Item
                   disabled={o.disabled}
                   onSelect={() => {
                     if (p.label) noteEdit(p.label);
                     p.onChange(o.value);
                   }}
                 >
-                  <span className="check">{o.value === p.value ? '✓' : ''}</span>
+                  <Menu.Check checked={o.value === p.value} />
                   {o.label}
                   {o.badge && (
                     <span className="cine-pill" style={{ marginLeft: 8 }}>
                       {o.badge}
                     </span>
                   )}
-                </DropdownMenu.Item>
+                </Menu.Item>
               </div>
             );
           })}
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
-    </DropdownMenu.Root>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
   if (!p.label) return pill;
   return (

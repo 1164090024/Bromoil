@@ -5,8 +5,9 @@
 // sliding between owners) is the same. Keeping that mechanism here means no
 // call site has to remember LayoutGroup scoping or the indicator markup.
 
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { SelectionGroup, SelectionIndicator } from '../../motion/primitives';
+import { Tooltip } from './Tooltip';
 
 export interface TabItem<T extends string> {
   id: T;
@@ -37,18 +38,24 @@ export function TabStrip<T extends string>({ items, value, onChange, variant, ar
       <div className={VARIANT_CLASS[variant]} role="tablist" aria-label={ariaLabel}>
         {items.map((item) => {
           const active = item.id === value;
-          return (
+          const button = (
             <button
               key={item.id}
               role="tab"
               aria-selected={active}
-              title={item.title}
               className={'motion-indicator-host' + (active ? ' on' : '')}
               onClick={() => onChange(item.id)}
             >
               <SelectionIndicator active={active} className="motion-indicator" />
               {item.label}
             </button>
+          );
+          return item.title ? (
+            <Tooltip key={item.id} label={item.title}>
+              {button}
+            </Tooltip>
+          ) : (
+            <Fragment key={item.id}>{button}</Fragment>
           );
         })}
       </div>

@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import './motion/motion.css';
 import './styles/theme.css';
 import { MotionProvider } from './motion/MotionProvider';
+import { TooltipProvider } from './design/primitives';
 import { setLanguage } from './i18n';
 import { settingsStore } from './state/settings';
 import { boot } from './state/session';
@@ -54,7 +55,9 @@ function Root() {
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionProvider>
-      <Root />
+      <TooltipProvider>
+        <Root />
+      </TooltipProvider>
     </MotionProvider>
   </StrictMode>,
 );

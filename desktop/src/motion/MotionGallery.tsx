@@ -4,6 +4,7 @@
 // app bundle: a separate HTML entry, so nothing here ships.
 
 import { useState } from 'react';
+import { Button, IconButton } from '../design/primitives';
 import { Collapse } from './primitives/Collapse';
 import { CopyStateIcon, useCopyFeedback } from './primitives/CopyStateIcon';
 import { HoldToConfirm } from './primitives/HoldToConfirm';
@@ -29,9 +30,9 @@ export function MotionGallery() {
         <section className="motion-gallery-cell">
           <h3>Collapse</h3>
           <div className="motion-gallery-row">
-            <button className="btn" onClick={() => setOpen((v) => !v)}>
+            <Button onClick={() => setOpen((v) => !v)}>
               {open ? 'Close' : 'Open'}
-            </button>
+            </Button>
           </div>
           <Collapse open={open}>
             <div className="caption" style={{ paddingTop: 8 }}>
@@ -68,32 +69,31 @@ export function MotionGallery() {
               {rows.map((id) => (
                 <LayoutItem key={id} className="motion-row">
                   <span>Row {id}</span>
-                  <button className="icon-btn" onClick={() => setRows((r) => r.filter((x) => x !== id))} aria-label={`Remove row ${id}`}>
+                  <IconButton label={`Remove row ${id}`} onClick={() => setRows((r) => r.filter((x) => x !== id))}>
                     ×
-                  </button>
+                  </IconButton>
                 </LayoutItem>
               ))}
             </LayoutList>
           </div>
           <div className="motion-gallery-row">
-            <button
-              className="btn"
+            <Button
               onClick={() => {
                 setRows((r) => [...r, next]);
                 setNext((n) => n + 1);
               }}
             >
               Add row
-            </button>
+            </Button>
           </div>
         </section>
 
         <section className="motion-gallery-cell">
           <h3>Swap</h3>
           <div className="motion-gallery-row">
-            <button className="btn" onClick={() => setValue((v) => v + 1)}>
+            <Button onClick={() => setValue((v) => v + 1)}>
               Next value
-            </button>
+            </Button>
             <Swap value={value} className="num">
               {value}
             </Swap>
@@ -112,9 +112,9 @@ export function MotionGallery() {
         <section className="motion-gallery-cell">
           <h3>Copy state</h3>
           <div className="motion-gallery-row">
-            <button className="btn" onClick={flash}>
+            <Button onClick={flash}>
               <CopyStateIcon copied={copied} /> {copied ? 'Copied' : 'Copy'}
-            </button>
+            </Button>
           </div>
           <div className="motion-gallery-note">The check draws itself with pathLength, then resets.</div>
         </section>

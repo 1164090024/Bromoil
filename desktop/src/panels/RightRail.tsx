@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Checkbox, NumberField, PillMenu, ScrubSlider, Section, SegmentedSwitch, ToggleRow, signed } from '../controls/controls';
+import { Button } from '../design/primitives';
 import { Eyedropper } from '../controls/icons';
 import { t, tz } from '../i18n';
 import { hostRedecodes, setAdjustments, setDecode, setFilmFrame, setFilmSide, setParams, setPickingWB, setSideLengthMM, useSession } from '../state/session';
@@ -242,8 +243,8 @@ function CameraSection() {
       />
       <div className="row">
         <span className="row-label">{tz('Picker', '吸管')}</span>
-        <button
-          className={'btn' + (picking ? ' primary' : '')}
+        <Button
+          variant={picking ? 'primary' : 'secondary'}
           style={{ height: 22, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
           disabled={!!wb.reason || !selection}
           onClick={() => setPickingWB(!picking)}
@@ -252,7 +253,7 @@ function CameraSection() {
         >
           <Eyedropper />
           {picking ? tz('Click a neutral area', '点击中性区域') : tz('Pick white balance', '拾取白平衡')}
-        </button>
+        </Button>
       </div>
       <ScrubSlider label={t('cameraVignetting')} value={vignette} range={[-100, 100]} snap={5} format={signed(0)} onChange={(v) => setAdjustments((a) => ({ ...a, vignette: { ...a.vignette, amount: v } }))} />
       <ToggleRow label={t('cameraLensCorrection')} on={false} onChange={() => {}} disabled reason={lensReason} />
@@ -441,9 +442,9 @@ function CurveSection() {
     >
       <div className="row" style={{ gap: 4 }}>
         {CURVE_CHANNELS.map((c) => (
-          <button key={c} className={'btn' + (c === ch ? ' primary' : '')} style={{ height: 18, padding: '0 8px', fontSize: 'var(--fs-small)' }} onClick={() => setCh(c)}>
+          <Button key={c} variant={c === ch ? 'primary' : 'secondary'} style={{ height: 18, padding: '0 8px', fontSize: 'var(--fs-small)' }} onClick={() => setCh(c)}>
             {CHANNEL_LABEL[c]()}
-          </button>
+          </Button>
         ))}
       </div>
       <CurveEditor channel={ch} />
@@ -472,9 +473,9 @@ function ColorBalanceSection() {
     >
       <div className="row" style={{ gap: 4 }}>
         {ZONES.map((zz) => (
-          <button key={zz.key} className={'btn' + (zz.key === zone ? ' primary' : '')} style={{ height: 18, padding: '0 8px', fontSize: 'var(--fs-small)' }} onClick={() => setZone(zz.key)}>
+          <Button key={zz.key} variant={zz.key === zone ? 'primary' : 'secondary'} style={{ height: 18, padding: '0 8px', fontSize: 'var(--fs-small)' }} onClick={() => setZone(zz.key)}>
             {zz.label()}
-          </button>
+          </Button>
         ))}
       </div>
       <HueWheel zone={z} onChange={setZ} />

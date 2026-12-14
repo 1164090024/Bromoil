@@ -3,15 +3,14 @@
 // it. The selected mask's handles are on the canvas.
 
 import { Checkbox, ScrubSlider, signed } from '../controls/controls';
+import { Button } from '../design/primitives';
 import { tz } from '../i18n';
 import { setMasks, setSelectedMask, useSession } from '../state/session';
-import { useUiScale } from '../state/uiScale';
 import { MAX_MASKS, type MaskLayer, newMask } from '@shared/masks';
 
 export function MasksPanel() {
   const masks = useSession((s) => s.sidecar.masks);
   const selected = useSession((s) => s.selectedMask);
-  const scale = useUiScale();
   const native = useSession((s) => s.sourceSize ?? s.nativeSize);
   const aspect = native ? native.width / native.height : 1.5;
   const mask = masks.find((m) => m.id === selected) ?? null;
@@ -35,12 +34,12 @@ export function MasksPanel() {
       <div className="panel-head">
         <span className="panel-title">{tz('Local adjustments', '局部调整')}</span>
         <span className="panel-count">{masks.length}</span>
-        <button className="icon-btn" style={{ width: 'auto', padding: `0 ${6 * scale}px`, height: 18 * scale, fontSize: 'var(--fs-small)' }} disabled={masks.length >= MAX_MASKS} onClick={() => add('linear')} title={tz('Add a linear mask', '添加线性蒙版')}>
+        <Button className="compact" disabled={masks.length >= MAX_MASKS} onClick={() => add('linear')} title={tz('Add a linear mask', '添加线性蒙版')}>
           {tz('+ Linear', '+ 线性')}
-        </button>
-        <button className="icon-btn" style={{ width: 'auto', padding: `0 ${6 * scale}px`, height: 18 * scale, fontSize: 'var(--fs-small)' }} disabled={masks.length >= MAX_MASKS} onClick={() => add('radial')} title={tz('Add a radial mask', '添加径向蒙版')}>
+        </Button>
+        <Button className="compact" disabled={masks.length >= MAX_MASKS} onClick={() => add('radial')} title={tz('Add a radial mask', '添加径向蒙版')}>
           {tz('+ Radial', '+ 径向')}
-        </button>
+        </Button>
       </div>
 
       {masks.length === 0 ? (
