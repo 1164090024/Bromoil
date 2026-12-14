@@ -8,7 +8,7 @@ import { MotionProvider } from './motion/MotionProvider';
 import { setLanguage } from './i18n';
 import { settingsStore } from './state/settings';
 import { boot } from './state/session';
-import { EditorWindow } from './windows/EditorWindow';
+import { App } from './app/App';
 import { installKeys } from './windows/keys';
 import { MENU_CHORDS, installMenu } from './windows/menus';
 import { inTauri } from './host/transport';
@@ -45,16 +45,16 @@ if (inTauri()) void installMenu().catch((e) => console.error('menu', e));
 // The webview's own context menu (Reload / Inspect) is not the app's.
 if (import.meta.env.PROD) window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-function App() {
+function Root() {
   // Re-render everything on a language change: strings are looked up at render.
   useSettings((s) => s.language);
-  return <EditorWindow />;
+  return <App />;
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <MotionProvider>
-      <App />
+      <Root />
     </MotionProvider>
   </StrictMode>,
 );
