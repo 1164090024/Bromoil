@@ -22,3 +22,5 @@ samples/
 desktop/public/assets/
 desktop/release/
 desktop/src-tauri/tauri.bundle.json
+desktop/test-results/
+desktop/playwright-report/
