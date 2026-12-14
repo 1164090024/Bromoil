@@ -28,6 +28,7 @@ import {
 import { clamp } from '@shared/params';
 import type { MaskLayer } from '@shared/masks';
 import { GLRenderer, type DrawState } from './glRenderer';
+import { Swap } from '../motion/primitives';
 import { frameImages } from '../state/frames';
 import {
   beginGesture,
@@ -469,8 +470,8 @@ export function Canvas() {
       <div className="canvas-corner">
         {histogram && <HistogramOverlay h={histogram} width={150 * uiScale} height={44 * uiScale} />}
         {badge && selection && (
-          <span key={badge} className={'tier-badge ' + badge} data-testid="tier-badge" title={badge === 'full' ? tz('The frame at its own resolution', '照片自身分辨率') : tz('Preview resolution — the frame’s own is on its way', '预览分辨率——全尺寸正在渲染')}>
-            {badge === 'full' ? 'full' : 'preview'}
+          <span className={'tier-badge ' + badge} data-testid="tier-badge" title={badge === 'full' ? tz('The frame at its own resolution', '照片自身分辨率') : tz('Preview resolution — the frame’s own is on its way', '预览分辨率——全尺寸正在渲染')}>
+            <Swap value={badge}>{badge === 'full' ? 'full' : 'preview'}</Swap>
           </span>
         )}
       </div>

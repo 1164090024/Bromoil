@@ -41,10 +41,10 @@ export const motionTokens = {
   },
   /** Critical damping only: a spring never overshoots. */
   spring: {
-    snappy: { visualDuration: 0.26, bounce: 0 },
-    smooth: { visualDuration: 0.4, bounce: 0 },
-    morph: { visualDuration: 0.42, bounce: 0 },
-  },
+    snappy: { type: 'spring', visualDuration: 0.26, bounce: 0 },
+    smooth: { type: 'spring', visualDuration: 0.4, bounce: 0 },
+    morph: { type: 'spring', visualDuration: 0.42, bounce: 0 },
+  } as const,
   stagger: { item: 0.035, cap: 0.3 },
   blur: { subtle: 2 },
 } as const;

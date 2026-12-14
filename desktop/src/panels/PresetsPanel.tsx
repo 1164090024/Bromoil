@@ -6,6 +6,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { useState } from 'react';
 import { Ellipsis } from '../controls/icons';
 import { tz } from '../i18n';
+import { LayoutItem, LayoutList } from '../motion/primitives';
 import { applyLook, useSession } from '../state/session';
 import { presetsStore, usePresets } from '../state/presets';
 
@@ -59,11 +60,12 @@ export function PresetsPanel() {
         <p className="rail-empty">{tz('Save the current film, paper and grade as a look you can reuse.', '把当前胶片、相纸与调色保存成可复用的预设。')}</p>
       ) : (
         <div className="preset-list" role="listbox" aria-label={tz('Presets', '预设')}>
-          {items
-            .slice()
-            .reverse()
-            .map((p) => (
-              <div key={p.id} className="preset-row">
+          <LayoutList>
+            {items
+              .slice()
+              .reverse()
+              .map((p) => (
+                <LayoutItem key={p.id} className="preset-row">
                 {renaming?.id === p.id ? (
                   <input
                     className="rail-input"
@@ -117,8 +119,9 @@ export function PresetsPanel() {
                     </DropdownMenu.Content>
                   </DropdownMenu.Portal>
                 </DropdownMenu.Root>
-              </div>
-            ))}
+                </LayoutItem>
+              ))}
+          </LayoutList>
         </div>
       )}
     </div>

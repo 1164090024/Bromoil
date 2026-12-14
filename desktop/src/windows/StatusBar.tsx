@@ -3,9 +3,9 @@
 // (the top bar used to carry this text; it belongs here now).
 
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
-import { useState } from 'react';
 import { ChevronDown, ChevronUp, Funnel } from '../controls/icons';
 import { tz } from '../i18n';
+import { CopyStateIcon, useCopyFeedback } from '../motion/primitives';
 import { baseName } from '../platform';
 import { flagSelection, rateSelection, useSession } from '../state/session';
 import { settingsStore, useSettings } from '../state/settings';
@@ -30,7 +30,7 @@ export function StatusBar() {
   const shown = visibleFrames(frames, marks, { minRating, flag: flagFilter, sort: sortOrder }).length;
   const filtered = minRating > 0 || flagFilter !== 'all';
   const set = settingsStore.getState().set;
-  const [copied, setCopied] = useState(false);
+  const { copied, flash } = useCopyFeedback(1200);
 
   const pct = Math.round((view.fit ? fitZoom : view.zoom) * 100);
   const busy = developing ? status || tz('Developing…', '正在配光…') : status;
@@ -43,16 +43,19 @@ export function StatusBar() {
     const text = [message, facts].filter(Boolean).join(' — ');
     const written = navigator.clipboard?.writeText(text);
     if (!written) return;
-    void written.then(() => {
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1200);
-    });
+    void written.then(flash);
   };
 
   return (
     <div className="status-bar" data-testid="status-bar">
       <button type="button" className="status-text" title={message} onClick={copy}>
-        {copied ? tz('Copied', '已复制') : `${developing ? '⏳ ' : ''}${message}`}
+        {copied ? (
+          <>
+            <CopyStateIcon copied /> {tz('Copied', '已复制')}
+          </>
+        ) : (
+          `${developing ? '⏳ ' : ''}${message}`
+        )}
       </button>
       {selection && (
         <span className="status-marks" data-testid="status-marks">

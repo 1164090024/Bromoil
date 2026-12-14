@@ -73,6 +73,23 @@ test('motion is short, and reduced motion removes it', async ({ page }) => {
   expect(await menu.evaluate((el) => getComputedStyle(el).animationName)).toBe('menu-in');
   await page.keyboard.press('Escape');
 
+  // One shared indicator per group, not a background on every button.
+  const tabs = page.locator('.rail-tabs');
+  await expect(tabs.locator('.motion-indicator')).toHaveCount(1);
+  await tabs.getByRole('tab', { name: 'Scene' }).click();
+  await expect(tabs.locator('.motion-indicator')).toHaveCount(1);
+  await tabs.getByRole('tab', { name: 'Film' }).click();
+  await expect(page.locator('.module-switch .motion-indicator')).toHaveCount(1);
+
+  // A section collapses on the grid track, and its content leaves the tab order.
+  const navigator = page.locator('[data-section="navigator"]');
+  await navigator.locator('.disclosure').click();
+  const collapse = navigator.locator('.motion-collapse');
+  await expect(collapse).toHaveClass(/is-closed/);
+  await expect(collapse.locator('.motion-collapse-inner')).toHaveAttribute('inert', '');
+  await navigator.locator('.disclosure').click();
+  await expect(collapse).not.toHaveClass(/is-closed/);
+
   // A collapsed rail leaves the tab order and the grid at zero.
   await page.evaluate(
     () =>

@@ -6,6 +6,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useState } from 'react';
 import { PillMenu, ToggleRow } from '../controls/controls';
 import { t, tz } from '../i18n';
+import { SelectionGroup, SelectionIndicator } from '../motion/primitives';
 import { host, type GpuDevice } from '../host/client';
 import { platform, type AppPaths } from '../platform';
 import { recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
@@ -69,13 +70,20 @@ export function SettingsDialog() {
   const set = settingsStore.getState().set;
   return (
     <Frame open={open} onClose={() => setPages({ settingsOpen: false })} title={tz('Settings', '设置')} testId="settings">
-      <div className="tabs">
-        {(['general', 'rendering', 'diagnostics'] as const).map((p) => (
-          <button key={p} className={page === p ? 'on' : ''} onClick={() => set('settingsPage', p)}>
-            {p === 'general' ? t('setTabGeneral') : p === 'rendering' ? t('setTabRendering') : t('setTabDiagnostics')}
-          </button>
-        ))}
-      </div>
+      <SelectionGroup>
+        <div className="tabs">
+          {(['general', 'rendering', 'diagnostics'] as const).map((p) => (
+            <button
+              key={p}
+              className={'motion-indicator-host' + (page === p ? ' on' : '')}
+              onClick={() => set('settingsPage', p)}
+            >
+              <SelectionIndicator active={page === p} className="motion-indicator" />
+              {p === 'general' ? t('setTabGeneral') : p === 'rendering' ? t('setTabRendering') : t('setTabDiagnostics')}
+            </button>
+          ))}
+        </div>
+      </SelectionGroup>
       <div className="dialog-body rail right" style={{ background: 'transparent' }}>
         {page === 'general' && (
           <>

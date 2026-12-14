@@ -129,11 +129,11 @@ button,
 .value-field,
 .library-date input {
   transition:
-    background-color var(--motion-1) var(--ease-out),
-    border-color var(--motion-1) var(--ease-out),
-    color var(--motion-1) var(--ease-out),
-    opacity var(--motion-1) var(--ease-out),
-    transform var(--motion-1) var(--ease-out);
+    background-color var(--motion-duration-fast) var(--motion-ease-enter),
+    border-color var(--motion-duration-fast) var(--motion-ease-enter),
+    color var(--motion-duration-fast) var(--motion-ease-enter),
+    opacity var(--motion-duration-fast) var(--motion-ease-enter),
+    transform var(--motion-duration-fast) var(--motion-ease-enter);
 }
 .btn:active:not(:disabled),
 .icon-btn:active:not(:disabled),
@@ -199,12 +199,6 @@ button,
     transform: translate(-50%, -6px);
   }
 }
-@keyframes badge-in {
-  from {
-    opacity: 0;
-    transform: scale(0.94);
-  }
-}
 @keyframes grid-in {
   from {
     opacity: 0;
@@ -224,7 +218,7 @@ button,
   min-height: 0;
 }
 .module-view {
-  animation: module-in var(--motion-3) var(--ease-out);
+  animation: module-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .editor {
   display: grid;
@@ -235,7 +229,7 @@ button,
     minmax(0, 1fr)
     var(--right-handle, 0px) var(--right-col, var(--right-width));
   grid-template-rows: minmax(0, 1fr);
-  transition: grid-template-columns var(--motion-3) var(--ease-in-out);
+  transition: grid-template-columns var(--motion-duration-standard) var(--motion-ease-in-out);
 }
 /* A drag is 1:1; easing it would put the rail behind the pointer. */
 .editor.resizing {
@@ -253,7 +247,7 @@ button,
   min-height: 0;
   overflow: hidden;
   transition:
-    opacity var(--motion-2) var(--ease-out),
+    opacity var(--motion-duration-standard) var(--motion-ease-enter),
     visibility 0s linear 0s;
 }
 .rail.collapsed {
@@ -261,8 +255,8 @@ button,
   visibility: hidden;
   pointer-events: none;
   transition:
-    opacity var(--motion-2) var(--ease-out),
-    visibility 0s linear var(--motion-3);
+    opacity var(--motion-duration-standard) var(--motion-ease-enter),
+    visibility 0s linear var(--motion-duration-standard);
 }
 .rail-header {
   height: var(--header-height);
@@ -282,7 +276,7 @@ button,
   scrollbar-color: var(--rule-strong) transparent;
 }
 .rail-content {
-  animation: content-in var(--motion-2) var(--ease-out);
+  animation: content-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .rail-tabs {
   display: flex;
@@ -308,7 +302,6 @@ button,
   color: var(--text);
 }
 .rail-tabs button.on {
-  background: var(--rule);
   color: var(--text);
 }
 
@@ -645,9 +638,9 @@ button,
   background: transparent;
   touch-action: none;
   transition:
-    width var(--motion-3) var(--ease-in-out),
-    height var(--motion-3) var(--ease-in-out),
-    opacity var(--motion-2) var(--ease-out);
+    width var(--motion-duration-standard) var(--motion-ease-in-out),
+    height var(--motion-duration-standard) var(--motion-ease-in-out),
+    opacity var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .resizer.collapsed,
 .resizer.vertical.collapsed,
@@ -828,7 +821,6 @@ button,
   color: var(--text);
 }
 .module-switch button.on {
-  background: var(--rule);
   color: var(--text);
 }
 
@@ -868,7 +860,7 @@ button,
   padding: calc(8px * var(--ui-scale)) calc(14px * var(--ui-scale));
   background: var(--card);
   border-bottom: 1px solid var(--rule);
-  animation: content-in var(--motion-2) var(--ease-out);
+  animation: content-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .library-date {
   display: flex;
@@ -993,7 +985,7 @@ html[data-density='compact'] .topbar-sep {
 .library-grid {
   position: relative;
   width: 100%;
-  animation: grid-in var(--motion-3) var(--ease-out);
+  animation: grid-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .grid-cell {
   position: absolute;
@@ -1011,7 +1003,7 @@ html[data-density='compact'] .topbar-sep {
   justify-content: center;
   outline: 1px solid transparent;
   outline-offset: 1px;
-  transition: outline-color var(--motion-1) var(--ease-out);
+  transition: outline-color var(--motion-duration-fast) var(--motion-ease-enter);
 }
 .grid-thumb img {
   width: 100%;
@@ -1158,7 +1150,7 @@ html[data-density='compact'] .topbar-sep {
   pointer-events: none;
   text-align: center;
   padding: 24px;
-  animation: content-in var(--motion-2) var(--ease-out);
+  animation: content-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .canvas-corner {
   position: absolute;
@@ -1178,7 +1170,6 @@ html[data-density='compact'] .topbar-sep {
   font-size: var(--fs-small);
   color: var(--text);
   text-shadow: 0 0 2px #000;
-  animation: badge-in var(--motion-2) var(--ease-out);
 }
 .tier-badge.preview {
   color: var(--dim);
@@ -1191,7 +1182,7 @@ html[data-density='compact'] .topbar-sep {
 .crop-overlay,
 .mask-overlay,
 .compare-line {
-  animation: overlay-in var(--motion-2) var(--ease-out);
+  animation: overlay-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .compare-line {
   position: absolute;
@@ -1242,8 +1233,8 @@ html[data-density='compact'] .topbar-sep {
   background: var(--card);
   overflow: hidden;
   transition:
-    height var(--motion-3) var(--ease-in-out),
-    opacity var(--motion-2) var(--ease-out),
+    height var(--motion-duration-standard) var(--motion-ease-in-out),
+    opacity var(--motion-duration-standard) var(--motion-ease-enter),
     visibility 0s linear 0s;
 }
 .filmstrip.collapsed {
@@ -1252,9 +1243,9 @@ html[data-density='compact'] .topbar-sep {
   visibility: hidden;
   pointer-events: none;
   transition:
-    height var(--motion-3) var(--ease-in-out),
-    opacity var(--motion-2) var(--ease-out),
-    visibility 0s linear var(--motion-3);
+    height var(--motion-duration-standard) var(--motion-ease-in-out),
+    opacity var(--motion-duration-standard) var(--motion-ease-enter),
+    visibility 0s linear var(--motion-duration-standard);
 }
 .filmstrip-cells {
   flex: 1;
@@ -1276,7 +1267,7 @@ html[data-density='compact'] .topbar-sep {
   justify-content: center;
   outline: 1px solid transparent;
   outline-offset: 1px;
-  transition: outline-color var(--motion-1) var(--ease-out);
+  transition: outline-color var(--motion-duration-fast) var(--motion-ease-enter);
 }
 .thumb:hover:not(.open) {
   outline-color: var(--rule-strong);
@@ -1290,7 +1281,7 @@ html[data-density='compact'] .topbar-sep {
 .thumb canvas {
   display: block;
   opacity: 0;
-  transition: opacity var(--motion-2) var(--ease-out);
+  transition: opacity var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .thumb canvas.shown {
   opacity: 1;
@@ -1345,7 +1336,7 @@ html[data-density='compact'] .topbar-sep {
 
 .section {
   padding-bottom: calc(10px * var(--ui-scale));
-  transition: padding-bottom var(--motion-3) var(--ease-in-out);
+  transition: padding-bottom var(--motion-duration-standard) var(--motion-ease-in-out);
 }
 .section + .section {
   border-top: 1px solid var(--rule);
@@ -1385,7 +1376,7 @@ html[data-density='compact'] .topbar-sep {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.15s ease-out;
+  transition: transform var(--motion-duration-fast) var(--motion-ease-standard);
 }
 .disclosure.closed {
   transform: rotate(-90deg);
@@ -1395,29 +1386,6 @@ html[data-density='compact'] .topbar-sep {
   display: flex;
   flex-direction: column;
   gap: calc(5px * var(--ui-scale));
-}
-.section-clip {
-  display: grid;
-  grid-template-rows: 1fr;
-  opacity: 1;
-  visibility: visible;
-  transition:
-    grid-template-rows var(--motion-3) var(--ease-in-out),
-    opacity var(--motion-2) var(--ease-out),
-    visibility 0s linear 0s;
-}
-.section-clip.collapsed {
-  grid-template-rows: 0fr;
-  opacity: 0;
-  visibility: hidden;
-  transition:
-    grid-template-rows var(--motion-3) var(--ease-in-out),
-    opacity var(--motion-2) var(--ease-out),
-    visibility 0s linear var(--motion-3);
-}
-.section-clip-inner {
-  min-height: 0;
-  overflow: hidden;
 }
 .section.unsupported .section-body {
   opacity: var(--disabled-opacity);
@@ -1561,7 +1529,7 @@ html[data-density='compact'] .topbar-sep {
   flex: 1;
 }
 .unit-field, .value-field {
-  transition: border-color 0.12s ease-out;
+  transition: border-color var(--motion-duration-instant) var(--motion-ease-standard);
 }
 .unit-field:hover, .value-field:hover {
   border-color: var(--rule-strong);
@@ -1592,10 +1560,10 @@ html[data-density='compact'] .topbar-sep {
   overflow-y: auto;
 }
 .menu[data-state='open'] {
-  animation: menu-in var(--motion-2) var(--ease-out);
+  animation: menu-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .menu[data-state='closed'] {
-  animation: menu-out var(--motion-1) var(--ease-in-out) forwards;
+  animation: menu-out var(--motion-duration-exit) var(--motion-ease-exit) forwards;
 }
 .menu[data-side='bottom'] {
   --menu-y: -4px;
@@ -1787,16 +1755,16 @@ html[data-density='compact'] .topbar-sep {
   overflow: hidden;
 }
 .dialog-overlay[data-state='open'] {
-  animation: overlay-in var(--motion-2) linear;
+  animation: overlay-in var(--motion-duration-standard) linear;
 }
 .dialog-overlay[data-state='closed'] {
-  animation: overlay-out var(--motion-1) linear forwards;
+  animation: overlay-out var(--motion-duration-exit) linear forwards;
 }
 .dialog[data-state='open'] {
-  animation: dialog-in var(--motion-3) var(--ease-out);
+  animation: dialog-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .dialog[data-state='closed'] {
-  animation: dialog-out var(--motion-1) var(--ease-in-out) forwards;
+  animation: dialog-out var(--motion-duration-exit) var(--motion-ease-exit) forwards;
 }
 .dialog h2 {
   font-size: calc(15px * var(--ui-scale));
@@ -1850,7 +1818,6 @@ html[data-density='compact'] .topbar-sep {
   color: var(--dim);
 }
 .tabs button.on {
-  background: var(--pill);
   color: var(--text);
 }
 .settings-group {
@@ -1886,7 +1853,7 @@ html[data-density='compact'] .topbar-sep {
   display: flex;
   gap: calc(10px * var(--ui-scale));
   align-items: center;
-  animation: banner-in var(--motion-3) var(--ease-out);
+  animation: banner-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 
 /* tooltips */
@@ -1911,7 +1878,7 @@ html[data-density='compact'] .topbar-sep {
   background: var(--ground);
   display: flex;
   flex-direction: column;
-  animation: module-in var(--motion-3) var(--ease-out);
+  animation: module-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .export-progress {
   height: 2px;
@@ -1922,7 +1889,7 @@ html[data-density='compact'] .topbar-sep {
   display: block;
   height: 100%;
   background: var(--accent);
-  transition: width var(--motion-3) var(--ease-in-out);
+  transition: width var(--motion-duration-standard) var(--motion-ease-in-out);
 }
 .export-body {
   flex: 1;
@@ -1971,7 +1938,7 @@ html[data-density='compact'] .topbar-sep {
 }
 .export-state {
   font-size: var(--fs-small);
-  transition: color var(--motion-2) var(--ease-out);
+  transition: color var(--motion-duration-standard) var(--motion-ease-enter);
 }
 .export-state.written {
   color: var(--accent);

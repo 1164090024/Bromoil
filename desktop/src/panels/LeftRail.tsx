@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { ScrubSlider, Section, ToggleRow, PillMenu, Checkbox, signed } from '../controls/controls';
 import { FlipH, FlipV, RotateLeft, RotateRight } from '../controls/icons';
 import { t, tz } from '../i18n';
+import { SelectionGroup, SelectionIndicator } from '../motion/primitives';
 import {
   copySettings,
   pasteSettings,
@@ -47,28 +48,31 @@ export function LeftRail({ collapsed = false }: { collapsed?: boolean }) {
   return (
     <aside className={'rail left' + (collapsed ? ' collapsed' : '')} aria-hidden={collapsed || undefined} data-testid="left-rail">
       <div className="rail-header">{tz('Darkroom', '暗房')}</div>
-      <div className="rail-tabs" role="tablist" aria-label={tz('Darkroom sections', '暗房面板')}>
-        {(
-          [
-            ['film', tz('Film', '胶片'), tz('Film & paper', '胶片与相纸')],
-            ['scene', tz('Scene', '场景'), tz('Scene & output', '场景与输出')],
-            ['masks', tz('Masks', '蒙版'), tz('Local adjustments', '局部调整')],
-            ['presets', tz('Presets', '预设'), tz('Presets', '预设')],
-            ['history', tz('History', '历史'), tz('History', '历史')],
-          ] as const
-        ).map(([id, short, title]) => (
-          <button
-            key={id}
-            role="tab"
-            title={title}
-            aria-selected={tab === id}
-            className={tab === id ? 'on' : ''}
-            onClick={() => settingsStore.getState().set('leftTab', id)}
-          >
-            {short}
-          </button>
-        ))}
-      </div>
+      <SelectionGroup>
+        <div className="rail-tabs" role="tablist" aria-label={tz('Darkroom sections', '暗房面板')}>
+          {(
+            [
+              ['film', tz('Film', '胶片'), tz('Film & paper', '胶片与相纸')],
+              ['scene', tz('Scene', '场景'), tz('Scene & output', '场景与输出')],
+              ['masks', tz('Masks', '蒙版'), tz('Local adjustments', '局部调整')],
+              ['presets', tz('Presets', '预设'), tz('Presets', '预设')],
+              ['history', tz('History', '历史'), tz('History', '历史')],
+            ] as const
+          ).map(([id, short, title]) => (
+            <button
+              key={id}
+              role="tab"
+              title={title}
+              aria-selected={tab === id}
+              className={'motion-indicator-host' + (tab === id ? ' on' : '')}
+              onClick={() => settingsStore.getState().set('leftTab', id)}
+            >
+              <SelectionIndicator active={tab === id} className="motion-indicator" />
+              {short}
+            </button>
+          ))}
+        </div>
+      </SelectionGroup>
       <div className="hairline" />
       <div className="rail-scroll">
         <div className="rail-content" key={tab}>

@@ -10,6 +10,7 @@
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { clamp } from '@shared/params';
+import { Collapse } from '../motion/primitives';
 import { settingsStore, useSettings } from '../state/settings';
 import { useUiScale } from '../state/uiScale';
 import { beginGesture, endGesture, noteEdit } from '../state/session';
@@ -85,18 +86,16 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
           </DropdownMenu.Root>
         )}
       </div>
-      <div className={'section-clip' + (collapsed ? ' collapsed' : '')}>
-        <div className="section-clip-inner">
-          {unsupported && !collapsed && (
-            <div className="unsupported-note" title={unsupported}>
-              {unsupported}
-            </div>
-          )}
-          <div className="section-body" title={unsupported ?? undefined} aria-disabled={!!unsupported}>
-            {children}
+      <Collapse open={!collapsed}>
+        {unsupported && !collapsed && (
+          <div className="unsupported-note" title={unsupported}>
+            {unsupported}
           </div>
+        )}
+        <div className="section-body" title={unsupported ?? undefined} aria-disabled={!!unsupported}>
+          {children}
         </div>
-      </div>
+      </Collapse>
     </section>
   );
 }
