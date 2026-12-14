@@ -7,8 +7,9 @@ lavender accent, and tight, quiet typography. The accent and the hairlines do
 the structural work; the photograph supplies the colour. Nothing in a
 component carries a literal colour that could come from `theme.css`.
 
-This file is the contract for the interface. `desktop/src/styles/theme.css`
-holds the tokens; components consume them.
+This file is the contract for the interface.
+`desktop/src/styles/tokens.css` holds the visual tokens (layered into
+`theme.css`); components consume them.
 
 ## Surfaces
 

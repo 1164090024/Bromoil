@@ -1,0 +1,103 @@
+// types.ts — the session's data shape.
+//
+// Actions are plain functions in the domain modules, not methods on the
+// store, so the whole state stays one flat interface and every slice shares
+// this type instead of composing its own.
+
+import type { HelloResult, HostState, FileMetadata, Tier } from '@shared/protocol';
+import type { FeatureGate, FilmParams } from '@shared/params';
+import type { Adjustments } from '@shared/adjustments';
+import type { Geometry } from '@shared/geometry';
+import type { DecodeSettings, Sidecar } from '@shared/sidecar';
+import type { FrameMark } from '@shared/library';
+import type { MaskLayer } from '@shared/masks';
+import type { ClipboardGroup, SettingsClip } from '@shared/clipboard';
+import type { StockCatalog } from '@shared/stocks';
+import type { FileEntry } from '../../platform';
+
+export type Tool = 'select' | 'hand' | 'crop';
+
+export interface ViewState {
+  /** Fit the output to the canvas; when false, `zoom` is native px → device px. */
+  fit: boolean;
+  zoom: number;
+  /** Pan: the output point (0…1) at the canvas centre. */
+  cx: number;
+  cy: number;
+}
+
+export interface EditSnapshot {
+  params: FilmParams;
+  adjustments: Adjustments;
+  geometry: Geometry;
+  decode: DecodeSettings;
+  masks: MaskLayer[];
+}
+
+/** One step of the editing history: the state after the step, with its name. */
+export interface HistoryStep extends EditSnapshot {
+  label: string;
+}
+
+export type Module = 'develop' | 'library';
+
+export interface SessionState {
+  /** Which window is on top: the catalog or the darkroom. */
+  module: Module;
+  // host
+  hostState: HostState;
+  hello: HelloResult | null;
+  gate: FeatureGate;
+  unsupported: string[];
+  catalog: StockCatalog;
+  // library
+  folder: string | null;
+  frames: FileEntry[];
+  selection: string | null;
+  picked: string[];
+  savedGeometry: Record<string, Geometry>;
+  /** Stars and picks, by image path (the Library store, not the sidecar). */
+  marks: Record<string, FrameMark>;
+  thumbVersion: number;
+  // the open frame
+  sidecar: Sidecar;
+  engineSession: string | null;
+  nativeSize: { width: number; height: number } | null;
+  /** The file's own pixel size (a half-size decode makes `nativeSize` half of it). */
+  sourceSize: { width: number; height: number } | null;
+  metadata: FileMetadata | null;
+  /** The open frame's kind as the host decoded it (`raw`, `tiff`, …); null until it lands. */
+  frameKind: string | null;
+  /** A decode-setting change (white balance) is being re-decoded. */
+  redecoding: boolean;
+  /** The next canvas click picks a white balance instead of moving the view. */
+  pickingWB: boolean;
+  /** The mask whose handles are on the canvas. */
+  selectedMask: string | null;
+  imageVersion: number;
+  badge: Tier | null;
+  developing: boolean;
+  status: string;
+  lastError: string | null;
+  // view
+  tool: Tool;
+  view: ViewState;
+  fitZoom: number;
+  /** The canvas in device px (the navigator draws the visible part from it). */
+  canvasPx: { width: number; height: number };
+  /** The displayed sRGB pixel under the cursor, for the status bar's readout. */
+  cursorPixel: { r: number; g: number; b: number } | null;
+  showingOriginal: boolean;
+  comparing: boolean;
+  comparePosition: number;
+  // edits
+  history: HistoryStep[];
+  historyIndex: number;
+  clipboard: SettingsClip | null;
+  clipboardGroups: ClipboardGroup[];
+  // pages
+  exportOpen: boolean;
+  settingsOpen: boolean;
+  aboutOpen: boolean;
+  batchExporting: boolean;
+}

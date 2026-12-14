@@ -1,0 +1,287 @@
+// library.ts — the folder, the filmstrip and the open frame.
+//
+// One door for dropped, argv and dialog paths; one door for putting a frame on
+// the canvas. `select` is deliberately not guarded by `batchExporting`: it is
+// the export run's own door (AGENTS.md trap 34), while everything a person does
+// goes through `click` / `openPaths`.
+
+import { type Geometry } from '@shared/geometry';
+import { decodeMarks, type FrameMark, type MarkFlag } from '@shared/library';
+import { clamp } from '@shared/params';
+import { decodeSidecar, newSidecar } from '@shared/sidecar';
+import { decodeWire, isRawPath, modeOf } from '@shared/whiteBalance';
+import { frameImages } from '../frames';
+import { HostCallError, host } from '../../host/client';
+import { tz } from '../../i18n';
+import { baseName, dirName, platform, type FileEntry } from '../../platform';
+import { settingsStore } from '../settings';
+import { thumbs } from '../thumbs';
+import { noteError } from './errors';
+import { recomputeFilmFormat } from './filmFormat';
+import { sendMasksForSession } from './masks';
+import { flushSave, scheduleSave } from './persistence';
+import { runtime } from './runtime';
+import { requestPrint, wireParams } from './scheduler';
+import { get, set } from './store';
+
+export async function openFolder(dir: string) {
+  if (get().batchExporting) return;
+  try {
+    const files = await platform().listImages(dir);
+    await setLibrary(dir, files);
+    settingsStore.getState().set('lastFolder', dir);
+    if (files[0]) await select(files[0].path);
+  } catch (e) {
+    noteError(tz('Opening the folder', '打开文件夹'), e);
+  }
+}
+
+/** One door for dropped, argv and dialog paths (`Session.dropped(files:)`). */
+export async function openPaths(paths: string[]) {
+  if (get().batchExporting || !paths.length) return;
+  try {
+    const entries = await platform().expandPaths(paths);
+    if (!entries.length) {
+      set({ status: tz('Nothing there Bromoil can open.', '没有 Bromoil 能打开的文件。') });
+      return;
+    }
+    // One file is "edit this": its folder comes along around it.
+    if (entries.length === 1 && paths.length === 1 && paths[0] === entries[0]!.path) {
+      const dir = dirName(entries[0]!.path);
+      const all = await platform().listImages(dir).catch(() => entries);
+      await setLibrary(dir, all.length ? all : entries);
+      await select(entries[0]!.path);
+      return;
+    }
+    const known = new Set(get().frames.map((f) => f.path));
+    if (entries.every((e) => known.has(e.path))) {
+      await select(entries[0]!.path);
+      return;
+    }
+    const folder = paths.length === 1 ? paths[0]! : dirName(entries[0]!.path);
+    await setLibrary(folder, entries);
+    await select(entries[0]!.path);
+  } catch (e) {
+    noteError(tz('Opening', '打开'), e);
+  }
+}
+
+/** The catalog's "Recent folders" row: newest first, at most eight. */
+function rememberFolder(folder: string) {
+  const s = settingsStore.getState();
+  const next = [folder, ...s.recentFolders.filter((p) => p !== folder)].slice(0, 8);
+  if (next.length !== s.recentFolders.length || next[0] !== s.recentFolders[0]) {
+    s.set('recentFolders', next);
+  }
+}
+
+async function setLibrary(folder: string, files: FileEntry[]) {
+  rememberFolder(folder);
+  await flushSave();
+  await closeEngineSession();
+  thumbs.reset();
+  frameImages.print = null;
+  frameImages.original = null;
+  set({ folder, frames: files, selection: null, picked: [], savedGeometry: {}, marks: {}, thumbVersion: get().thumbVersion + 1, imageVersion: get().imageVersion + 1, badge: null });
+  void platform().setTitle(`Bromoil — ${baseName(folder)}`);
+  void platform()
+    .storeRead('Library', 'marks.json')
+    // A mark the user made while the store read was in flight wins.
+    .then((raw) => set({ marks: { ...decodeMarks(raw), ...get().marks } }))
+    .catch(() => {});
+  // The catalog is authoritative once a folder is in it; the JSON is the
+  // fallback for folders that were never added as a root.
+  void platform()
+    .catalogMarks(files.map((f) => f.path))
+    .then((found) => {
+      const fromCatalog: Record<string, FrameMark> = {};
+      for (const [path, mark] of Object.entries(found)) {
+        fromCatalog[path] = { rating: mark.rating, flag: (mark.flag as MarkFlag) ?? 'none' };
+      }
+      set({ marks: { ...get().marks, ...fromCatalog } });
+    })
+    .catch(() => {});
+  // The thumbnails' crop masks come from each frame's saved geometry.
+  void Promise.all(
+    files.map(async (f) => {
+      const raw = await platform().sidecarLoad(f.path).catch(() => null);
+      return raw ? ([f.path, decodeSidecar(raw).geometry] as const) : null;
+    }),
+  ).then((rows) => {
+    const g: Record<string, Geometry> = {};
+    for (const r of rows) if (r) g[r[0]] = r[1];
+    set({ savedGeometry: { ...g, ...get().savedGeometry } });
+  });
+}
+
+async function closeEngineSession() {
+  const sid = get().engineSession;
+  set({ engineSession: null });
+  runtime.sentParams = null;
+  runtime.sentDecode = null;
+  runtime.wantedGen++;
+  if (runtime.fullTimer) clearTimeout(runtime.fullTimer);
+  if (runtime.decodeTimer) clearTimeout(runtime.decodeTimer);
+  runtime.decodeTimer = null;
+  if (sid) await host().close(sid).catch(() => {});
+}
+
+/** A plain click: picks exactly this frame and opens it (`Session.click`). */
+export function click(path: string, additive = false) {
+  const s = get();
+  if (s.batchExporting) return;
+  if (!additive) {
+    set({ picked: [path] });
+    void select(path);
+    return;
+  }
+  togglePick(path);
+}
+
+export function togglePick(path: string) {
+  const s = get();
+  if (s.batchExporting) return;
+  if (!s.picked.includes(path)) set({ picked: [...s.picked, path] });
+  else if (path !== s.selection) set({ picked: s.picked.filter((p) => p !== path) });
+}
+
+export function selectAllFrames() {
+  const s = get();
+  if (s.batchExporting || !s.frames.length) return;
+  set({ picked: s.frames.map((f) => f.path) });
+  if (!s.selection) void select(s.frames[0]!.path);
+}
+
+export function selectRelative(delta: number) {
+  const s = get();
+  if (s.batchExporting || !s.selection) return;
+  const i = s.frames.findIndex((f) => f.path === s.selection);
+  const j = clamp(i + delta, 0, s.frames.length - 1);
+  if (i >= 0 && j !== i) click(s.frames[j]!.path);
+}
+
+/**
+ * Put a frame on the canvas. **Not guarded by `batchExporting`**: it is the
+ * export run's own door (AGENTS.md trap 34). Everything a person does goes
+ * through `click`/`openPaths`, which are.
+ */
+export async function select(path: string): Promise<void> {
+  if (path === get().selection && get().engineSession) return;
+  const gen = ++runtime.openGen;
+  await flushSave();
+  await closeEngineSession();
+  frameImages.print = null;
+  frameImages.original = null;
+  const raw = await platform().sidecarLoad(path).catch(() => null);
+  if (gen !== runtime.openGen) return;
+  const sidecar = raw ? decodeSidecar(raw) : newSidecar();
+  set({
+    selection: path,
+    picked: get().picked.includes(path) ? get().picked : [path],
+    sidecar,
+    nativeSize: null,
+    sourceSize: null,
+    metadata: null,
+    frameKind: null,
+    redecoding: false,
+    pickingWB: false,
+    selectedMask: null,
+    badge: null,
+    cursorPixel: null,
+    history: [
+      {
+        label: tz('Open', '打开'),
+        params: sidecar.params,
+        adjustments: sidecar.adjustments,
+        geometry: sidecar.geometry,
+        decode: sidecar.decode,
+        masks: sidecar.masks,
+      },
+    ],
+    historyIndex: 0,
+    imageVersion: get().imageVersion + 1,
+    view: { fit: true, zoom: 1, cx: 0.5, cy: 0.5 },
+    showingOriginal: false,
+    status: tz(`Opening ${baseName(path)}…`, `正在打开 ${baseName(path)}…`),
+  });
+  void loadOriginal(path, gen);
+  await develop(path, gen);
+}
+
+async function loadOriginal(path: string, gen: number) {
+  try {
+    const img = await host().thumbnail(path, 2048);
+    if (gen !== runtime.openGen) return;
+    frameImages.original = img;
+    set({ imageVersion: get().imageVersion + 1 });
+  } catch {
+    /* no original to compare against; the print still shows */
+  }
+}
+
+/**
+ * As Shot keeps the camera's pair in the sidecar too, once a decode reported
+ * it (the Mac does the same when the decode lands). Derived: no undo step.
+ */
+function noteAsShot() {
+  const s = get();
+  const shot = s.metadata?.as_shot;
+  const d = s.sidecar.decode;
+  if (!shot || modeOf(d) !== 'As Shot') return;
+  if (d.temperature === shot.temperature_k && d.tint === shot.tint) return;
+  set({ sidecar: { ...s.sidecar, decode: { ...d, temperature: shot.temperature_k, tint: shot.tint } } });
+  scheduleSave();
+}
+
+export async function develop(path: string, gen: number) {
+  if (get().hostState.phase !== 'ready') {
+    set({ status: tz('Waiting for the engine…', '正在等待引擎…') });
+    return;
+  }
+  set({ developing: true });
+  try {
+    const t0 = performance.now();
+    const params = get().sidecar.params;
+    const decode = decodeWire(get().sidecar.decode, isRawPath(path));
+    let r;
+    try {
+      r = await host().open(path, wireParams(params), decode);
+    } catch (e) {
+      // A host without R2 refuses the decode key: open with the camera's own.
+      if (!(decode && e instanceof HostCallError && e.code === 'unsupported')) throw e;
+      r = await host().open(path, wireParams(params));
+    }
+    if (gen !== runtime.openGen) {
+      void host().close(r.session).catch(() => {});
+      return;
+    }
+    runtime.sentParams = params;
+    runtime.sentDecode = JSON.stringify(decode);
+    set({
+      engineSession: r.session,
+      nativeSize: { width: r.width, height: r.height },
+      sourceSize: r.source_width && r.source_height ? { width: r.source_width, height: r.source_height } : { width: r.width, height: r.height },
+      metadata: r.metadata,
+      frameKind: r.kind ?? (isRawPath(path) ? 'raw' : null),
+    });
+    noteAsShot();
+    platform().log(
+      'info',
+      `session: open path (ms): decode ${r.timings_ms?.decode ?? '?'} · open ${r.timings_ms?.open ?? '?'} · TOTAL ${Math.round(performance.now() - t0)} · core=${get().hello?.capabilities?.backend?.render_core ?? '?'}`,
+    );
+    recomputeFilmFormat();
+    // A new engine session has no layers: hand the frame's masks over first.
+    if (get().sidecar.masks.length) await sendMasksForSession();
+    // `recomputeFilmFormat` may have queued a render already.
+    if (!runtime.inFlight) await requestPrint();
+    const sc = get().sidecar;
+    if (sc.state === 'unprocessed') {
+      set({ sidecar: { ...sc, state: 'processed' } });
+      scheduleSave();
+    }
+  } catch (e) {
+    noteError(tz(`Opening ${baseName(path)}`, `打开 ${baseName(path)}`), e);
+  } finally {
+    if (gen === runtime.openGen) set({ developing: false });
+  }
+}

@@ -22,7 +22,7 @@ the traps before debugging: each one presents as something else.
   canonical paths carry a `\\?\` prefix that no other layer uses. The catalog
   is disposable; edits live in sidecars, so a rebuild loses only the index.
 - The interface follows `DESIGN.md` (the Linear-derived system). Add a token to
-  `desktop/src/styles/theme.css` instead of a hex value in a component; user
+  `desktop/src/styles/tokens.css` instead of a hex value in a component; user
   text goes through `t()` or `tz()`, never a bare English literal.
 - Tests: engine `ctest`, host `engine/tests/host_smoke.py`, frontend
   `npm run check` and `npm run test:e2e`.

@@ -15,8 +15,8 @@ local changes listed below.
 
 ## Local changes to vendored files
 
-Keep this list current. Every entry is a diff we will carry forward on the next
-sync.
+Every entry is a deliberate local change. Since the 2026-12-14 decision below
+the tree is a one-way fork, so these no longer have to stay mergeable.
 
 | path | change | why |
 |---|---|---|
@@ -47,6 +47,7 @@ sync.
 | `desktop/src-tauri/src/catalog.rs`, `desktop/src-tauri/src/lib.rs`, `desktop/src/library/{LibraryPage,catalogThumbs}.tsx`, `desktop/src/platform/*`, `desktop/src/state/{settings,session}.ts`, `desktop/src/shared/library.ts`, `desktop/src/styles/theme.css` | a SQLite catalog (roots, photos, marks, collections), recursive scan with progress and EXIF, on-disk thumbnails, a missing-photo view with relink/remove, recent folders, camera/lens/date filters, and the Library module with a virtualised, paged grid | a real catalog instead of one folder at a time |
 | desktop strings (`session.ts`, `menus.ts`, `Dialogs.tsx`, `ExportPage.tsx`, `recipes.ts`, `lib.rs`, `host.rs`, i18n, `index.html`) | product name Bromoil; engine attribution kept | branding |
 | `license/` | adds `Profiles-and-LUTs-*.txt` copied from upstream's bundle resources | staging and the About dialog need them |
+| `DESIGN.md`, `desktop/src/{app,design,motion}/**`, `desktop/src/state/session/**`, `desktop/src/styles/*.css`, `desktop/src/{windows,panels,controls,canvas,library,export}/**`, `desktop/src/main.tsx` | the motion system (one token source mirrored into CSS, reusable primitives, three reduced-motion layers) and the frontend-framework split (`App`/`DevelopWorkspace`, `useResizable`, `TabStrip`, Button/IconButton/Menu/Dialog/Tooltip, session slices, layered stylesheet) | one motion language for the whole interface, and modules small enough to change without touching a 1 200-line file |
 
 Renaming the internal identifiers (`SPEKTRALAB_*` environment variables, the
 `spektralab-host` sidecar, the `spektra.json` sidecar suffix) is deliberately
@@ -55,9 +56,10 @@ and is cheaper after G0.
 
 ## Sync policy
 
-- **Pinned.** Never track `main`. The commit above is the baseline for v1.
-- **Monthly**, or immediately for a security fix. Run
-  `tools/sync-upstream.ps1 -Ref <sha-or-tag>`, review the diff, update this
-  file, commit. Never let the script commit on its own.
-- **Before merging a sync**, run `tools/g0-linux.sh` and the Windows gate in
-  `engine/WINDOWS.md`; the sync is not done until both pass.
+- **One-way fork (decided 2026-12-14).** The motion and frontend-framework
+  refactor restructured `desktop/` far enough that an upstream update is no
+  longer a merge but a manual port. New upstream work is read and cherry-picked
+  by hand; `tools/sync-upstream.ps1` is not run against this tree.
+- The pinned commit above remains the historical baseline for reference.
+- When a gate is needed, run `tools/g0-linux.sh` and the Windows gate in
+  `engine/WINDOWS.md`.
