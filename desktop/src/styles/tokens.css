@@ -1,0 +1,81 @@
+/* tokens.css - every visual token, from the v3 drawing. Nothing in a
+   component may carry a literal colour that could have come from here. */
+/* From `Theme/Theme.swift` (the v3 drawing, measured at 1×). Sizes multiply
+   by --ui-scale (the interface scale, 100 / 115 / 130 %). */
+
+:root {
+  color-scheme: dark;
+  --ui-scale: 1.15;
+
+  /* Linear-derived surfaces: a near-black canvas around the photograph,
+     charcoal panels, one-pixel hairlines, and a single lavender accent.
+     Only the accent carries colour; the photograph supplies the rest. */
+  --ground: #050506;
+  --card: #0f1011;
+  --well: #141516;
+  --pill: #18191a;
+  --field: #141516;
+  --rule: #23252a;
+  --rule-strong: #34343a;
+  --rule-region: #191a1b;
+  --text: #f7f8f8;
+  --dim: #8a8f98;
+  --secondary-text: #d0d6e0;
+  --plot: #0b0c0d;
+  --plot-grid: #23252a;
+  --plot-mid-grey: #34343a;
+  --accent: #5e6ad2;
+  --accent-hover: #828fff;
+  --accent-soft: rgba(94, 106, 210, 0.16);
+  --selection: #5e6ad2;
+  --on-selection: #ffffff;
+  --export-chip: #34343a;
+  --selection-frame: #f7f8f8;
+  --knob: #f7f8f8;
+  --navigator-well: #010102;
+  --latitude-inside: #8a8f98;
+  --latitude-inside-edge: #d0d6e0;
+  --latitude-beyond: #2b2c33;
+  --hist-r: #e8524e;
+  --hist-g: #62c462;
+  --hist-b: #5d7de8;
+  --hist-y: #bdbdbd;
+  /* The one red a destructive control fills with; the histogram keeps its own. */
+  --danger: #e8524e;
+  --disabled-opacity: 0.4;
+
+  /* Linear's cards sit at 6-10px; pills are rounded rectangles, not capsules. */
+  --radius-sm: calc(4px * var(--ui-scale));
+  --radius-md: calc(6px * var(--ui-scale));
+  --radius-lg: calc(10px * var(--ui-scale));
+
+  /* Type: two section-title sizes (12 left, 10.5 right), body 10.5, small 9. */
+  --fs-rail-title: calc(12px * var(--ui-scale));
+  --fs-left-section: calc(12px * var(--ui-scale));
+  --fs-right-section: calc(10.5px * var(--ui-scale));
+  --fs-body: calc(10.5px * var(--ui-scale));
+  --fs-small: calc(9px * var(--ui-scale));
+  --fs-action: calc(13.11px * var(--ui-scale));
+
+  /* Metrics */
+  --left-width: 254px;
+  --right-width: 288px;
+  --filmstrip-height: 132px;
+  --header-height: calc(38px * var(--ui-scale));
+  --section-header: calc(26px * var(--ui-scale));
+  --row-height: calc(22px * var(--ui-scale));
+  --row-inset: calc(16px * var(--ui-scale));
+  --label-width: calc(84px * var(--ui-scale));
+  --param-label-width: calc(96px * var(--ui-scale));
+  --value-width: calc(44px * var(--ui-scale));
+  --control-height: calc(14px * var(--ui-scale));
+
+  /* Motion tokens live in motion/motion.css, mirrored from motion/tokens.ts. */
+
+  /* Inter first (Linear's face), then the platform face; Noto Sans CJK SC /
+     Microsoft YaHei carry the Chinese strings. Nothing is bundled. */
+  --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Noto Sans', 'Cantarell', 'Ubuntu', 'DejaVu Sans',
+    'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', 'Noto Sans Mono', ui-monospace, monospace;
+}
+

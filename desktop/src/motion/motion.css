@@ -175,3 +175,111 @@
   background: var(--pill);
   font-size: var(--fs-small);
 }
+
+
+/* ---------------------------------------------- base rules and keyframes */
+/* --------------------------------------------------------------- motion base */
+/* Every control acknowledges a state change, but only with colour and a press
+   of 3 %. Menus, dialogs and panels are animated at their own rules below. */
+button,
+.menu-item,
+.rail-input,
+.library-search,
+.unit-field,
+.value-field,
+.library-date input {
+  transition:
+    background-color var(--motion-duration-fast) var(--motion-ease-enter),
+    border-color var(--motion-duration-fast) var(--motion-ease-enter),
+    color var(--motion-duration-fast) var(--motion-ease-enter),
+    opacity var(--motion-duration-fast) var(--motion-ease-enter),
+    transform var(--motion-duration-fast) var(--motion-ease-enter);
+}
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.pill-menu:active:not(:disabled),
+.action-pill:active:not(:disabled),
+.zoom-pill:active:not(:disabled),
+.module-switch button:active:not(:disabled),
+.rail-tabs button:active:not(:disabled),
+.tabs button:active:not(:disabled),
+.status-filter:active:not(:disabled),
+.status-toggle:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--menu-x, 0px), var(--menu-y, 0px)) scale(0.98);
+  }
+}
+@keyframes menu-out {
+  to {
+    opacity: 0;
+    transform: translate(var(--menu-x, 0px), calc(var(--menu-y, 0px) * 0.5)) scale(0.99);
+  }
+}
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 6px)) scale(0.985);
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + 4px)) scale(0.99);
+  }
+}
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: translateY(2px);
+  }
+}
+@keyframes module-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes banner-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -6px);
+  }
+}
+@keyframes grid-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* data-motion="essential" is the exemption list: a spinner, a progress bar
+     or a hold-to-confirm fill carries meaning that motion does not. */
+  *:not([data-motion='essential']),
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
