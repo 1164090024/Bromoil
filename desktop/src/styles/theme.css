@@ -68,13 +68,7 @@
   --value-width: calc(44px * var(--ui-scale));
   --control-height: calc(14px * var(--ui-scale));
 
-  /* Motion: short, settled, never bouncy. The photograph supplies the
-     spectacle; chrome only acknowledges a state change. */
-  --motion-1: 90ms;
-  --motion-2: 140ms;
-  --motion-3: 180ms;
-  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-in-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  /* Motion tokens live in motion/motion.css, mirrored from motion/tokens.ts. */
 
   /* Inter first (Linear's face), then the platform face; Noto Sans CJK SC /
      Microsoft YaHei carry the Chinese strings. Nothing is bundled. */

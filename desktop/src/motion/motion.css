@@ -1,0 +1,42 @@
+/* motion.css — the CSS mirror of motion/tokens.ts.
+ *
+ * Components use these variables, never a literal duration or curve. The
+ * TypeScript side is the source of truth for framer-motion; tokens.test.ts
+ * parses this file and fails when a value here disagrees with the token.
+ *
+ * The `--motion-1..3` / `--ease-*` names at the bottom are the pre-refactor
+ * vocabulary. They stay as aliases until every surface has migrated, so the
+ * refactor can land one component at a time.
+ */
+
+:root {
+  /* Durations (seconds in tokens.ts, milliseconds here). */
+  --motion-duration-instant: 120ms;
+  --motion-duration-fast: 160ms;
+  --motion-duration-standard: 200ms;
+  --motion-duration-exit: 150ms;
+  --motion-duration-considered: 400ms;
+  --motion-duration-spin: 1500ms;
+  --motion-duration-pulse: 2000ms;
+  --motion-duration-flash: 1200ms;
+
+  /* cubic-bezier control points. */
+  --motion-ease-enter: cubic-bezier(0.16, 1, 0.3, 1);
+  --motion-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
+  --motion-ease-exit: cubic-bezier(0.7, 0, 0.84, 0);
+  --motion-ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* A critically damped spring, discretised so CSS can feel spring-like
+     without a library: 44 points over the 0.4 s smooth spring. */
+  --motion-ease-spring: linear(0, 0.0098, 0.0357, 0.0731, 0.1184, 0.1688, 0.222, 0.2764, 0.3306, 0.3837, 0.435,
+      0.484, 0.5304, 0.5739, 0.6146, 0.6523, 0.6871, 0.7192, 0.7486, 0.7754, 0.7998, 0.822, 0.8422, 0.8603,
+      0.8768, 0.8916, 0.9049, 0.9168, 0.9275, 0.9371, 0.9457, 0.9533, 0.9602, 0.9663, 0.9717, 0.9765,
+      0.9808, 0.9846, 0.988, 0.991, 0.9937, 0.9961, 0.9982, 1);
+
+  /* Legacy aliases: migrate the surfaces, then delete these. */
+  --motion-1: var(--motion-duration-fast);
+  --motion-2: var(--motion-duration-standard);
+  --motion-3: var(--motion-duration-standard);
+  --ease-out: var(--motion-ease-enter);
+  --ease-in-out: var(--motion-ease-in-out);
+}

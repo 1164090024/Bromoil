@@ -83,28 +83,45 @@ are no capsules: the old 999px pills became rounded rectangles.
 ## Motion
 
 Motion acknowledges a state change; it never decorates the photograph. The
-tokens live beside the surfaces in `theme.css` and every animation uses them:
+tokens live in `desktop/src/motion/tokens.ts` (framer-motion reads them) and are
+mirrored for CSS in `desktop/src/motion/motion.css`; `tokens.test.ts` fails when
+the two sides drift.
 
 | token | value | use |
 |---|---|---|
-| `--motion-1` | `90ms` | hover, press, colour |
-| `--motion-2` | `140ms` | menus, tabs, badges, status |
-| `--motion-3` | `180ms` | dialogs, sections, rails, overlays |
-| `--ease-out` | `cubic-bezier(.16, 1, .3, 1)` | entering and settling |
-| `--ease-in-out` | `cubic-bezier(.2, .7, .2, 1)` | state swaps |
+| `duration.instant` | 120ms | press, checkbox, switch, focus |
+| `duration.fast` | 160ms | hover, colour, tooltip, badge swap |
+| `duration.standard` | 200ms | panels, menus, dialogs (default) |
+| `duration.exit` | 150ms | leaving; always shorter than entering |
+| `duration.considered` | 400ms | a large panel, chart or layout shift |
+| `duration.spin` / `pulse` / `flash` | 1.5s / 2s / 1.2s | loops (`linear`) and one-shot highlights |
+| `duration.hold` | 800ms | hold-to-confirm fill (JS only) |
+| `ease.enter` | `cubic-bezier(.16,1,.3,1)` | entering and settling |
+| `ease.standard` | `cubic-bezier(.22,1,.36,1)` | inside a screen |
+| `ease.exit` | `cubic-bezier(.7,0,.84,0)` | leaving |
+| `ease.inOut` | `cubic-bezier(.65,0,.35,1)` | back-and-forth |
+| `spring.snappy` / `smooth` / `morph` | 0.26 / 0.4 / 0.42s | transforms only, always `bounce: 0` |
 
 Rules:
 
+- Transform and layout animate with a spring; opacity, colour and filter with a
+  tween. A spring on opacity overshoots past 1 and the frame is dropped.
 - Only `transform` and `opacity` animate; layout properties are limited to the
   rails, the filmstrip, the collapsible sections and the progress bar, where the
   layout change is the point.
-- Nothing exceeds `180ms`, nothing bounces, nothing loops.
+- Nothing bounces, nothing loops except `spin` / `pulse` (with `linear`). An exit
+  is always shorter than the entrance it replaces.
 - The photograph, histogram, navigator, pixel readout and slider values never
   animate. A drag is 1:1; `.editor.resizing` removes every ease while a handle
   is down.
-- A menu enters from its own side (`data-side`), a dialog rises 6px, and a
+- Hover never scales or lifts; only `:active` scales, and only to 0.98.
+- Menus enter from their own side (`data-side`), a dialog rises 6px, and a
   section collapses with `grid-template-rows` rather than an uncollapsed DOM.
-- `prefers-reduced-motion: reduce` collapses every duration to `0.01ms`.
+- Reduced motion has three layers: the global CSS query, `MotionConfig`
+  (`reducedMotion="user"`), and `useReducedFlag()` for imperative animation.
+  Spinners and progress keep running; they carry "in progress".
+- No literal duration or curve in a component: use a token. The legacy
+  `--motion-1..3` / `--ease-*` aliases are migration scaffolding and go away.
 
 ## Display scale
 

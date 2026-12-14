@@ -41,6 +41,7 @@
     "@tauri-apps/plugin-window-state": "^2.5.0",
     "d3-selection": "^3.0.0",
     "d3-zoom": "^3.0.0",
+    "framer-motion": "^12.43.0",
     "i18next": "^26.4.2",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
