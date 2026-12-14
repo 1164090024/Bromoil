@@ -40,3 +40,149 @@
   --ease-out: var(--motion-ease-enter);
   --ease-in-out: var(--motion-ease-in-out);
 }
+
+/* ------------------------------------------------------------- primitives */
+
+/* Collapse: the track is the height, so the content is never squashed. */
+.motion-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows var(--motion-duration-standard) var(--motion-ease-in-out),
+    opacity var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.motion-collapse.is-closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+.motion-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Selection indicator: the owner is the positioning context. */
+.motion-indicator-host {
+  position: relative;
+  isolation: isolate;
+}
+.motion-indicator {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--rule);
+}
+
+/* Hold to confirm: the fill is the progress, the retract is the cancel. */
+.motion-hold {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  height: calc(24px * var(--ui-scale));
+  padding: 0 calc(14px * var(--ui-scale));
+  border-radius: var(--radius-md);
+  border: 1px solid var(--rule);
+  background: var(--pill);
+  color: var(--text);
+  font-weight: 500;
+  touch-action: none;
+}
+.motion-hold:disabled {
+  opacity: var(--disabled-opacity);
+}
+.motion-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--danger);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform var(--motion-duration-exit) var(--motion-ease-exit);
+}
+.motion-hold.is-holding .motion-hold-fill {
+  transform: scaleX(1);
+  transition-timing-function: linear;
+}
+.motion-hold-label {
+  position: relative;
+}
+
+/* Copy: a check that draws itself over the clipboard icon. */
+.motion-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.motion-copy svg {
+  width: calc(12px * var(--ui-scale));
+  height: calc(12px * var(--ui-scale));
+}
+
+/* --------------------------------------------------- gallery (dev only) */
+
+.motion-gallery {
+  height: 100%;
+  overflow: auto;
+  background: var(--ground);
+  color: var(--text);
+  padding: calc(20px * var(--ui-scale));
+  display: flex;
+  flex-direction: column;
+  gap: calc(14px * var(--ui-scale));
+}
+.motion-gallery h2 {
+  margin: 0;
+  font-size: var(--fs-rail-title);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+.motion-gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(240px * var(--ui-scale)), 1fr));
+  gap: calc(12px * var(--ui-scale));
+}
+.motion-gallery-cell {
+  background: var(--card);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  padding: calc(12px * var(--ui-scale));
+  display: flex;
+  flex-direction: column;
+  gap: calc(8px * var(--ui-scale));
+  min-width: 0;
+}
+.motion-gallery-cell h3 {
+  margin: 0;
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.motion-gallery-row {
+  display: flex;
+  align-items: center;
+  gap: calc(6px * var(--ui-scale));
+  flex-wrap: wrap;
+}
+.motion-gallery-note {
+  font-size: var(--fs-small);
+  color: var(--dim);
+  line-height: 1.4;
+}
+.motion-gallery .rail-tabs button[aria-selected='true'] {
+  color: var(--text);
+}
+.motion-gallery-list {
+  display: flex;
+  flex-direction: column;
+  gap: calc(3px * var(--ui-scale));
+}
+.motion-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(8px * var(--ui-scale));
+  padding: calc(4px * var(--ui-scale)) calc(6px * var(--ui-scale));
+  border-radius: var(--radius-sm);
+  background: var(--pill);
+  font-size: var(--fs-small);
+}

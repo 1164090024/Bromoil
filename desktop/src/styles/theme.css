@@ -40,6 +40,8 @@
   --hist-g: #62c462;
   --hist-b: #5d7de8;
   --hist-y: #bdbdbd;
+  /* The one red a destructive control fills with; the histogram keeps its own. */
+  --danger: #e8524e;
   --disabled-opacity: 0.4;
 
   /* Linear's cards sit at 6-10px; pills are rounded rectangles, not capsules. */
@@ -2006,7 +2008,9 @@ html[data-density='compact'] .topbar-sep {
   color: var(--on-selection);
 }
 @media (prefers-reduced-motion: reduce) {
-  *,
+  /* data-motion="essential" is the exemption list: a spinner, a progress bar
+     or a hold-to-confirm fill carries meaning that motion does not. */
+  *:not([data-motion='essential']),
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
