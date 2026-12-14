@@ -3,7 +3,7 @@
 // version: the controls are present and disabled, so turning a feature on
 // later is wiring, not design.
 
-import { tz } from '../i18n';
+import { tz } from '../../../i18n';
 
 const NAMES: Record<string, [string, string]> = {
   digital_intermediate: ['The Digital Intermediate', '数字中间片'],

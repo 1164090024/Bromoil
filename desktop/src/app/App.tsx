@@ -4,11 +4,11 @@
 // on a switch. Dialogs are hoisted out of it: Radix portals them to the body,
 // so their position in the tree has no layout meaning.
 
-import { ExportPage } from '../export/ExportPage';
-import { LibraryPage } from '../library/LibraryPage';
+import { ExportPage } from '../features/export/ExportPage';
+import { LibraryPage } from '../features/library/LibraryPage';
 import { useSession } from '../state/session';
-import { AboutDialog, SettingsDialog } from '../windows/Dialogs';
-import { DevelopWorkspace } from './DevelopWorkspace';
+import { AboutDialog, SettingsDialog } from './Dialogs';
+import { DevelopWorkspace } from '../features/develop/DevelopWorkspace';
 
 export function App() {
   const module = useSession((s) => s.module);

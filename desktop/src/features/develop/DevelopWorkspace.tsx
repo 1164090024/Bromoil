@@ -3,19 +3,19 @@
 // draggable; their widths/heights live in the settings store, so a restart puts
 // the workspace back as it was.
 
-import { Canvas } from '../canvas/Canvas';
-import { tz } from '../i18n';
-import { LeftRail } from '../panels/LeftRail';
-import { RightRail } from '../panels/RightRail';
-import { useSession } from '../state/session';
-import { FILMSTRIP_HEIGHT, LEFT_WIDTH, RIGHT_WIDTH, SETTINGS_DEFAULT, settingsStore, useSettings } from '../state/settings';
-import { useUiScale } from '../state/uiScale';
-import { HostFailure } from '../windows/Dialogs';
-import { Filmstrip } from '../windows/Filmstrip';
-import { Resizer } from '../windows/Resizer';
-import { StatusBar } from '../windows/StatusBar';
-import { TopBar } from '../windows/TopBar';
-import { useResizable } from './useResizable';
+import { Canvas } from './canvas/Canvas';
+import { tz } from '../../i18n';
+import { LeftRail } from './panels/LeftRail';
+import { RightRail } from './panels/RightRail';
+import { useSession } from '../../state/session';
+import { FILMSTRIP_HEIGHT, LEFT_WIDTH, RIGHT_WIDTH, SETTINGS_DEFAULT, settingsStore, useSettings } from '../../state/settings';
+import { useUiScale } from '../../state/uiScale';
+import { HostFailure } from '../../app/Dialogs';
+import { Filmstrip } from './Filmstrip';
+import { Resizer } from './Resizer';
+import { StatusBar } from './StatusBar';
+import { TopBar } from './TopBar';
+import { useResizable } from '../../app/useResizable';
 
 export function DevelopWorkspace() {
   const left = useSettings((s) => s.leftCollapsed);

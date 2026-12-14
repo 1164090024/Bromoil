@@ -9,14 +9,14 @@
 // between frames; a frame being written is finished whole.
 
 import { useEffect, useRef, useState } from 'react';
-import { Checkbox, NumberField, PillMenu, ScrubSlider, Section } from '../controls/controls';
-import { Button, IconButton } from '../design/primitives';
-import { t, tz } from '../i18n';
-import { platform, baseName } from '../platform';
-import { select, sessionStore, setPages, useSession } from '../state/session';
-import { Thumb } from '../windows/Filmstrip';
+import { Checkbox, NumberField, PillMenu, ScrubSlider, Section } from '../../controls/controls';
+import { Button, IconButton } from '../../design/primitives';
+import { t, tz } from '../../i18n';
+import { platform, baseName } from '../../platform';
+import { select, sessionStore, setPages, useSession } from '../../state/session';
+import { Thumb } from '../develop/Filmstrip';
 import { GEOMETRY_DEFAULT } from '@shared/geometry';
-import { useOutput } from '../canvas/output';
+import { useOutput } from '../develop/canvas/output';
 import { type ExportRecipe, DEFAULT_RECIPES, NAME_TOKENS, type NameToken, decodeRecipes, extensionOf } from './recipes';
 import { exportCube, exportFrame, hostWrites, outputFor, targetFor, type ExportOutcome } from './exporter';
 

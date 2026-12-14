@@ -1,4 +1,4 @@
-import { noteEdit } from '../state/session';
+import { noteEdit } from '../../../state/session';
 
 // StockList.tsx — the film and paper lists: group headers, a rounded white
 // selection, the orange CINE pill, a cover where the catalogue has one.

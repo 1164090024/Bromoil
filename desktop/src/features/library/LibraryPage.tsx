@@ -5,9 +5,9 @@
 // removed, so a moved file does not silently lose its stars.
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { PillMenu } from '../controls/controls';
-import { Button } from '../design/primitives';
-import { tz } from '../i18n';
+import { PillMenu } from '../../controls/controls';
+import { Button } from '../../design/primitives';
+import { tz } from '../../i18n';
 import {
   baseName,
   platform,
@@ -16,13 +16,13 @@ import {
   type CatalogPhoto,
   type CatalogRoot,
   type CatalogScanEvent,
-} from '../platform';
-import { openPaths, setModule, useSession } from '../state/session';
-import { settingsStore, useSettings } from '../state/settings';
-import { useUiScale } from '../state/uiScale';
+} from '../../platform';
+import { openPaths, setModule, useSession } from '../../state/session';
+import { settingsStore, useSettings } from '../../state/settings';
+import { useUiScale } from '../../state/uiScale';
 import type { CatalogSort, MarkFlag } from '@shared/library';
 import { catalogThumbs } from './catalogThumbs';
-import { ModuleSwitch } from '../windows/ModuleSwitch';
+import { ModuleSwitch } from '../../app/ModuleSwitch';
 
 const BASE_PAD = 18;
 const BASE_GAP = 12;

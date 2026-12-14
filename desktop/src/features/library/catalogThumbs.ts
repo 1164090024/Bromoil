@@ -3,8 +3,8 @@
 // generated from the host's thumbnail once, encoded here and stored back, so
 // the next session opens the grid without asking the engine again.
 
-import { host } from '../host/client';
-import { platform, type CatalogPhoto } from '../platform';
+import { host } from '../../host/client';
+import { platform, type CatalogPhoto } from '../../platform';
 
 class CatalogThumbs {
   private urls = new Map<number, string>();

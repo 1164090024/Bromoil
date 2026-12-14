@@ -2,10 +2,10 @@
 // radial mask, pick the exposure under it, set its softness, invert or remove
 // it. The selected mask's handles are on the canvas.
 
-import { Checkbox, ScrubSlider, signed } from '../controls/controls';
-import { Button } from '../design/primitives';
-import { tz } from '../i18n';
-import { setMasks, setSelectedMask, useSession } from '../state/session';
+import { Checkbox, ScrubSlider, signed } from '../../../controls/controls';
+import { Button } from '../../../design/primitives';
+import { tz } from '../../../i18n';
+import { setMasks, setSelectedMask, useSession } from '../../../state/session';
 import { MAX_MASKS, type MaskLayer, newMask } from '@shared/masks';
 
 export function MasksPanel() {

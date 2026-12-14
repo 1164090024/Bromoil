@@ -4,10 +4,10 @@
 // draw).
 
 import { useEffect, useRef } from 'react';
-import { Button, IconButton, TabStrip } from '../design/primitives';
-import { ScrubSlider, Section, ToggleRow, PillMenu, Checkbox, signed } from '../controls/controls';
-import { FlipH, FlipV, RotateLeft, RotateRight } from '../controls/icons';
-import { t, tz } from '../i18n';
+import { Button, IconButton, TabStrip } from '../../../design/primitives';
+import { ScrubSlider, Section, ToggleRow, PillMenu, Checkbox, signed } from '../../../controls/controls';
+import { FlipH, FlipV, RotateLeft, RotateRight } from '../../../controls/icons';
+import { t, tz } from '../../../i18n';
 import {
   copySettings,
   pasteSettings,
@@ -19,7 +19,7 @@ import {
   zoomToFit,
   sessionStore,
   setView,
-} from '../state/session';
+} from '../../../state/session';
 import { CLIPBOARD_GROUPS, type ClipboardGroup } from '@shared/clipboard';
 import {
   CROP_ASPECT_PICKER,
@@ -36,7 +36,7 @@ import {
 } from '@shared/geometry';
 import { clamp } from '@shared/params';
 import { useOutput } from '../canvas/output';
-import { settingsStore, useSettings, type CropGrid } from '../state/settings';
+import { settingsStore, useSettings, type CropGrid } from '../../../state/settings';
 import { StockList } from './StockList';
 import { HistoryPanel } from './HistoryPanel';
 import { MasksPanel } from './MasksPanel';

@@ -3,12 +3,12 @@
 // own data (ui2.presets), not a project setting.
 
 import { useState } from 'react';
-import { Ellipsis } from '../controls/icons';
-import { Button, IconButton, Menu } from '../design/primitives';
-import { tz } from '../i18n';
-import { LayoutItem, LayoutList } from '../motion/primitives';
-import { applyLook, useSession } from '../state/session';
-import { presetsStore, usePresets } from '../state/presets';
+import { Ellipsis } from '../../../controls/icons';
+import { Button, IconButton, Menu } from '../../../design/primitives';
+import { tz } from '../../../i18n';
+import { LayoutItem, LayoutList } from '../../../motion/primitives';
+import { applyLook, useSession } from '../../../state/session';
+import { presetsStore, usePresets } from '../../../state/presets';
 
 export function PresetsPanel() {
   const items = usePresets((s) => s.items);

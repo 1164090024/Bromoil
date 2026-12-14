@@ -4,10 +4,10 @@
 
 import { useRef, useState } from 'react';
 import { type CurveChannel, evaluateCurve, insertPoint, movePoint, removePoint } from '@shared/adjustments';
-import { beginGesture, endGesture, setAdjustments, useSession } from '../state/session';
+import { beginGesture, endGesture, setAdjustments, useSession } from '../../../state/session';
 import { useOutput } from '../canvas/output';
 import { computeHistogram } from '../canvas/histogram';
-import { t } from '../i18n';
+import { t } from '../../../i18n';
 
 const S = 200;
 const STROKE: Record<CurveChannel, string> = {

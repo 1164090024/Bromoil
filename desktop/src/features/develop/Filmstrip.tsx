@@ -7,15 +7,15 @@
 // frame in the set and leaves the canvas where it is.
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { ChevronLeft, ChevronRight } from '../controls/icons';
-import { click, selectRelative, useSession } from '../state/session';
-import { thumbs } from '../state/thumbs';
+import { ChevronLeft, ChevronRight } from '../../controls/icons';
+import { click, selectRelative, useSession } from '../../state/session';
+import { thumbs } from '../../state/thumbs';
 import { type Geometry, GEOMETRY_DEFAULT } from '@shared/geometry';
 import { thumbnailGeometryPlan } from '@shared/surfaces';
-import { t, tz } from '../i18n';
+import { t, tz } from '../../i18n';
 import { markOf, visibleFrames } from '@shared/library';
-import { useSettings } from '../state/settings';
-import { useUiScale } from '../state/uiScale';
+import { useSettings } from '../../state/settings';
+import { useUiScale } from '../../state/uiScale';
 
 export function Filmstrip({ collapsed = false }: { collapsed?: boolean }) {
   const frames = useSession((s) => s.frames);

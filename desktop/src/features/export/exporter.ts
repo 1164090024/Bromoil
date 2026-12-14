@@ -12,8 +12,8 @@ import { type Adjustments, PROPHOTO_MID_GREY, SRGB_MID_GREY, curveTables, isNeut
 import { type Geometry, isIdentity, outputSize, sourcePoint } from '@shared/geometry';
 import type { FilmParams } from '@shared/params';
 import type { StockCatalog } from '@shared/stocks';
-import { host } from '../host/client';
-import { baseName, dirName, joinPath, platform } from '../platform';
+import { host } from '../../host/client';
+import { baseName, dirName, joinPath, platform } from '../../platform';
 import { type ExportRecipe, extensionOf, hostFormat, resolveTarget, stem, stockToken } from './recipes';
 
 export interface FrameToExport {

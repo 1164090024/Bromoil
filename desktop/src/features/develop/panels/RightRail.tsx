@@ -3,12 +3,12 @@
 //   Post-Dev: White Balance · Exposure · Curve · Color Balance (Layer 2)
 
 import { useEffect, useRef, useState } from 'react';
-import { Checkbox, NumberField, PillMenu, ScrubSlider, Section, SegmentedSwitch, ToggleRow, signed } from '../controls/controls';
-import { Button } from '../design/primitives';
-import { Eyedropper } from '../controls/icons';
-import { t, tz } from '../i18n';
-import { hostRedecodes, setAdjustments, setDecode, setFilmFrame, setFilmSide, setParams, setPickingWB, setSideLengthMM, useSession } from '../state/session';
-import { settingsStore, useSettings } from '../state/settings';
+import { Checkbox, NumberField, PillMenu, ScrubSlider, Section, SegmentedSwitch, ToggleRow, signed } from '../../../controls/controls';
+import { Button } from '../../../design/primitives';
+import { Eyedropper } from '../../../controls/icons';
+import { t, tz } from '../../../i18n';
+import { hostRedecodes, setAdjustments, setDecode, setFilmFrame, setFilmSide, setParams, setPickingWB, setSideLengthMM, useSession } from '../../../state/session';
+import { settingsStore, useSettings } from '../../../state/settings';
 import {
   type AEMethod,
   EFFECTS_DEFAULT,
@@ -38,7 +38,7 @@ import {
 } from '@shared/whiteBalance';
 import { CurveEditor } from './CurveEditor';
 import { unsupportedReason } from './gate';
-import { host, HostCallError } from '../host/client';
+import { host, HostCallError } from '../../../host/client';
 
 export function RightRail({ collapsed = false }: { collapsed?: boolean }) {
   const tab = useSettings((s) => s.parametersTab);

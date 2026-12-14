@@ -28,8 +28,8 @@ import {
 import { clamp } from '@shared/params';
 import type { MaskLayer } from '@shared/masks';
 import { GLRenderer, type DrawState } from './glRenderer';
-import { Swap } from '../motion/primitives';
-import { frameImages } from '../state/frames';
+import { Swap } from '../../../motion/primitives';
+import { frameImages } from '../../../state/frames';
 import {
   beginGesture,
   endGesture,
@@ -44,12 +44,12 @@ import {
   setOriginal,
   setView,
   useSession,
-} from '../state/session';
+} from '../../../state/session';
 import { HistogramOverlay, histogramOf, type Histogram } from './histogram';
 import { publishOutput } from './output';
-import { useSettings, type CropGrid } from '../state/settings';
-import { useUiScale } from '../state/uiScale';
-import { useI18n } from '../i18n';
+import { useSettings, type CropGrid } from '../../../state/settings';
+import { useUiScale } from '../../../state/uiScale';
+import { useI18n } from '../../../i18n';
 
 // Matches --ground (#050506): the space around the print in the Linear palette.
 const SURROUND = 0x05 / 255;

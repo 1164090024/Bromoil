@@ -1,11 +1,11 @@
 // HistoryPanel.tsx — the open frame's edit steps, newest first. A row jumps
 // the document to that state; rows after the current one are the redo path.
 
-import { Reset } from '../controls/icons';
-import { IconButton } from '../design/primitives';
-import { tz } from '../i18n';
-import { clearHistory, jumpTo, useSession } from '../state/session';
-import { useUiScale } from '../state/uiScale';
+import { Reset } from '../../../controls/icons';
+import { IconButton } from '../../../design/primitives';
+import { tz } from '../../../i18n';
+import { clearHistory, jumpTo, useSession } from '../../../state/session';
+import { useUiScale } from '../../../state/uiScale';
 
 export function HistoryPanel() {
   const history = useSession((s) => s.history);

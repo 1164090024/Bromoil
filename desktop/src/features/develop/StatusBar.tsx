@@ -2,13 +2,13 @@
 // the left, the open frame's own facts on the right. A click copies the line
 // (the top bar used to carry this text; it belongs here now).
 
-import { Menu } from '../design/primitives';
-import { ChevronDown, ChevronUp, Funnel } from '../controls/icons';
-import { tz } from '../i18n';
-import { CopyStateIcon, useCopyFeedback } from '../motion/primitives';
-import { baseName } from '../platform';
-import { flagSelection, rateSelection, useSession } from '../state/session';
-import { settingsStore, useSettings } from '../state/settings';
+import { Menu } from '../../design/primitives';
+import { ChevronDown, ChevronUp, Funnel } from '../../controls/icons';
+import { tz } from '../../i18n';
+import { CopyStateIcon, useCopyFeedback } from '../../motion/primitives';
+import { baseName } from '../../platform';
+import { flagSelection, rateSelection, useSession } from '../../state/session';
+import { settingsStore, useSettings } from '../../state/settings';
 import { type MarkFlag, type SortOrder, markOf, visibleFrames } from '@shared/library';
 
 export function StatusBar() {

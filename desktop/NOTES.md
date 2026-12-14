@@ -39,7 +39,7 @@ What the finish-up pass added on top of the first pass below:
   `write_image`; killing the host → restart → frame re-opened from its
   sidecar; second launch → path handed to the first (needs a session D-Bus);
   no Vulkan driver → failure dialog with the host's words. Captures in `docs/`.
-- `src/export/realhost.test.ts` (env-gated) exercises the export pixel path
+- `src/features/export/realhost.test.ts` (env-gated) exercises the export pixel path
   against the real host.
 - Packages: `release/linux/SpektraLab_1.3.1_amd64.deb` (~14.5 MB),
   `…AppImage` (~92 MB), `release/windows/SpektraLab_1.3.1_x64-setup.exe`

@@ -6,14 +6,14 @@
 // The document's facts and the engine's status moved to the bottom status bar
 // so the bar stays a set of actions rather than a readout.
 
-import { IconButton, Menu } from '../design/primitives';
-import { BeforeAfter, ClipWarning, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../controls/icons';
-import { t, tz } from '../i18n';
-import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
-import { settingsStore, useSettings } from '../state/settings';
-import { useUiScale } from '../state/uiScale';
-import { openDialog } from './actions';
-import { ModuleSwitch } from './ModuleSwitch';
+import { IconButton, Menu } from '../../design/primitives';
+import { BeforeAfter, ClipWarning, Crop, Cursor, Export, Import, SidebarLeft, SidebarRight, ZoomIn, ZoomOut } from '../../controls/icons';
+import { t, tz } from '../../i18n';
+import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../../state/session';
+import { settingsStore, useSettings } from '../../state/settings';
+import { useUiScale } from '../../state/uiScale';
+import { openDialog } from '../../app/actions';
+import { ModuleSwitch } from '../../app/ModuleSwitch';
 
 export function TopBar() {
   const leftCollapsed = useSettings((s) => s.leftCollapsed);
