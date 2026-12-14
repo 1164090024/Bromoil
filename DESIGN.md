@@ -80,6 +80,53 @@ are no capsules: the old 999px pills became rounded rectangles.
 - **Focus** is a 2px `rgba(94,106,210,.75)` ring at 2px offset.
 - Shadows appear only on menus, dialogs, the tooltip and the slider knob.
 
+## Motion
+
+Motion acknowledges a state change; it never decorates the photograph. The
+tokens live beside the surfaces in `theme.css` and every animation uses them:
+
+| token | value | use |
+|---|---|---|
+| `--motion-1` | `90ms` | hover, press, colour |
+| `--motion-2` | `140ms` | menus, tabs, badges, status |
+| `--motion-3` | `180ms` | dialogs, sections, rails, overlays |
+| `--ease-out` | `cubic-bezier(.16, 1, .3, 1)` | entering and settling |
+| `--ease-in-out` | `cubic-bezier(.2, .7, .2, 1)` | state swaps |
+
+Rules:
+
+- Only `transform` and `opacity` animate; layout properties are limited to the
+  rails, the filmstrip, the collapsible sections and the progress bar, where the
+  layout change is the point.
+- Nothing exceeds `180ms`, nothing bounces, nothing loops.
+- The photograph, histogram, navigator, pixel readout and slider values never
+  animate. A drag is 1:1; `.editor.resizing` removes every ease while a handle
+  is down.
+- A menu enters from its own side (`data-side`), a dialog rises 6px, and a
+  section collapses with `grid-template-rows` rather than an uncollapsed DOM.
+- `prefers-reduced-motion: reduce` collapses every duration to `0.01ms`.
+
+## Display scale
+
+`--ui-scale` is the single multiplier for the chrome. The setting is **Auto**
+by default; Auto targets a physical width of about 2200 px, so the same panel
+gets a larger multiplier at 100 % OS scaling than at 150 %:
+
+```text
+scale = clamp(physicalWidth / (2200 × devicePixelRatio), 1.15, 2.0)
+```
+
+- 4K 3840×2160 @ 100 % → 175 %; @ 150 % → 115 %.
+- 5K 5120×3200 @ 100 % → 200 %; @ 150 % → 155 %; @ 200 % → 115 %.
+- Manual scales remain available at 100 / 115 / 130 / 150 / 175 / 200 %.
+
+The rails and the filmstrip store **design units**, not CSS pixels: a stored
+254 is 254 × `--ui-scale` on screen, and the Resizer divides the pointer delta
+by the scale. The photograph, canvas overlays' geometry and the histogram data
+never scale. The first run opens maximized; `tauri-plugin-window-state` restores
+the user's geometry afterwards. `data-density` (`compact` / `regular` / `wide`)
+is derived from `innerWidth / scale` and may tighten the bars on narrow windows.
+
 ## Workspace
 
 The window has two modules, switched in the top bar or with **G** and **D**:
@@ -102,9 +149,10 @@ The handles are also `role="separator"` and take arrow keys.
   **History** (the open frame's edit steps, newest first; a row jumps to that
   state). The tab is remembered.
 - The crop tool draws the chosen guide (thirds, golden ratio, centre or none).
-- The top bar carries actions only, in groups: file (open, export), tools
-  (select, crop), view (original, before/after, zoom) and the primary
-  **Process** action; the document's facts live in the status bar.
+- The develop window has a full-width top bar: the module switch stays at the
+  same x/y as in the Library, then the actions are grouped as file (open,
+  export), tools (select, crop), view (original, before/after, zoom) and the
+  primary **Process** action; the document's facts live in the status bar.
 - The status bar shows the engine's line on the left and the frame's facts on
   the right, and its chevron shows or hides the filmstrip. A click copies it.
   While the pointer is over the print it also shows the displayed sRGB pixel.

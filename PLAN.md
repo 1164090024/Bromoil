@@ -247,18 +247,26 @@ Cineon DI、镜头校正、HDR/10-bit 显示、显示器 ICC、Agent/MCP、macOS
 - **C1 目录库（SQLite）**：`desktop/src-tauri/src/catalog.rs`，库在应用数据
   `Catalog/catalog.sqlite`（WAL）；roots/photos/collections/meta 模式；递归扫描
   沿用扩展名表、跳过隐藏项，按 path 增量 upsert、消失项标 missing；进度通过
-  `catalog-scan` 事件；命令 `catalog_roots/add_root/remove_root/scan/query/
-  set_marks/marks`。路径按用户选择保存（不做 Windows `\\?\` canonicalize），
-  星级首次启动从 `Library/marks.json` 迁移，若当时无照片则下次扫描后再迁。
-  Rust 单测覆盖递归扫描/隐藏项/missing 与星级旗标/搜索过滤。
+  `catalog-scan` 事件；命令 `catalog_roots/facets/add_root/remove_root/relink/remove_photo/
+  remove_missing/scan/query/set_marks/marks`。路径按用户选择保存（不做 Windows
+  `\\?\` canonicalize），星级首次启动从 `Library/marks.json` 迁移，若当时无照片则
+  下次扫描后再迁。Rust 单测覆盖递归扫描/隐藏项/missing、重新定位与缩略图清理、
+  集合、星级旗标/搜索过滤。
 - **C2 库视图**：`desktop/src/library/LibraryPage.tsx`；顶栏模块切换（G/D）
   与搜索/星级/旗标/排序；左侧根目录与计数；中间虚拟化网格（168px 单元，
-  可见行渲染，2000 张上限并可搜索收窄）；缩略图用现有 host thumbnail 缓存；
-  多选（Ctrl/Shift）、1–5/0/P/X/U、双击在显影中打开；右栏检查器显示相机/
-  镜头/尺寸/时间/曝光/路径。开发时用种子数据验证：目录查询、网格、星标旗标
-  与根目录计数均正常。C3（EXIF 补齐、缩略图落盘、missing 重连）与 C4
-  （集合、最近目录）尚未做。
-- `desktop/`：`npm ci` 与 `npm run check` 已通过（51 测试）；`npm run dev:mock` 与接真
+  按 500 张分页，状态栏可继续加载）；缩略图优先读 `Catalog/Thumbs/<id>.jpg`，
+  缺失时回退 host thumbnail 并写回；多选（Ctrl/Shift）、1–5/0/P/X/U、双击在
+  显影中打开；“筛选”面板按相机/镜头/拍摄日期收窄（facets 由 `catalog_facets`
+  从 EXIF 汇总）；右栏检查器显示相机/镜头/尺寸/时间/曝光/路径。图库筛选独立
+  存于 `libraryMinRating/libraryFlag/librarySort`，不再和胶片条共用。
+- **C3 补齐**：扫描后 `enrich()` 用 `kamadak-exif` 写入相机/镜头/曝光/时间/尺寸；
+  缩略图落盘并记录 `thumb_key`，文件变更或从库移除时清掉旧图；缺失照片有独立
+  视图，可“重新定位”到新路径（目标路径已有行时合并星级/旗标），或从索引移除，
+  并支持一键移除全部缺失。
+- **C4 集合与最近目录**：集合增删查、加入/移出集合、按集合过滤；最近打开的
+  文件夹（设置里 `recentFolders`，最多 8 个）在库侧栏可直接重新加入或选中。
+  图库页尚未做 Playwright 覆盖。
+- `desktop/`：`npm ci` 与 `npm run check` 已通过（83 测试）；`npm run dev:mock` 与接真
   host 的窗口验证待做。
 - Rocky Linux 10：等 SSH 授权或人工执行 `tools/g0-rocky.sh`。
 

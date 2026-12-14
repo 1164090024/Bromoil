@@ -198,6 +198,24 @@ the engine session — the host keeps the last set for exactly that. A mask edit
 is a history step like any other (the snapshot carries `masks`), and it costs a
 film run, not a decode.
 
+**27. A relinked photograph must land under a root that owns its new path.**
+`catalog_relink` moves the row to the longest matching root, because the next
+scan of the old root would otherwise mark it missing again. A file moved outside
+every root needs that folder added as a root first; the catalog never invents
+one, and `missing=0` alone does not make a row survive a scan.
+
+**28. A stored layout value is a design unit, not a CSS pixel.** `leftWidth`,
+`rightWidth` and `filmstripHeight` are 100 %-scale values; EditorWindow
+multiplies them by `--ui-scale` before they reach the grid, and the Resizer
+divides the pointer delta by the same scale. The library grid constants and
+icons follow `useUiScale()` / `var(--ui-scale)`. A new fixed `px` width or icon
+size will look undersized on a 4K/5K screen and break Auto.
+
+**29. `setMinSize` is not free while a window is fullscreen.** The settings
+store notifies on every change, including `leftTab`; applying the native minimum
+size there moved a maximized/fullscreen window when a rail tab was clicked.
+`uiScale.ts` now calls `setMinSize` only when the resolved scale itself changes.
+
 **23. A collapsed rail still owns its grid cells.** `.editor` is five
 columns (left, handle, canvas, handle, right); auto-placement assigns children
 in order. Rendering nothing for a collapsed rail or its handle moves the canvas

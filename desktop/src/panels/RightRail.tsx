@@ -39,11 +39,11 @@ import { CurveEditor } from './CurveEditor';
 import { unsupportedReason } from './gate';
 import { host, HostCallError } from '../host/client';
 
-export function RightRail() {
+export function RightRail({ collapsed = false }: { collapsed?: boolean }) {
   const tab = useSettings((s) => s.parametersTab);
   const edited = useSession((s) => s.sidecar.adjustments.enabled && !isNeutral(s.sidecar.adjustments));
   return (
-    <aside className="rail right" data-testid="right-rail">
+    <aside className={'rail right' + (collapsed ? ' collapsed' : '')} aria-hidden={collapsed || undefined} data-testid="right-rail">
       <div className="rail-header">{t('railParameters')}</div>
       <SegmentedSwitch
         value={tab}
@@ -55,21 +55,23 @@ export function RightRail() {
       />
       <div className="hairline" />
       <div className="rail-scroll">
-        {tab === 'preDev' ? (
-          <>
-            <LatitudeSection />
-            <CameraSection />
-            <FilmFormatSection />
-            <ScenePlacementSection />
-          </>
-        ) : (
-          <>
-            <WhiteBalanceSection />
-            <ExposureSection />
-            <CurveSection />
-            <ColorBalanceSection />
-          </>
-        )}
+        <div className="rail-content" key={tab}>
+          {tab === 'preDev' ? (
+            <>
+              <LatitudeSection />
+              <CameraSection />
+              <FilmFormatSection />
+              <ScenePlacementSection />
+            </>
+          ) : (
+            <>
+              <WhiteBalanceSection />
+              <ExposureSection />
+              <CurveSection />
+              <ColorBalanceSection />
+            </>
+          )}
+        </div>
       </div>
     </aside>
   );

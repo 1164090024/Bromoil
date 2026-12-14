@@ -9,7 +9,8 @@ import { t, tz } from '../i18n';
 import { host, type GpuDevice } from '../host/client';
 import { platform, type AppPaths } from '../platform';
 import { recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
-import { INTERFACE_SCALES, PREVIEW_EDGES, settingsStore, useSettings, SETTINGS_DEFAULT } from '../state/settings';
+import { INTERFACE_SCALE_OPTIONS, PREVIEW_EDGES, settingsStore, useSettings, SETTINGS_DEFAULT, type InterfaceScale } from '../state/settings';
+import { useUiScale } from '../state/uiScale';
 import { featureGate } from '@shared/params';
 
 function Frame({ open, onClose, title, children, actions, testId }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode; actions?: React.ReactNode; testId?: string }) {
@@ -38,6 +39,7 @@ export function SettingsDialog() {
   const open = useSession((s) => s.settingsOpen);
   const page = useSettings((s) => s.settingsPage);
   const st = useSettings((s) => s);
+  const scale = useUiScale();
   const hello = useSession((s) => s.hello);
   const hostState = useSession((s) => s.hostState);
   const gate = useSessionGate();
@@ -94,12 +96,21 @@ export function SettingsDialog() {
             </div>
             <div className="settings-group">
               <h3>{t('setInterface')}</h3>
-              <PillMenu label={t('setScale')} value={st.interfaceScale} options={INTERFACE_SCALES.map((s) => ({ value: s, label: `${s} %` }))} onChange={(v) => set('interfaceScale', v)} />
+              <PillMenu
+                label={t('setScale')}
+                value={st.interfaceScale}
+                options={INTERFACE_SCALE_OPTIONS.map((s) => ({
+                  value: s,
+                  label: s === 'auto' ? tz(`Auto (${Math.round(scale * 100)} %)`, `自动（${Math.round(scale * 100)}%）`) : `${s} %`,
+                }))}
+                onChange={(v) => set('interfaceScale', v as InterfaceScale)}
+              />
+              <div className="caption">{t('setScaleCaption')}</div>
               <div className="row">
                 <button
                   className="btn"
                   onClick={() => {
-                    for (const k of ['leftCollapsed', 'rightCollapsed', 'filmstripCollapsed', 'leftWidth', 'rightWidth', 'filmstripHeight', 'leftTab', 'collapsedSections'] as const) set(k, SETTINGS_DEFAULT[k] as never);
+                    for (const k of ['interfaceScale', 'leftCollapsed', 'rightCollapsed', 'filmstripCollapsed', 'leftWidth', 'rightWidth', 'filmstripHeight', 'leftTab', 'collapsedSections'] as const) set(k, SETTINGS_DEFAULT[k] as never);
                   }}
                 >
                   {t('setResetLayout')}

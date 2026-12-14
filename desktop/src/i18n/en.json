@@ -250,7 +250,7 @@
  "setResetLayout": "Reset All Layout",
  "setResetLayoutCaption": "Panel widths, section heights and which sections are open, back to the drawing.",
  "setScale": "Scale",
- "setScaleCaption": "Scales type across the editor, Settings and Export. Changes apply immediately.",
+ "setScaleCaption": "Auto targets a physical size for 4K and 5K displays; manual values scale the whole chrome.",
  "setTabAgents": "Agents",
  "setTabDiagnostics": "Diagnostics",
  "setTabGeneral": "General",

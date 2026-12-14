@@ -43,14 +43,31 @@ export interface CatalogPhoto {
   rating: number;
   flag: string;
   missing: boolean;
+  thumb: boolean;
+}
+
+export interface CatalogCollection {
+  id: number;
+  name: string;
+  created_at: number;
+  photos: number;
+}
+
+/** Distinct EXIF values for the catalog's filter menus. */
+export interface CatalogFacets {
+  makes: string[];
+  lenses: string[];
 }
 
 export interface CatalogQuery {
   root?: number | null;
+  collection?: number | null;
   dir?: string | null;
   search?: string;
   min_rating?: number;
   flag?: string;
+  /** Only rows whose file has disappeared. */
+  missing?: boolean;
   make?: string;
   model?: string;
   lens?: string;
@@ -62,12 +79,14 @@ export interface CatalogQuery {
 }
 
 export interface CatalogScanEvent {
-  phase: 'start' | 'scan' | 'root-done' | 'done' | 'error';
+  phase: 'start' | 'scan' | 'enrich' | 'root-done' | 'done' | 'error';
   root?: number;
   scanned?: number;
   added?: number;
   updated?: number;
   missing?: number;
+  enriched?: number;
+  total?: number;
   message?: string;
 }
 
@@ -91,11 +110,23 @@ export interface Platform {
   storeRead(area: string, name: string): Promise<unknown | null>;
   storeWrite(area: string, name: string, value: unknown): Promise<void>;
   catalogRoots(): Promise<CatalogRoot[]>;
+  catalogFacets(): Promise<CatalogFacets>;
+  catalogCollections(): Promise<CatalogCollection[]>;
+  catalogCreateCollection(name: string): Promise<number>;
+  catalogDeleteCollection(id: number): Promise<void>;
+  catalogCollectionAdd(id: number, photos: number[]): Promise<number>;
+  catalogCollectionRemove(id: number, photos: number[]): Promise<number>;
   catalogAddRoot(path: string): Promise<number>;
   catalogRemoveRoot(id: number): Promise<void>;
+  /** Point a missing row at the file's new path; returns the surviving id. */
+  catalogRelink(id: number, path: string): Promise<number>;
+  catalogRemovePhoto(id: number): Promise<void>;
+  catalogRemoveMissing(rootId?: number): Promise<number>;
   catalogScan(rootId?: number): Promise<void>;
   catalogQuery(query: CatalogQuery): Promise<{ photos: CatalogPhoto[]; total: number }>;
   catalogSetMarks(paths: string[], rating?: number, flag?: string): Promise<number>;
+  catalogThumb(id: number): Promise<ArrayBuffer>;
+  catalogStoreThumb(id: number, format: string, dataB64: string): Promise<string>;
   catalogMarks(paths: string[]): Promise<Record<string, { rating: number; flag: string }>>;
   onCatalogScan(cb: (event: CatalogScanEvent) => void): () => void;
   takeLaunchPaths(): Promise<string[]>;

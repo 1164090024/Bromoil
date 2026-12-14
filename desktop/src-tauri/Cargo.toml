@@ -28,6 +28,8 @@ sha2 = "0.10"
 log = "0.4"
 rusqlite = { version = "0.32", features = ["bundled"] }
 walkdir = "2"
+kamadak-exif = "0.5"
+base64 = "0.22"
 
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 tauri-plugin-single-instance = "2"

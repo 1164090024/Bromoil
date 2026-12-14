@@ -38,10 +38,33 @@ export function browserPlatform(): Platform {
     async catalogRoots() {
       return [];
     },
+    async catalogFacets() {
+      return { makes: [], lenses: [] };
+    },
+    async catalogCollections() {
+      return [];
+    },
+    async catalogCreateCollection() {
+      return 0;
+    },
+    async catalogDeleteCollection() {},
+    async catalogCollectionAdd() {
+      return 0;
+    },
+    async catalogCollectionRemove() {
+      return 0;
+    },
     async catalogAddRoot() {
       return 0;
     },
     async catalogRemoveRoot() {},
+    async catalogRelink() {
+      return 0;
+    },
+    async catalogRemovePhoto() {},
+    async catalogRemoveMissing() {
+      return 0;
+    },
     async catalogScan() {},
     async catalogQuery() {
       return { photos: [], total: 0 };
@@ -51,6 +74,12 @@ export function browserPlatform(): Platform {
     },
     async catalogMarks() {
       return {};
+    },
+    async catalogThumb() {
+      return new ArrayBuffer(0);
+    },
+    async catalogStoreThumb() {
+      return '';
     },
     onCatalogScan() {
       return () => {};

@@ -11,6 +11,7 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { clamp } from '@shared/params';
 import { settingsStore, useSettings } from '../state/settings';
+import { useUiScale } from '../state/uiScale';
 import { beginGesture, endGesture, noteEdit } from '../state/session';
 import { Disclosure, Ellipsis, Reset } from './icons';
 
@@ -31,8 +32,9 @@ export interface SectionProps {
 
 export function Section({ id, title, children, trailing, onReset, resetHelp, resetEnabled = true, menu, unsupported }: SectionProps) {
   const collapsed = useSettings((s) => !!s.collapsedSections[id]);
+  const scale = useUiScale();
   return (
-    <section className={'section' + (unsupported ? ' unsupported' : '')} data-section={id}>
+    <section className={'section' + (unsupported ? ' unsupported' : '') + (collapsed ? ' collapsed' : '')} data-section={id}>
       <div className="section-header">
         <button className={'disclosure' + (collapsed ? ' closed' : '')} onClick={() => settingsStore.getState().toggleSection(id)} aria-label={title}>
           <Disclosure />
@@ -44,7 +46,7 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
         {onReset && (
           <button
             className="icon-btn"
-            style={{ width: 18, height: 18 }}
+            style={{ width: 18 * scale, height: 18 * scale }}
             title={resetHelp}
             disabled={!resetEnabled || !!unsupported}
             onClick={() => {
@@ -58,7 +60,7 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
         {menu && menu.length > 0 && (
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
-              <button className="icon-btn" style={{ width: 22, height: 18 }} aria-label="More" disabled={!!unsupported}>
+              <button className="icon-btn" style={{ width: 22 * scale, height: 18 * scale }} aria-label="More" disabled={!!unsupported}>
                 <Ellipsis />
               </button>
             </DropdownMenu.Trigger>
@@ -83,12 +85,18 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
           </DropdownMenu.Root>
         )}
       </div>
-      {unsupported && !collapsed && <div className="unsupported-note" title={unsupported}>{unsupported}</div>}
-      {!collapsed && (
-        <div className="section-body" title={unsupported ?? undefined} aria-disabled={!!unsupported}>
-          {children}
+      <div className={'section-clip' + (collapsed ? ' collapsed' : '')}>
+        <div className="section-clip-inner">
+          {unsupported && !collapsed && (
+            <div className="unsupported-note" title={unsupported}>
+              {unsupported}
+            </div>
+          )}
+          <div className="section-body" title={unsupported ?? undefined} aria-disabled={!!unsupported}>
+            {children}
+          </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }

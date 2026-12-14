@@ -15,8 +15,9 @@ import { thumbnailGeometryPlan } from '@shared/surfaces';
 import { t, tz } from '../i18n';
 import { markOf, visibleFrames } from '@shared/library';
 import { useSettings } from '../state/settings';
+import { useUiScale } from '../state/uiScale';
 
-export function Filmstrip() {
+export function Filmstrip({ collapsed = false }: { collapsed?: boolean }) {
   const frames = useSession((s) => s.frames);
   const marks = useSession((s) => s.marks);
   const selection = useSession((s) => s.selection);
@@ -27,6 +28,8 @@ export function Filmstrip() {
   const minRating = useSettings((s) => s.minRating);
   const flagFilter = useSettings((s) => s.flagFilter);
   const sortOrder = useSettings((s) => s.sortOrder);
+  const scale = useUiScale();
+  const cellHeight = CELL_H * scale;
   const shown = visibleFrames(frames, marks, { minRating, flag: flagFilter, sort: sortOrder });
   useSyncExternalStore(
     (cb) => thumbs.onChange(cb),
@@ -38,7 +41,7 @@ export function Filmstrip() {
     el?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selection]);
   return (
-    <div className="filmstrip" data-testid="filmstrip">
+    <div className={'filmstrip' + (collapsed ? ' collapsed' : '')} aria-hidden={collapsed || undefined} data-testid="filmstrip">
       <button className="strip-chevron" onClick={() => selectRelative(-1)} disabled={batch} aria-label="Previous">
         <ChevronLeft />
       </button>
@@ -57,7 +60,7 @@ export function Filmstrip() {
               title={f.name}
               data-path={f.path}
             >
-              <Thumb path={f.path} geometry={f.path === selection ? live : (saved[f.path] ?? GEOMETRY_DEFAULT)} />
+              <Thumb path={f.path} geometry={f.path === selection ? live : (saved[f.path] ?? GEOMETRY_DEFAULT)} height={cellHeight} />
               {(mark.rating > 0 || mark.flag !== 'none') && (
                 <span className="thumb-mark" aria-label={tz('Rating and flag', '评分与旗标')}>
                   {mark.flag === 'pick' && <span className="thumb-flag pick">●</span>}
@@ -87,6 +90,7 @@ export function Thumb({ path, geometry, height = CELL_H }: { path: string; geome
   const url = thumbs.get(path);
   const ref = useRef<HTMLCanvasElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     if (!url) return;
     const i = new Image();
@@ -115,7 +119,10 @@ export function Thumb({ path, geometry, height = CELL_H }: { path: string; geome
       ctx.closePath();
       ctx.fill('evenodd');
     }
+    // The first draw settles the cell in; later redraws (crop, rotation) are
+    // immediate and must not flash the thumbnail again.
+    setShown(true);
   }, [img, geometry, height]);
   if (!url) return <div className="placeholder" />;
-  return <canvas ref={ref} />;
+  return <canvas ref={ref} className={'thumb-canvas' + (shown ? ' shown' : '')} />;
 }

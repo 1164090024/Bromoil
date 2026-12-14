@@ -58,6 +58,36 @@ describe('workspace settings', () => {
     expect([s.minRating, s.flagFilter, s.sortOrder]).toEqual([5, 'all', 'name']);
   });
 
+  it('keeps old numeric interface scales and falls back to Auto', () => {
+    expect(loadSettings(memory({ [KEY]: JSON.stringify({ interfaceScale: 130 }) })).interfaceScale).toBe(130);
+    expect(loadSettings(memory({ [KEY]: JSON.stringify({ interfaceScale: 175 }) })).interfaceScale).toBe(175);
+    expect(loadSettings(memory({ [KEY]: JSON.stringify({ interfaceScale: 999 }) })).interfaceScale).toBe('auto');
+    expect(loadSettings(memory({ [KEY]: JSON.stringify({ interfaceScale: 'auto' }) })).interfaceScale).toBe('auto');
+  });
+
+  it('keeps the catalog view separate and cleans the recent folders', () => {
+    const s = loadSettings(
+      memory({
+        [KEY]: JSON.stringify({
+          libraryMinRating: 9,
+          libraryFlag: 'maybe',
+          librarySort: 'sideways',
+          recentFolders: ['D:\\roll', 'D:\\roll', '', 4, 'D:\\other'],
+        }),
+      }),
+    );
+    expect([s.libraryMinRating, s.libraryFlag, s.librarySort, s.recentFolders]).toEqual([
+      5,
+      'all',
+      'name',
+      ['D:\\roll', 'D:\\other'],
+    ]);
+    const kept = loadSettings(
+      memory({ [KEY]: JSON.stringify({ libraryMinRating: 3, libraryFlag: 'pick', librarySort: 'added', recentFolders: ['D:\\roll'] }) }),
+    );
+    expect([kept.libraryMinRating, kept.libraryFlag, kept.librarySort, kept.recentFolders]).toEqual([3, 'pick', 'added', ['D:\\roll']]);
+  });
+
   it('persists a width and a section fold', async () => {
     const storage = memory();
     const store = createSettingsStore(storage);

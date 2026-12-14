@@ -42,10 +42,10 @@ import { MasksPanel } from './MasksPanel';
 import { PresetsPanel } from './PresetsPanel';
 import { unsupportedReason } from './gate';
 
-export function LeftRail() {
+export function LeftRail({ collapsed = false }: { collapsed?: boolean }) {
   const tab = useSettings((s) => s.leftTab);
   return (
-    <aside className="rail left" data-testid="left-rail">
+    <aside className={'rail left' + (collapsed ? ' collapsed' : '')} aria-hidden={collapsed || undefined} data-testid="left-rail">
       <div className="rail-header">{tz('Darkroom', '暗房')}</div>
       <div className="rail-tabs" role="tablist" aria-label={tz('Darkroom sections', '暗房面板')}>
         {(
@@ -71,25 +71,27 @@ export function LeftRail() {
       </div>
       <div className="hairline" />
       <div className="rail-scroll">
-        {(tab === 'film' || tab === 'scene' || tab === 'masks') && <NavigatorSection />}
-        {tab === 'film' && (
-          <>
-            <ClipboardSection />
-            <FilmSection />
-            <PrintSection />
-          </>
-        )}
-        {tab === 'scene' && (
-          <>
-            <FilmEdgeSection />
-            <DateBackSection />
-            <CropSection />
-            <EnlargerSection />
-          </>
-        )}
-        {tab === 'masks' && <MasksPanel />}
-        {tab === 'presets' && <PresetsPanel />}
-        {tab === 'history' && <HistoryPanel />}
+        <div className="rail-content" key={tab}>
+          {(tab === 'film' || tab === 'scene' || tab === 'masks') && <NavigatorSection />}
+          {tab === 'film' && (
+            <>
+              <ClipboardSection />
+              <FilmSection />
+              <PrintSection />
+            </>
+          )}
+          {tab === 'scene' && (
+            <>
+              <FilmEdgeSection />
+              <DateBackSection />
+              <CropSection />
+              <EnlargerSection />
+            </>
+          )}
+          {tab === 'masks' && <MasksPanel />}
+          {tab === 'presets' && <PresetsPanel />}
+          {tab === 'history' && <HistoryPanel />}
+        </div>
       </div>
     </aside>
   );

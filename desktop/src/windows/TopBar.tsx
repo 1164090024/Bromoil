@@ -1,4 +1,4 @@
-// TopBar.tsx — the canvas's own bar, in three groups:
+// TopBar.tsx — the Develop window's bar, in three groups:
 //   file    ◧ · open · export
 //   tools   select · crop
 //   view    original (hold) · before/after · zoom % · zoom out/in
@@ -11,6 +11,7 @@ import { BeforeAfter, ClipWarning, Crop, Cursor, Export, Import, SidebarLeft, Si
 import { t, tz } from '../i18n';
 import { currentFitZoom, setOriginal, setPages, setTool, solveNow, toggleCompare, useSession, zoomStep, zoomTo, zoomToFit } from '../state/session';
 import { settingsStore, useSettings } from '../state/settings';
+import { useUiScale } from '../state/uiScale';
 import { openDialog } from './actions';
 import { ModuleSwitch } from './ModuleSwitch';
 
@@ -28,6 +29,7 @@ export function TopBar() {
   const zoomLocked = tool === 'crop';
   const fitZoom = useSession((s) => s.fitZoom);
   const pct = Math.round((view.fit ? fitZoom : view.zoom) * 100);
+  const scale = useUiScale();
 
   return (
     <div className="topbar" data-testid="topbar">
@@ -60,7 +62,7 @@ export function TopBar() {
       <button className={'action-pill' + (original ? ' active' : '')} disabled={!selection} onClick={() => setOriginal(!original)} title={tz('Show the camera’s own rendering, before any film simulation (Space, while held).', '显示相机自身的渲染，未经胶片模拟（按住空格键）。')}>
         {t('actionOriginal')}
       </button>
-      <button className={'icon-btn' + (comparing ? ' active' : '')} style={{ width: 34 }} disabled={!selection} onClick={toggleCompare} title={t('helpBeforeAfter') + ' (Y)'}>
+      <button className={'icon-btn' + (comparing ? ' active' : '')} style={{ width: 34 * scale }} disabled={!selection} onClick={toggleCompare} title={t('helpBeforeAfter') + ' (Y)'}>
         <BeforeAfter />
       </button>
       <button

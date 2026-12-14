@@ -9,10 +9,12 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { useStore } from 'zustand';
 import type { LanguageSetting } from '../i18n';
 import type { SideUnit } from '@shared/params';
-import { type MarkFlag, type SortOrder, SORT_ORDERS } from '@shared/library';
+import { type CatalogSort, type MarkFlag, type SortOrder, CATALOG_SORTS, SORT_ORDERS } from '@shared/library';
 
-export type InterfaceScale = 100 | 115 | 130;
-export const INTERFACE_SCALES: InterfaceScale[] = [100, 115, 130];
+export type ManualInterfaceScale = 100 | 115 | 130 | 150 | 175 | 200;
+export type InterfaceScale = 'auto' | ManualInterfaceScale;
+export const INTERFACE_SCALES: ManualInterfaceScale[] = [100, 115, 130, 150, 175, 200];
+export const INTERFACE_SCALE_OPTIONS: InterfaceScale[] = ['auto', ...INTERFACE_SCALES];
 export const PREVIEW_EDGES = [3840, 2560, 1920, 1080] as const;
 
 /** What the left rail shows under its navigator. */
@@ -51,10 +53,18 @@ export interface Settings {
   cropGrid: CropGrid;
   /** Mark clipped highlights (red) and shadows (blue) on the canvas. */
   clipWarn: boolean;
+  /** The module the app opens in: the catalog or the darkroom. */
+  module: 'develop' | 'library';
   /** Filmstrip view: stars, flags and order. */
   minRating: number;
   flagFilter: MarkFlag | 'all';
   sortOrder: SortOrder;
+  /** Catalog view: the same three filters, kept apart from the filmstrip's. */
+  libraryMinRating: number;
+  libraryFlag: MarkFlag | 'all';
+  librarySort: CatalogSort;
+  /** Folders the app has opened, newest first; the catalog can re-add them. */
+  recentFolders: string[];
   collapsedSections: Record<string, boolean>;
   lastFolder: string | null;
   settingsPage: 'general' | 'rendering' | 'diagnostics';
@@ -62,7 +72,7 @@ export interface Settings {
 
 export const SETTINGS_DEFAULT: Settings = {
   language: 'system',
-  interfaceScale: 115,
+  interfaceScale: 'auto',
   previewLongEdge: 2560,
   sideUnit: 'mm',
   decoupleEffects: false,
@@ -79,9 +89,14 @@ export const SETTINGS_DEFAULT: Settings = {
   leftTab: 'film',
   cropGrid: 'thirds',
   clipWarn: false,
+  module: 'develop',
   minRating: 0,
   flagFilter: 'all',
   sortOrder: 'name',
+  libraryMinRating: 0,
+  libraryFlag: 'all',
+  librarySort: 'name',
+  recentFolders: [],
   collapsedSections: {},
   lastFolder: null,
   settingsPage: 'general',
@@ -101,7 +116,12 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
       if (v !== undefined && (typeof v === typeof d || d === null)) out[k] = v;
     }
     const s = out as unknown as Settings;
-    if (!INTERFACE_SCALES.includes(s.interfaceScale)) s.interfaceScale = SETTINGS_DEFAULT.interfaceScale;
+    const rawScale = o.interfaceScale;
+    if (rawScale === 'auto' || (typeof rawScale === 'number' && INTERFACE_SCALES.includes(rawScale as ManualInterfaceScale))) {
+      s.interfaceScale = rawScale as InterfaceScale;
+    } else {
+      s.interfaceScale = SETTINGS_DEFAULT.interfaceScale;
+    }
     if (!(PREVIEW_EDGES as readonly number[]).includes(s.previewLongEdge)) s.previewLongEdge = SETTINGS_DEFAULT.previewLongEdge;
     if (s.renderDevice !== null && (typeof s.renderDevice !== 'number' || s.renderDevice < 0)) s.renderDevice = null;
     s.leftWidth = clampTo(s.leftWidth, LEFT_WIDTH, SETTINGS_DEFAULT.leftWidth);
@@ -112,6 +132,12 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
     s.minRating = clampTo(s.minRating, [0, 5], SETTINGS_DEFAULT.minRating);
     if (!['all', 'none', 'pick', 'reject'].includes(s.flagFilter)) s.flagFilter = SETTINGS_DEFAULT.flagFilter;
     if (!SORT_ORDERS.includes(s.sortOrder)) s.sortOrder = SETTINGS_DEFAULT.sortOrder;
+    s.libraryMinRating = clampTo(s.libraryMinRating, [0, 5], SETTINGS_DEFAULT.libraryMinRating);
+    if (!['all', 'none', 'pick', 'reject'].includes(s.libraryFlag)) s.libraryFlag = SETTINGS_DEFAULT.libraryFlag;
+    if (!CATALOG_SORTS.includes(s.librarySort)) s.librarySort = SETTINGS_DEFAULT.librarySort;
+    if (!Array.isArray(s.recentFolders)) s.recentFolders = [];
+    s.recentFolders = [...new Set(s.recentFolders.filter((p): p is string => typeof p === 'string' && p.trim() !== ''))].slice(0, 8);
+    if (s.module !== 'develop' && s.module !== 'library') s.module = SETTINGS_DEFAULT.module;
     return s;
   } catch {
     return SETTINGS_DEFAULT;

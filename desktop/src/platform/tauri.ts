@@ -1,4 +1,4 @@
-import type { CatalogPhoto, CatalogRoot, CatalogScanEvent } from './index';
+import type { CatalogCollection, CatalogPhoto, CatalogRoot, CatalogScanEvent } from './index';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
@@ -18,12 +18,23 @@ export function tauriPlatform(): Platform {
     sidecarPath: (image) => invoke<string>('sidecar_path', { image }),
     storeRead: (area, name) => invoke<unknown | null>('store_read', { area, name }),
   catalogRoots: () => invoke<CatalogRoot[]>('catalog_roots'),
+  catalogFacets: () => invoke<{ makes: string[]; lenses: string[] }>('catalog_facets'),
+  catalogCollections: () => invoke<CatalogCollection[]>('catalog_collections'),
+  catalogCreateCollection: (name) => invoke<number>('catalog_create_collection', { name }),
+  catalogDeleteCollection: (id) => invoke<void>('catalog_delete_collection', { id }),
+  catalogCollectionAdd: (id, photos) => invoke<number>('catalog_collection_add', { id, photos }),
+  catalogCollectionRemove: (id, photos) => invoke<number>('catalog_collection_remove', { id, photos }),
   catalogAddRoot: (path) => invoke<number>('catalog_add_root', { path }),
   catalogRemoveRoot: (id) => invoke<void>('catalog_remove_root', { id }),
+  catalogRelink: (id, path) => invoke<number>('catalog_relink', { id, path }),
+  catalogRemovePhoto: (id) => invoke<void>('catalog_remove_photo', { id }),
+  catalogRemoveMissing: (root_id) => invoke<number>('catalog_remove_missing', { rootId: root_id ?? null }),
   catalogScan: (root_id) => invoke<void>('catalog_scan', { rootId: root_id ?? null }),
   catalogQuery: (query) => invoke<{ photos: CatalogPhoto[]; total: number }>('catalog_query', { query }),
   catalogSetMarks: (paths, rating, flag) => invoke<number>('catalog_set_marks', { paths, rating: rating ?? null, flag: flag ?? null }),
   catalogMarks: (paths) => invoke<Record<string, { rating: number; flag: string }>>('catalog_marks', { paths }),
+  catalogThumb: (id) => invoke<ArrayBuffer>('catalog_thumb', { id }),
+  catalogStoreThumb: (id, format, dataB64) => invoke<string>('catalog_store_thumb', { id, format, dataB64 }),
   onCatalogScan: (cb) => {
     let un: (() => void) | null = null;
     void listen<CatalogScanEvent>('catalog-scan', (e) => cb(e.payload)).then((f) => {

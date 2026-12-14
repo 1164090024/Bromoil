@@ -47,6 +47,7 @@ import {
 import { HistogramOverlay, histogramOf, type Histogram } from './histogram';
 import { publishOutput } from './output';
 import { useSettings, type CropGrid } from '../state/settings';
+import { useUiScale } from '../state/uiScale';
 import { useI18n } from '../i18n';
 
 // Matches --ground (#050506): the space around the print in the Linear palette.
@@ -112,6 +113,7 @@ export function Canvas() {
   const badge = useSession((s) => s.badge);
   const cropGrid = useSettings((s) => s.cropGrid);
   const clipWarn = useSettings((s) => s.clipWarn);
+  const uiScale = useUiScale();
   const picking = useSession((s) => s.pickingWB);
   const masks = useSession((s) => s.sidecar.masks);
   const selectedMask = useSession((s) => s.selectedMask);
@@ -447,8 +449,8 @@ export function Canvas() {
       <canvas ref={canvas} className="canvas-gl" />
       {glError && <div className="canvas-message">{tz('This display cannot draw the picture (WebGL2): ', '此显示无法绘制画面（WebGL2）：') + glError}</div>}
       {!selection && !glError && <div className="canvas-message">{tz('Open a folder or drop photographs here (Ctrl+O).', '打开文件夹或把照片拖到这里（Ctrl+O）。')}</div>}
-      {layout && mask && !cropping && <MasksOverlay layout={layout} mask={mask} dpr={size.dpr} />}
-      {layout && cropping && <CropOverlay layout={layout} geometry={geometry} dpr={size.dpr} grid={cropGrid} />}
+      {layout && mask && !cropping && <MasksOverlay layout={layout} mask={mask} dpr={size.dpr} scale={uiScale} />}
+      {layout && cropping && <CropOverlay layout={layout} geometry={geometry} dpr={size.dpr} grid={cropGrid} scale={uiScale} />}
       {layout && comparing && !cropping && (
         <div
           className="compare-line"
@@ -465,9 +467,9 @@ export function Canvas() {
         </div>
       )}
       <div className="canvas-corner">
-        {histogram && <HistogramOverlay h={histogram} />}
+        {histogram && <HistogramOverlay h={histogram} width={150 * uiScale} height={44 * uiScale} />}
         {badge && selection && (
-          <span className={'tier-badge ' + badge} data-testid="tier-badge" title={badge === 'full' ? tz('The frame at its own resolution', '照片自身分辨率') : tz('Preview resolution — the frame’s own is on its way', '预览分辨率——全尺寸正在渲染')}>
+          <span key={badge} className={'tier-badge ' + badge} data-testid="tier-badge" title={badge === 'full' ? tz('The frame at its own resolution', '照片自身分辨率') : tz('Preview resolution — the frame’s own is on its way', '预览分辨率——全尺寸正在渲染')}>
             {badge === 'full' ? 'full' : 'preview'}
           </span>
         )}
@@ -539,7 +541,7 @@ function dragMask(masks: MaskLayer[], id: string, handle: string, src: Point): M
   return changed ? next : null;
 }
 
-function MasksOverlay({ layout, mask, dpr }: { layout: Layout; mask: MaskLayer; dpr: number }) {
+function MasksOverlay({ layout, mask, dpr, scale = 1 }: { layout: Layout; mask: MaskLayer; dpr: number; scale?: number }) {
   const at = viewOf(layout, dpr);
   const handles = handlesOf(mask, layout, dpr);
   let shape;
@@ -572,9 +574,9 @@ function MasksOverlay({ layout, mask, dpr }: { layout: Layout; mask: MaskLayer; 
     <svg className="mask-overlay" width="100%" height="100%" aria-hidden="true">
       {shape}
       {handles.map((h) => (
-        <circle key={h.id} cx={h.x} cy={h.y} r={4} fill="var(--selection-frame)" stroke="var(--accent)" strokeWidth={1.2} />
+        <circle key={h.id} cx={h.x} cy={h.y} r={4 * scale} fill="var(--selection-frame)" stroke="var(--accent)" strokeWidth={1.2} />
       ))}
-      {mask.invert && <text x={handles[0]!.x + 8} y={handles[0]!.y - 8} fill="var(--accent)" fontSize={10}>invert</text>}
+      {mask.invert && <text x={handles[0]!.x + 8 * scale} y={handles[0]!.y - 8 * scale} fill="var(--accent)" fontSize={10 * scale}>invert</text>}
     </svg>
   );
 }
@@ -591,7 +593,7 @@ export function isTyping(t: EventTarget | null): boolean {
   return false;
 }
 
-function CropOverlay({ layout, geometry, dpr, grid }: { layout: Layout; geometry: Geometry; dpr: number; grid: CropGrid }) {
+function CropOverlay({ layout, geometry, dpr, grid, scale = 1 }: { layout: Layout; geometry: Geometry; dpr: number; grid: CropGrid; scale?: number }) {
   const toView = (s: Point) => {
     const o = outputPoint(layout.display, s, layout.native);
     return { x: (layout.offset.x + o.x * layout.outSize.width) / dpr, y: (layout.offset.y + o.y * layout.outSize.height) / dpr };
@@ -615,8 +617,8 @@ function CropOverlay({ layout, geometry, dpr, grid }: { layout: Layout; geometry
         const pos = handlePosition(h);
         const p = at(pos.x, pos.y);
         const horiz = pos.y !== 0.5 && !isCorner(h);
-        const w = isCorner(h) ? 11 : horiz ? 22 : 4;
-        const hh = isCorner(h) ? 11 : horiz ? 4 : 22;
+        const w = (isCorner(h) ? 11 : horiz ? 22 : 4) * scale;
+        const hh = (isCorner(h) ? 11 : horiz ? 4 : 22) * scale;
         return <rect key={h} x={p.x - w / 2} y={p.y - hh / 2} width={w} height={hh} fill="var(--selection-frame)" />;
       })}
     </svg>

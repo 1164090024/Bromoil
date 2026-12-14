@@ -4,11 +4,13 @@
 import { Reset } from '../controls/icons';
 import { tz } from '../i18n';
 import { clearHistory, jumpTo, useSession } from '../state/session';
+import { useUiScale } from '../state/uiScale';
 
 export function HistoryPanel() {
   const history = useSession((s) => s.history);
   const index = useSession((s) => s.historyIndex);
   const selection = useSession((s) => s.selection);
+  const scale = useUiScale();
   if (!selection || history.length === 0) {
     return <p className="rail-empty">{tz('Open a frame to keep a history of its edits.', '打开一张照片后记录编辑历史。')}</p>;
   }
@@ -18,7 +20,7 @@ export function HistoryPanel() {
         <span className="panel-title">{tz('History', '历史')}</span>
         <button
           className="icon-btn"
-          style={{ width: 20, height: 18 }}
+          style={{ width: 20 * scale, height: 18 * scale }}
           title={tz('Clear the history', '清除历史')}
           disabled={history.length <= 1}
           onClick={clearHistory}

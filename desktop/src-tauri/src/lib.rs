@@ -104,8 +104,53 @@ fn catalog_add_root(app: AppHandle, state: State<'_, AppState>, path: String) ->
 }
 
 #[tauri::command]
+fn catalog_facets(state: State<'_, AppState>) -> Result<Value, String> {
+    state.catalog.facets()
+}
+
+#[tauri::command]
+fn catalog_collections(state: State<'_, AppState>) -> Result<Vec<catalog::CollectionRow>, String> {
+    state.catalog.collections()
+}
+
+#[tauri::command]
+fn catalog_create_collection(state: State<'_, AppState>, name: String) -> Result<i64, String> {
+    state.catalog.create_collection(&name)
+}
+
+#[tauri::command]
+fn catalog_delete_collection(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.catalog.delete_collection(id)
+}
+
+#[tauri::command]
+fn catalog_collection_add(state: State<'_, AppState>, id: i64, photos: Vec<i64>) -> Result<usize, String> {
+    state.catalog.collection_add(id, &photos)
+}
+
+#[tauri::command]
+fn catalog_collection_remove(state: State<'_, AppState>, id: i64, photos: Vec<i64>) -> Result<usize, String> {
+    state.catalog.collection_remove(id, &photos)
+}
+
+#[tauri::command]
 fn catalog_remove_root(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     state.catalog.remove_root(id)
+}
+
+#[tauri::command]
+fn catalog_relink(state: State<'_, AppState>, id: i64, path: String) -> Result<i64, String> {
+    state.catalog.relink(id, &path)
+}
+
+#[tauri::command]
+fn catalog_remove_photo(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    state.catalog.remove_photo(id)
+}
+
+#[tauri::command]
+fn catalog_remove_missing(state: State<'_, AppState>, root_id: Option<i64>) -> Result<usize, String> {
+    state.catalog.remove_missing(root_id)
 }
 
 #[tauri::command]
@@ -118,6 +163,24 @@ fn catalog_scan(app: AppHandle, state: State<'_, AppState>, root_id: Option<i64>
 fn catalog_query(state: State<'_, AppState>, query: catalog::CatalogQuery) -> Result<Value, String> {
     let (photos, total) = state.catalog.query(&query)?;
     Ok(json!({"photos": photos, "total": total}))
+}
+
+#[tauri::command]
+fn catalog_thumb(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<tauri::ipc::Response, String> {
+    let bytes = state.catalog.thumb_bytes(&app, id)?.unwrap_or_default();
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn catalog_store_thumb(app: AppHandle, state: State<'_, AppState>, id: i64, format: String, data_b64: String) -> Result<String, String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_b64.as_bytes())
+        .map_err(|e| format!("thumbnail: {e}"))?;
+    if bytes.len() > 4 * 1024 * 1024 {
+        return Err("thumbnail is larger than 4 MiB".into());
+    }
+    state.catalog.store_thumb(&app, id, &format, &bytes)
 }
 
 #[tauri::command]
@@ -298,10 +361,21 @@ pub fn run() {
             host_diagnostics,
             host_restart,
             catalog_roots,
+            catalog_facets,
+            catalog_collections,
+            catalog_create_collection,
+            catalog_delete_collection,
+            catalog_collection_add,
+            catalog_collection_remove,
             catalog_add_root,
             catalog_remove_root,
+            catalog_relink,
+            catalog_remove_photo,
+            catalog_remove_missing,
             catalog_scan,
             catalog_query,
+            catalog_thumb,
+            catalog_store_thumb,
             catalog_set_marks,
             catalog_marks,
             list_images,

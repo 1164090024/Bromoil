@@ -11,17 +11,26 @@ import { installKeys } from './windows/keys';
 import { MENU_CHORDS, installMenu } from './windows/menus';
 import { inTauri } from './host/transport';
 import { useSettings } from './state/settings';
+import { applySetting, refreshDensity, refreshUiScale, watchUiScale } from './state/uiScale';
 
 function applySettings() {
   const s = settingsStore.getState();
   setLanguage(s.language);
-  document.documentElement.style.setProperty('--ui-scale', String(s.interfaceScale / 100));
+  applySetting(s.interfaceScale);
 }
 applySettings();
+void refreshUiScale(settingsStore.getState().interfaceScale);
+watchUiScale(() => settingsStore.getState().interfaceScale);
+window.addEventListener('resize', refreshDensity);
 
 let lastLanguage = settingsStore.getState().language;
+let lastScale = settingsStore.getState().interfaceScale;
 settingsStore.subscribe((s) => {
   applySettings();
+  if (s.interfaceScale !== lastScale) {
+    lastScale = s.interfaceScale;
+    void refreshUiScale(s.interfaceScale);
+  }
   if (s.language !== lastLanguage) {
     lastLanguage = s.language;
     if (inTauri()) void installMenu().catch((e) => console.error('menu', e));

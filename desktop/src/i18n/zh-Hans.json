@@ -250,7 +250,7 @@
  "setResetLayout": "重置全部布局",
  "setResetLayoutCaption": "将面板宽度、各部分高度与展开状态恢复为默认。",
  "setScale": "缩放",
- "setScaleCaption": "同步调整主界面、设置与导出页的字体大小；更改立即生效。",
+ "setScaleCaption": "自动按 4K/5K 显示器的物理尺寸计算；手动值会缩放整个界面。",
  "setTabAgents": "智能体",
  "setTabDiagnostics": "诊断",
  "setTabGeneral": "常规",

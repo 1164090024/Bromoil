@@ -14,6 +14,10 @@ export const MARK_DEFAULT: FrameMark = { rating: 0, flag: 'none' };
 export type SortOrder = 'name' | 'date' | 'rating';
 export const SORT_ORDERS: SortOrder[] = ['name', 'date', 'rating'];
 
+/** The catalog adds an insertion order on top of the filmstrip's three. */
+export type CatalogSort = SortOrder | 'added';
+export const CATALOG_SORTS: CatalogSort[] = ['name', 'date', 'rating', 'added'];
+
 export interface LibraryView {
   /** 0 shows every rating; 1..5 hide frames below it. */
   minRating: number;

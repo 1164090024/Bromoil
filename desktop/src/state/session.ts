@@ -130,7 +130,7 @@ export interface SessionState {
 }
 
 const INITIAL: SessionState = {
-  module: 'develop',
+  module: settingsStore.getState().module,
   hostState: { phase: 'starting' },
   hello: null,
   gate: ALL_FEATURES,
@@ -694,7 +694,17 @@ export async function openPaths(paths: string[]) {
   }
 }
 
+/** The catalog's "Recent folders" row: newest first, at most eight. */
+function rememberFolder(folder: string) {
+  const s = settingsStore.getState();
+  const next = [folder, ...s.recentFolders.filter((p) => p !== folder)].slice(0, 8);
+  if (next.length !== s.recentFolders.length || next[0] !== s.recentFolders[0]) {
+    s.set('recentFolders', next);
+  }
+}
+
 async function setLibrary(folder: string, files: FileEntry[]) {
+  rememberFolder(folder);
   await flushSave();
   await closeEngineSession();
   thumbs.reset();
@@ -1130,6 +1140,7 @@ export async function pickWhiteBalanceAt(x: number, y: number) {
 
 export function setModule(module: Module) {
   set({ module });
+  settingsStore.getState().set('module', module);
 }
 
 export function setCursorPixel(p: { r: number; g: number; b: number } | null) {

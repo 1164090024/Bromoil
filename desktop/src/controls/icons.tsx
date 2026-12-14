@@ -1,9 +1,11 @@
 // icons.tsx — the bar's and the rails' glyphs as inline SVG (the Mac uses SF
 // Symbols, which do not exist here; these are drawn to the same shapes).
 
-import type { SVGProps } from 'react';
+import type { CSSProperties, SVGProps } from 'react';
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
+const px = (n: number) => `calc(${n}px * var(--ui-scale))`;
+const scaled = (w: number, h = w): CSSProperties => ({ width: px(w), height: px(h) });
 const base = (size = 16, p: P) => ({
   width: size,
   height: size,
@@ -14,6 +16,7 @@ const base = (size = 16, p: P) => ({
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   ...p,
+  style: { ...scaled(size), ...(p.style as CSSProperties | undefined) },
 });
 
 export const SidebarLeft = ({ size, ...p }: P) => (
@@ -68,7 +71,7 @@ export const ZoomIn = ({ size, ...p }: P) => (
   </svg>
 );
 export const BeforeAfter = ({ size, ...p }: P) => (
-  <svg width={size ?? 25} height={16} viewBox="0 0 25 16" fill="none" stroke="currentColor" strokeWidth={1.2} {...p}>
+  <svg width={size ?? 25} height={16} viewBox="0 0 25 16" fill="none" stroke="currentColor" strokeWidth={1.2} {...p} style={{ ...scaled(size ?? 25, 16), ...(p.style as CSSProperties | undefined) }}>
     <rect x="1" y="1.5" width="23" height="13" rx="1.5" />
     <rect x="12.5" y="1.5" width="11.5" height="13" fill="currentColor" />
   </svg>
@@ -113,7 +116,7 @@ export const ChevronRight = ({ size, ...p }: P) => (
   </svg>
 );
 export const Disclosure = ({ size, ...p }: P) => (
-  <svg width={size ?? 12} height={7} viewBox="0 0 12 7" fill="none" stroke="currentColor" strokeWidth={1.1} {...p}>
+  <svg width={size ?? 12} height={7} viewBox="0 0 12 7" fill="none" stroke="currentColor" strokeWidth={1.1} {...p} style={{ ...scaled(size ?? 12, 7), ...(p.style as CSSProperties | undefined) }}>
     <path d="M1 1h10L6 6z" />
   </svg>
 );
@@ -123,7 +126,7 @@ export const Reset = ({ size, ...p }: P) => (
   </svg>
 );
 export const Ellipsis = ({ size, ...p }: P) => (
-  <svg width={size ?? 14} height={4} viewBox="0 0 14 4" fill="currentColor" {...p}>
+  <svg width={size ?? 14} height={4} viewBox="0 0 14 4" fill="currentColor" {...p} style={{ ...scaled(size ?? 14, 4), ...(p.style as CSSProperties | undefined) }}>
     <circle cx="2" cy="2" r="1.4" />
     <circle cx="7" cy="2" r="1.4" />
     <circle cx="12" cy="2" r="1.4" />
