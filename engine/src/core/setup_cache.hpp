@@ -34,6 +34,7 @@
 #include "blob.hpp"
 #include "cam16.hpp"
 #include "colour.hpp"
+#include "../gpu/gpu.hpp"
 #include "hanatos.hpp"
 #include "minilab.hpp"
 #include "params.hpp"
@@ -63,9 +64,32 @@ public:
                 const SettingsParams& settings, const GamutCompressSpec& compress,
                 const Vec& sensitivity, const Vec*& out, size_t& side, std::string& error);
 
+    // Cached persistent GPU uploads. A pipeline rebuild (any non-LIVE_MUTABLE
+    // slider, or a stock/paper switch) re-derives its baked tables and used to
+    // upload every one of them again -- synchronously, one transfer each. The
+    // inputs are immutable while a pipeline is alive, so keep the device copy
+    // across rebuilds, keyed on the caller's tag plus a digest of the exact
+    // bytes uploaded (so a changed table can never hit a stale entry).
+    //
+    // `gpu_bytes` uploads raw float32 bytes; `gpu_f32` narrows doubles to
+    // float32; `gpu_u32` uploads uint32. Each returns a ref-counted handle
+    // (`BufferRef` copy), so multiple live pipelines may share one buffer.
+    bool gpu_bytes(gpu::Gpu* gpu, const std::string& tag, const void* data,
+                   size_t bytes, gpu::BufferRef& out, std::string& error);
+    bool gpu_f32(gpu::Gpu* gpu, const std::string& tag, const double* data,
+                 size_t count, gpu::BufferRef& out, std::string& error);
+    bool gpu_u32(gpu::Gpu* gpu, const std::string& tag, const uint32_t* data,
+                 size_t count, gpu::BufferRef& out, std::string& error);
+    // Must run before the owning engine deletes its Gpu: a BufferRef releases
+    // through that Gpu in its destructor.
+    void clear_gpu_buffers();
+
     // For `capabilities`, and for anyone wondering whether a slider was slow
     // because of a miss.
-    struct Stats { size_t cam16_entries = 0, lut_entries = 0, hits = 0, misses = 0; };
+    struct Stats {
+        size_t cam16_entries = 0, lut_entries = 0, hits = 0, misses = 0;
+        size_t upload_entries = 0, upload_hits = 0, upload_misses = 0;
+    };
     Stats stats() const;
 
 private:
@@ -80,12 +104,23 @@ private:
         size_t side = 0;
     };
 
+    struct UploadEntry {
+        std::string key;
+        gpu::BufferRef buffer;
+        size_t bytes = 0;
+        uint64_t used = 0;
+    };
+
     MinilabCatalog minilab_;
     std::string cam16_baked_dir_;
     mutable std::mutex lock_;
     std::unordered_map<std::string, Cam16Setup> cam16_;
     std::vector<LutEntry> luts_;      // most recently used first
+    std::vector<UploadEntry> uploads_; // most recently used first
+    size_t upload_bytes_ = 0;
+    uint64_t upload_clock_ = 0;
     mutable size_t hits_ = 0, misses_ = 0;
+    mutable size_t upload_hits_ = 0, upload_misses_ = 0;
 };
 
 }  // namespace spk

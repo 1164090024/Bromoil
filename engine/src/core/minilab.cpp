@@ -1,10 +1,13 @@
 #include "minilab.hpp"
 #include "file_path.hpp"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 
 namespace spk {
 namespace {
@@ -18,6 +21,16 @@ std::string digest(const void* data, size_t count) {
     char result[17];
     std::snprintf(result, sizeof(result), "%016llx", static_cast<unsigned long long>(hash(data, count)));
     return result;
+}
+std::string file_stamp(const std::string& path) {
+    std::error_code ec;
+    const std::filesystem::path p = file_path(path);
+    const auto size = std::filesystem::file_size(p, ec);
+    if (ec) return {};
+    const auto mtime = std::filesystem::last_write_time(p, ec);
+    if (ec) return {};
+    return std::to_string(size) + ":" +
+           std::to_string(static_cast<long long>(mtime.time_since_epoch().count()));
 }
 bool read_bytes(const std::string& path, std::vector<char>& bytes, size_t limit) {
     std::ifstream file(file_path(path), std::ios::binary | std::ios::ate);
@@ -41,9 +54,9 @@ bool MinilabCatalog::init(const std::string& dir, std::string& error) {
     return true;
 }
 
-bool MinilabCatalog::load(const std::string& film, const std::string& paper, const std::string& space,
-                         MinilabTable& table, std::string& error) const {
-    table = {};
+bool MinilabCatalog::acquire(const std::string& film, const std::string& paper, const std::string& space,
+                             std::shared_ptr<const MinilabTable>& out, std::string& error) const {
+    out.reset();
     const Json& pair = index_.at("pairs").at(film + "|" + paper);
     if (pair.is_null()) return true;
     // The calibration's result is paper CMY, independent of the scan's output
@@ -55,6 +68,21 @@ bool MinilabCatalog::load(const std::string& film, const std::string& paper, con
         name.find("..") != std::string::npos || entry.at("side").as_int() != 65) {
         error = "minilab: invalid catalog entry for " + film + " / " + paper;
         return false;
+    }
+    const std::string cache_key = film + "|" + paper + "|" + space + "|" +
+                                  entry.at("hash").as_string() + "|" + name;
+    {
+        std::lock_guard<std::mutex> guard(cache_lock_);
+        for (size_t i = 0; i < cache_.size(); ++i) {
+            if (cache_[i].key != cache_key) continue;
+            bool live = true;
+            for (const auto& [path, stamp] : cache_[i].stamps)
+                if (file_stamp(path) != stamp) { live = false; break; }
+            if (!live) continue;
+            if (i != 0) std::rotate(cache_.begin(), cache_.begin() + long(i), cache_.begin() + long(i) + 1);
+            out = cache_.front().table;
+            return true;
+        }
     }
     // Pin the raw profile files as well as the payload. Runtime controls still
     // operate on the negative; a different material needs a different bake.
@@ -73,13 +101,16 @@ bool MinilabCatalog::load(const std::string& film, const std::string& paper, con
     };
     const Pin pins[2] = {{film, "film_hash", "film_base_hash"},
                          {paper, "paper_hash", "paper_base_hash"}};
+    std::vector<std::pair<std::string, std::string>> stamps;
     for (const Pin& pin : pins) {
+        const std::string profile_path = resources_dir_ + "/profiles/" + pin.stock + ".json";
         std::vector<char> bytes;
-        if (!read_bytes(resources_dir_ + "/profiles/" + pin.stock + ".json", bytes, 4 << 20) ||
+        if (!read_bytes(profile_path, bytes, 4 << 20) ||
             digest(bytes.data(), bytes.size()) != entry.at(pin.hash_key).as_string()) {
             error = "minilab: profile identity changed for " + pin.stock;
             return false;
         }
+        stamps.emplace_back(profile_path, file_stamp(profile_path));
         const Json& want_base = entry.at(pin.base_key);
         if (!want_base.is_string()) continue;
         Json profile;
@@ -93,34 +124,53 @@ bool MinilabCatalog::load(const std::string& film, const std::string& paper, con
             error = "minilab: " + pin.stock + " declares a base hash but is not a derived profile";
             return false;
         }
+        const std::string base_path = resources_dir_ + "/profiles/" + base + ".json";
         std::vector<char> base_bytes;
-        if (!read_bytes(resources_dir_ + "/profiles/" + base + ".json", base_bytes, 4 << 20) ||
+        if (!read_bytes(base_path, base_bytes, 4 << 20) ||
             digest(base_bytes.data(), base_bytes.size()) != want_base.as_string()) {
             error = "minilab: inherited profile identity changed for " + pin.stock + " (" + base + ")";
             return false;
         }
+        stamps.emplace_back(base_path, file_stamp(base_path));
     }
     std::vector<char> bytes;
     constexpr size_t expected = 28 + size_t(65) * 65 * 65 * 3 * sizeof(float);
-    if (!read_bytes(resources_dir_ + "/minilab/" + name, bytes, expected) || bytes.size() != expected ||
+    const std::string table_path = resources_dir_ + "/minilab/" + name;
+    if (!read_bytes(table_path, bytes, expected) || bytes.size() != expected ||
         digest(bytes.data(), bytes.size()) != entry.at("hash").as_string()) {
         error = "minilab: missing, changed or corrupt table " + name;
         return false;
     }
+    stamps.emplace_back(table_path, file_stamp(table_path));
+    auto table = std::make_shared<MinilabTable>();
     float hi[3];
-    std::memcpy(&table.side, bytes.data(), 4);
-    std::memcpy(table.lo, bytes.data() + 4, 12);
+    std::memcpy(&table->side, bytes.data(), 4);
+    std::memcpy(table->lo, bytes.data() + 4, 12);
     std::memcpy(hi, bytes.data() + 16, 12);
-    if (table.side != 65) { error = "minilab: wrong table dimensions"; return false; }
+    if (table->side != 65) { error = "minilab: wrong table dimensions"; return false; }
     for (int c = 0; c < 3; ++c) {
-        if (!std::isfinite(table.lo[c]) || !std::isfinite(hi[c]) || !(hi[c] > table.lo[c])) {
+        if (!std::isfinite(table->lo[c]) || !std::isfinite(hi[c]) || !(hi[c] > table->lo[c])) {
             error = "minilab: invalid log-positive domain"; return false;
         }
-        table.inv_span[c] = 1.0f / (hi[c] - table.lo[c]);
+        table->inv_span[c] = 1.0f / (hi[c] - table->lo[c]);
     }
-    table.values.resize(size_t(table.side) * table.side * table.side * 3);
-    std::memcpy(table.values.data(), bytes.data() + 28, table.values.size() * sizeof(float));
-    for (float v : table.values) if (!std::isfinite(v)) { error = "minilab: nonfinite payload"; return false; }
+    table->values.resize(size_t(table->side) * table->side * table->side * 3);
+    std::memcpy(table->values.data(), bytes.data() + 28, table->values.size() * sizeof(float));
+    for (float v : table->values) if (!std::isfinite(v)) { error = "minilab: nonfinite payload"; return false; }
+    {
+        std::lock_guard<std::mutex> guard(cache_lock_);
+        cache_.insert(cache_.begin(), CacheEntry{cache_key, table, std::move(stamps)});
+        if (cache_.size() > kMaxCachedTables) cache_.pop_back();
+    }
+    out = table;
+    return true;
+}
+
+bool MinilabCatalog::load(const std::string& film, const std::string& paper, const std::string& space,
+                          MinilabTable& table, std::string& error) const {
+    std::shared_ptr<const MinilabTable> shared;
+    if (!acquire(film, paper, space, shared, error)) { table = {}; return false; }
+    table = shared ? *shared : MinilabTable{};
     return true;
 }
 } // namespace spk

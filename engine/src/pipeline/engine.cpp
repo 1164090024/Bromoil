@@ -288,6 +288,16 @@ struct spk_session {
     Progress progress;
 };
 
+// Reset the per-render progress while keeping the optional observer the host
+// installed on the session.
+void reset_progress(spk_session* session) {
+    const ProgressCallback callback = session->progress.callback;
+    void* const user = session->progress.callback_user;
+    session->progress = Progress{};
+    session->progress.callback = callback;
+    session->progress.callback_user = user;
+}
+
 // ---------------------------------------------------------------------------
 // the engine
 // ---------------------------------------------------------------------------
@@ -340,6 +350,7 @@ struct spk_engine {
         // printed, which is exactly the shape of failure a harness does not
         // see.
         print_lut_buffers.clear();
+        setup_cache.clear_gpu_buffers();
         delete gpu;
     }
 
@@ -383,6 +394,9 @@ struct spk_engine {
         cache.set("misses", Json(double(s.misses)));
         cache.set("setup_tc_luts", Json(double(s.lut_entries)));
         cache.set("setup_cam16", Json(double(s.cam16_entries)));
+        cache.set("setup_uploads", Json(double(s.upload_entries)));
+        cache.set("setup_upload_hits", Json(double(s.upload_hits)));
+        cache.set("setup_upload_misses", Json(double(s.upload_misses)));
         backend.set("session_cache", std::move(cache));
 
         Json out = Json::object();
@@ -1457,7 +1471,7 @@ spk_status render_tier(spk_session* session, const char* tier_name, bool use_rep
     gpu::Gpu* gpu = session->engine->gpu;
     const auto started = std::chrono::steady_clock::now();
     const uint64_t awake_started = awake_ns();
-    session->progress = Progress{};
+    reset_progress(session);
     session->progress.progress_id = "p" + std::to_string(next_id());
     // Opt-in, because turning it on serialises every node. See Progress.
     session->progress.detailed = std::getenv("SPEKTRALAB_NODE_TIMINGS") != nullptr;
@@ -1779,7 +1793,7 @@ spk_status spk_preview_stock_lut(spk_session* session, const char* print_stock,
     gpu::Gpu* gpu = session->engine->gpu;
     const auto started = std::chrono::steady_clock::now();
     const uint64_t awake_started = awake_ns();
-    session->progress = Progress{};
+    reset_progress(session);
     session->progress.progress_id = "p" + std::to_string(next_id());
 
     gpu->begin_frame();
@@ -1854,7 +1868,7 @@ spk_status spk_export_di(spk_session* session, const char* print_stock, spk_resu
     gpu::Gpu* gpu = session->engine->gpu;
     const auto started = std::chrono::steady_clock::now();
     const uint64_t awake_started = awake_ns();
-    session->progress = Progress{};
+    reset_progress(session);
     session->progress.progress_id = "p" + std::to_string(next_id());
 
     gpu->begin_frame();
@@ -1922,7 +1936,7 @@ spk_status spk_render_digital_intermediate(spk_session* session, spk_result* out
     gpu::Gpu* gpu = engine->gpu;
     const auto started = std::chrono::steady_clock::now();
     const uint64_t awake_started = awake_ns();
-    session->progress = Progress{};
+    reset_progress(session);
     session->progress.progress_id = "p" + std::to_string(next_id());
 
     // The session's own negative at full tier (cached when warm), through a
@@ -2943,6 +2957,15 @@ void spk_cancel(spk_session* session, const char* progress_id) {
     // the thing it is cancelling. `cancelled` is read between nodes.
     if (!progress_id || session->progress.progress_id == progress_id)
         session->progress.cancelled = true;
+}
+
+spk_status spk_set_progress_callback(spk_session* session, spk_progress_callback callback,
+                                     void* user) {
+    if (!session) { g_error = "session is null"; return SPK_ERR_INVALID_ARG; }
+    std::lock_guard<std::mutex> guard(session->lock);
+    session->progress.callback = callback;
+    session->progress.callback_user = user;
+    return SPK_OK;
 }
 
 spk_status spk_progress(spk_session* session, const char* progress_id, char** out_json) {

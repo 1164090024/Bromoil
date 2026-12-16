@@ -46,6 +46,14 @@ private:
     std::array<float, 22> k_{};
     uint32_t nl_ = 0, nh_ = 0;
     const float* cmax_ = nullptr;
+    // Per-transform tables built once, not per rendered frame: the 65,536-code
+    // decode curve and the 255 quantisation steps are identical for every
+    // frame in this source/target space pair.
+    mutable std::vector<float> decode_cache_;
+    mutable std::array<float, 255> steps_{};
+    mutable bool decode_ready_ = false;
+    mutable bool steps_ready_ = false;
+    mutable bool stepped_ = false;
 };
 
 float cctf_decode_mode(float v, uint32_t mode);

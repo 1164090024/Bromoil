@@ -3,6 +3,8 @@
 #pragma once
 #include "json.hpp"
 #include <cstdint>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <vector>
 
@@ -47,8 +49,21 @@ public:
     // with missing/corrupt resources is an error, never an optical substitution.
     bool load(const std::string& film, const std::string& paper, const std::string& space,
               MinilabTable& table, std::string& error) const;
+    // The pipeline-facing form: returns a shared table (null for an
+    // uncatalogued pair) from the in-memory cache, so repeated pipeline builds
+    // do not re-read, re-hash or copy the 3.3 MB payload.
+    bool acquire(const std::string& film, const std::string& paper, const std::string& space,
+                 std::shared_ptr<const MinilabTable>& table, std::string& error) const;
 private:
+    struct CacheEntry {
+        std::string key;
+        std::shared_ptr<const MinilabTable> table;
+        std::vector<std::pair<std::string, std::string>> stamps;  // path, size:mtime
+    };
+    static constexpr size_t kMaxCachedTables = 4;
     std::string resources_dir_;
     Json index_;
+    mutable std::mutex cache_lock_;
+    mutable std::vector<CacheEntry> cache_;   // most recently used first
 };
 } // namespace spk

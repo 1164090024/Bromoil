@@ -175,6 +175,12 @@ struct Session {
         };
         std::vector<Layer> layers;
     } scene;
+    // The progress channel of the render currently running on the worker
+    // thread. The engine callback runs on that same thread.
+    std::string active_progress_id;
+    double last_progress_fraction = -1.0;
+    std::string last_progress_stage;
+    Clock::time_point last_progress_at{};
 };
 
 struct State {
@@ -341,7 +347,11 @@ void package_pixels(const spk_result& r, const std::string& source_space, const 
     const std::string target = engine_space_name(display);
     if (target.empty()) throw HostError{"bad_request", "display must be srgb, display-p3 or prophoto"};
     const OutputTransform& t = transform(source_space, target);
-    std::vector<float> lin;
+    // The worker is single-threaded. Reusing the linear buffer across frames
+    // avoids a fresh 16-50 MB mmap/page-fault cycle on every interactive render
+    // (and keeps the same-size resize free); a full-resolution frame larger
+    // than ~96 MB is released afterwards instead of staying resident.
+    static thread_local std::vector<float> lin;
     t.to_linear(r.rgba16, w, h, stride, lin);
     if (format == "rgba8") {
         t.encode_rgba8(lin, payload);
@@ -352,6 +362,7 @@ void package_pixels(const spk_result& r, const std::string& source_space, const 
         put_le16(px.data(), px.size(), payload);
         image.set("row_bytes", number(double(w) * 8));
     }
+    if (lin.capacity() > size_t(24) * 1024 * 1024) std::vector<float>().swap(lin);
     image.set("color_space", str(target));
 }
 
@@ -365,6 +376,45 @@ void progress_event(const Session& s, const std::string& progress_id, double fra
     e.set("stage", str(stage));
     emit_event(std::move(e));
 }
+
+// The engine reports each node boundary on the rendering thread. Map that to
+// the host's `progress` event, leaving the last tenth for the output transform.
+// Repeated stages are throttled so a fast render does not flood the pipe.
+void host_progress_callback(double fraction, const char* stage, void* user) {
+    auto* s = static_cast<Session*>(user);
+    if (!s || s->active_progress_id.empty()) return;
+    const std::string stage_name = stage ? stage : "";
+    const double scaled = std::max(0.0, std::min(0.85, fraction * 0.85));
+    if (scaled + 1e-9 < s->last_progress_fraction) return;
+    const double since = s->last_progress_at == Clock::time_point{}
+                             ? 1e9
+                             : ms_since(s->last_progress_at);
+    if (!s->last_progress_stage.empty() && stage_name == s->last_progress_stage &&
+        scaled - s->last_progress_fraction < 0.04 && since < 60.0) return;
+    s->last_progress_at = Clock::now();
+    s->last_progress_fraction = scaled;
+    s->last_progress_stage = stage_name;
+    progress_event(*s, s->active_progress_id, scaled, stage_name.c_str());
+}
+
+void attach_progress(Session& s) {
+    if (s.handle) spk_set_progress_callback(s.handle, host_progress_callback, &s);
+}
+
+// Scope for the progress id of one render, cleared even when the engine
+// returns an error.
+struct ActiveProgress {
+    Session& s;
+    std::string previous;
+    ActiveProgress(Session& session, const std::string& id)
+        : s(session), previous(std::move(session.active_progress_id)) {
+        s.active_progress_id = id;
+        s.last_progress_fraction = -1.0;
+        s.last_progress_stage.clear();
+        s.last_progress_at = Clock::time_point{};
+    }
+    ~ActiveProgress() { s.active_progress_id = std::move(previous); }
+};
 
 // Marks the session/progress pair as the one in flight; throws if it was
 // cancelled while queued.
@@ -535,7 +585,7 @@ Json m_thumbnail(const Request& q, std::vector<uint8_t>& payload) {
     r.set("image", std::move(image));
     r.set("source", str(source));
     r.set("orientation_applied", Json(true));
-    payload = std::move(t.rgba);
+    payload.assign(t.rgba.begin(), t.rgba.end());
     return r;
 }
 
@@ -879,6 +929,7 @@ Json m_open(const Request& q) {
         s->id = "s" + std::to_string(g.next_session++);
         g.sessions[s->id] = s;
     }
+    attach_progress(*s);
     log_line(1, "open " + s->id + " " + s->path + " " + std::to_string(d.frame.width) + "x" +
                     std::to_string(d.frame.height) + " decode " + std::to_string(int(d.decode_ms)) + " ms, open " +
                     std::to_string(int(open_ms)) + " ms");
@@ -943,6 +994,7 @@ Json m_redecode(const Request& q) {
         throw;
     }
     spk_session_release(old);
+    attach_progress(*s);
     s->width = d.frame.width;
     s->height = d.frame.height;
     s->metadata = d.probe.metadata;
@@ -1109,6 +1161,7 @@ void ensure_full_size(Session& s) {
         throw;
     }
     spk_session_release(old);
+    attach_progress(s);
     s.decode = full;
     s.width = d.frame.width;
     s.height = d.frame.height;
@@ -1126,6 +1179,7 @@ Json m_render(const Request& q, std::vector<uint8_t>& payload) {
     const bool want_reprint = q.params.at("reprint").as_bool(false);
     const std::string progress_id = optional_string(q.params, "progress_id");
     Running running(s->id, progress_id);
+    ActiveProgress active(*s, progress_id);
     progress_event(*s, progress_id, 0.0, "render");
     const auto t0 = Clock::now();
     Result result;
@@ -1287,11 +1341,12 @@ Json m_export_image(const Request& q) {
     if (!overwrite && fs::exists(path, ec)) throw HostError{"io_error", "destination exists: " + path_utf8(path)};
     const std::string progress_id = optional_string(q.params, "progress_id");
     Running running(s->id, progress_id);
+    ActiveProgress active(*s, progress_id);
     progress_event(*s, progress_id, 0.0, "render");
     Result result;
     const spk_status st = spk_render(s->handle, "full", &result.r);
     if (st != SPK_OK) engine_fail(st, "render full");
-    progress_event(*s, progress_id, 0.7, "encode");
+    progress_event(*s, progress_id, 0.9, "encode");
     const OutputTransform& t = transform(s->output_space, space);
     std::vector<float> lin;
     uint32_t w = result.r.width, h = result.r.height;
@@ -1400,7 +1455,12 @@ Json m_export_di(const Request& q) {
 }
 
 void dispatch(const Request& q) {
-    std::vector<uint8_t> payload;
+    // Reuse the worker thread's response buffer: live renders are a few MB
+    // each and a fresh vector would mmap (and page-fault) that whole range on
+    // every request. Every method overwrites the range it reports.
+    static thread_local std::vector<uint8_t> payload;
+    payload.clear();
+    if (payload.capacity() > size_t(64) * 1024 * 1024) std::vector<uint8_t>().swap(payload);
     Json result;
     const std::string& m = q.method;
     if (m == "hello") result = m_hello(q);

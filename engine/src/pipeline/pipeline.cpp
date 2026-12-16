@@ -205,8 +205,8 @@ bool Pipeline::build(const Params& params, std::string& error) {
                             params_.io.input_gamut_compress, film_sensitivity_, lut, side, error))
             return false;
         baked_.tc_lut_side = side;
-        baked_.tc_lut = gpu_->upload_persistent_f32(lut->data(), lut->size(), error);
-        if (!baked_.tc_lut) return false;
+        if (!cache_->gpu_f32(gpu_, "tc_lut", lut->data(), lut->size(), baked_.tc_lut, error))
+            return false;
         tc_lut_host_ = *lut;
     }
     {
@@ -216,8 +216,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
         tc_b_host_ = m;
         double row[9];
         row_major(m, row);   // spk_tc_b's convention
-        baked_.tc_b_matrix = gpu_->upload_persistent_f32(row, 9, error);
-        if (!baked_.tc_b_matrix) return false;
+        if (!cache_->gpu_f32(gpu_, "tc_b_matrix", row, 9, baked_.tc_b_matrix, error)) return false;
     }
     // The auto-exposure meter's luminance: `RGB_to_XYZ(image, cs)` with no
     // illuminant adaptation, exactly as `autoexposure._luminance_y` calls it.
@@ -272,10 +271,10 @@ bool Pipeline::build(const Params& params, std::string& error) {
         InterpTables t;
         build_interp_tables(film.data.log_exposure, gamma, film_curves, t);
         baked_.film_curve_k = t.k;
-        baked_.film_curve_x = gpu_->upload_persistent_f32(t.x.data(), t.x.size(), error);
-        baked_.film_curve_inv = gpu_->upload_persistent_f32(t.inv.data(), t.inv.size(), error);
-        baked_.film_curve_y = gpu_->upload_persistent_f32(t.y.data(), t.y.size(), error);
-        if (!baked_.film_curve_x || !baked_.film_curve_inv || !baked_.film_curve_y) return false;
+        if (!cache_->gpu_f32(gpu_, "film_curve_x", t.x.data(), t.x.size(), baked_.film_curve_x, error) ||
+            !cache_->gpu_f32(gpu_, "film_curve_inv", t.inv.data(), t.inv.size(), baked_.film_curve_inv, error) ||
+            !cache_->gpu_f32(gpu_, "film_curve_y", t.y.data(), t.y.size(), baked_.film_curve_y, error))
+            return false;
     }
 
     // --- DIR couplers -----------------------------------------------------
@@ -287,15 +286,17 @@ bool Pipeline::build(const Params& params, std::string& error) {
                                            film.info.is_positive(), curves0);
         InterpTables t;
         build_interp_tables(film.data.log_exposure, gamma, curves0, t);
-        baked_.coupler_curve_x = gpu_->upload_persistent_f32(t.x.data(), t.x.size(), error);
-        baked_.coupler_curve_inv = gpu_->upload_persistent_f32(t.inv.data(), t.inv.size(), error);
-        baked_.coupler_curve_y = gpu_->upload_persistent_f32(t.y.data(), t.y.size(), error);
-        baked_.coupler_matrix = gpu_->upload_persistent_f32(matrix, 9, error);
-        baked_.coupler_dmax = gpu_->upload_persistent_f32(film.density_max, 3, error);
+        baked_.coupler_curve_x = {};
+        baked_.coupler_curve_inv = {};
+        baked_.coupler_curve_y = {};
+        if (!cache_->gpu_f32(gpu_, "coupler_curve_x", t.x.data(), t.x.size(), baked_.coupler_curve_x, error) ||
+            !cache_->gpu_f32(gpu_, "coupler_curve_inv", t.inv.data(), t.inv.size(), baked_.coupler_curve_inv, error) ||
+            !cache_->gpu_f32(gpu_, "coupler_curve_y", t.y.data(), t.y.size(), baked_.coupler_curve_y, error) ||
+            !cache_->gpu_f32(gpu_, "coupler_matrix", matrix, 9, baked_.coupler_matrix, error) ||
+            !cache_->gpu_f32(gpu_, "coupler_dmax", film.density_max, 3, baked_.coupler_dmax, error))
+            return false;
         const double shift[1] = {0.0};   // high_exposure_couplers_shift, unused today
-        baked_.coupler_shift = gpu_->upload_persistent_f32(shift, 1, error);
-        if (!baked_.coupler_curve_x || !baked_.coupler_matrix || !baked_.coupler_dmax ||
-            !baked_.coupler_shift) return false;
+        if (!cache_->gpu_f32(gpu_, "coupler_shift", shift, 1, baked_.coupler_shift, error)) return false;
     }
 
     // --- grain -------------------------------------------------------------
@@ -318,15 +319,15 @@ bool Pipeline::build(const Params& params, std::string& error) {
             for (size_t sl = 0; sl < 3; ++sl)
                 for (size_t ch = 0; ch < 3; ++ch)
                     ylay[i * 9 + ch * 3 + sl] = film.data.density_curves_layers[i * 9 + sl * 3 + ch];
-        baked_.grain_xa = gpu_->upload_persistent_f32(axis.data(), axis.size(), error);
-        baked_.grain_inv = gpu_->upload_persistent_f32(inv.data(), inv.size(), error);
-        baked_.grain_ylay = gpu_->upload_persistent_f32(ylay.data(), ylay.size(), error);
+        if (!cache_->gpu_f32(gpu_, "grain_xa", axis.data(), axis.size(), baked_.grain_xa, error) ||
+            !cache_->gpu_f32(gpu_, "grain_inv", inv.data(), inv.size(), baked_.grain_inv, error) ||
+            !cache_->gpu_f32(gpu_, "grain_ylay", ylay.data(), ylay.size(), baked_.grain_ylay, error))
+            return false;
         uint32_t streams[9];
         const uint32_t base_seed[3] = {0, 1, 2};
         for (uint32_t ch = 0; ch < 3; ++ch)
             for (uint32_t sl = 0; sl < 3; ++sl) streams[ch * 3 + sl] = base_seed[ch] + sl * 10;
-        baked_.grain_streams = gpu_->upload_persistent_u32(streams, 9, error);
-        if (!baked_.grain_xa || !baked_.grain_inv || !baked_.grain_ylay || !baked_.grain_streams)
+        if (!cache_->gpu_u32(gpu_, "grain_streams", streams, 9, baked_.grain_streams, error))
             return false;
     }
 
@@ -340,14 +341,15 @@ bool Pipeline::build(const Params& params, std::string& error) {
     // tests/gpu_vulkan_minilab.cpp): the catalogued pairs print through their table as on the Mac.
     if (!std::getenv("SPK_V2_REFERENCE_OPTICAL") && !di_active_ && !params_.io.scan_film &&
         !film.info.is_positive() && film.info.channel_model != "monochrome") {
-        MinilabTable table;
-        if (!cache_->minilab().load(film.info.stock, print.info.stock, params_.io.output_color_space, table, error)) return false;
-        if (table.side) {
-            minilab_table_ = gpu_->upload_persistent(table.values.data(), table.values.size() * sizeof(float), error);
-            if (!minilab_table_) return false;
-            minilab_side_ = table.side;
-            std::copy(table.lo, table.lo + 3, minilab_lo_);
-            std::copy(table.inv_span, table.inv_span + 3, minilab_inv_);
+        std::shared_ptr<const MinilabTable> table;
+        if (!cache_->minilab().acquire(film.info.stock, print.info.stock, params_.io.output_color_space, table, error)) return false;
+        if (table && table->side) {
+            if (!cache_->gpu_bytes(gpu_, "minilab_table", table->values.data(),
+                                   table->values.size() * sizeof(float), minilab_table_, error))
+                return false;
+            minilab_side_ = table->side;
+            std::copy(table->lo, table->lo + 3, minilab_lo_);
+            std::copy(table->inv_span, table->inv_span + 3, minilab_inv_);
             minilab_active_ = true;
         }
     }
@@ -355,14 +357,13 @@ bool Pipeline::build(const Params& params, std::string& error) {
         if (!di_constants(*colour_, *blob_, params_, tc_lut_host_, baked_.tc_lut_side, tc_b_host_,
                           film_sensitivity_, di_, error, minilab_active_ && !di_active_)) return false;
         const Vec zero(kNumWavelengths, 0.0);
-        baked_.di_chd = gpu_->upload_persistent_f32(di_.chd.data(), di_.chd.size(), error);
-        baked_.di_zero_base = gpu_->upload_persistent_f32(zero.data(), zero.size(), error);
-        baked_.di_ixs = gpu_->upload_persistent_f32(di_.ixs.data(), di_.ixs.size(), error);
-        baked_.di_curve_x = gpu_->upload_persistent_f32(di_.curve.x.data(), di_.curve.x.size(), error);
-        baked_.di_curve_inv = gpu_->upload_persistent_f32(di_.curve.inv.data(), di_.curve.inv.size(), error);
-        baked_.di_curve_y = gpu_->upload_persistent_f32(di_.curve.y.data(), di_.curve.y.size(), error);
-        if (!baked_.di_chd || !baked_.di_zero_base || !baked_.di_ixs || !baked_.di_curve_x ||
-            !baked_.di_curve_inv || !baked_.di_curve_y) return false;
+        if (!cache_->gpu_f32(gpu_, "di_chd", di_.chd.data(), di_.chd.size(), baked_.di_chd, error) ||
+            !cache_->gpu_f32(gpu_, "di_zero_base", zero.data(), zero.size(), baked_.di_zero_base, error) ||
+            !cache_->gpu_f32(gpu_, "di_ixs", di_.ixs.data(), di_.ixs.size(), baked_.di_ixs, error) ||
+            !cache_->gpu_f32(gpu_, "di_curve_x", di_.curve.x.data(), di_.curve.x.size(), baked_.di_curve_x, error) ||
+            !cache_->gpu_f32(gpu_, "di_curve_inv", di_.curve.inv.data(), di_.curve.inv.size(), baked_.di_curve_inv, error) ||
+            !cache_->gpu_f32(gpu_, "di_curve_y", di_.curve.y.data(), di_.curve.y.size(), baked_.di_curve_y, error))
+            return false;
         if (!spectral_rows(di_.chd, zero, di_.ixs, di_rows_, error)) return false;
     }
 
@@ -378,10 +379,10 @@ bool Pipeline::build(const Params& params, std::string& error) {
         InterpTables t;
         build_interp_tables(print.data.log_exposure, one, morphed, t);
         baked_.print_curve_k = t.k;
-        baked_.print_curve_x = gpu_->upload_persistent_f32(t.x.data(), t.x.size(), error);
-        baked_.print_curve_inv = gpu_->upload_persistent_f32(t.inv.data(), t.inv.size(), error);
-        baked_.print_curve_y = gpu_->upload_persistent_f32(t.y.data(), t.y.size(), error);
-        if (!baked_.print_curve_x || !baked_.print_curve_inv || !baked_.print_curve_y) return false;
+        if (!cache_->gpu_f32(gpu_, "print_curve_x", t.x.data(), t.x.size(), baked_.print_curve_x, error) ||
+            !cache_->gpu_f32(gpu_, "print_curve_inv", t.inv.data(), t.inv.size(), baked_.print_curve_inv, error) ||
+            !cache_->gpu_f32(gpu_, "print_curve_y", t.y.data(), t.y.size(), baked_.print_curve_y, error))
+            return false;
         print_curves_host = std::move(morphed);
     }
 
@@ -398,20 +399,18 @@ bool Pipeline::build(const Params& params, std::string& error) {
         SpectralConstants sc;
         prepare_spectral_constants(scanned.data.channel_density, scanned.data.base_density,
                                    illum, cmfs, norm, sc);
-        baked_.scan_chd = gpu_->upload_persistent_f32(sc.channel_density.data(), sc.channel_density.size(), error);
-        baked_.scan_base = gpu_->upload_persistent_f32(sc.base_density.data(), sc.base_density.size(), error);
-        baked_.scan_ixs = gpu_->upload_persistent_f32(sc.illum_x_sens.data(), sc.illum_x_sens.size(), error);
-        if (!baked_.scan_chd || !baked_.scan_base || !baked_.scan_ixs) return false;
+        if (!cache_->gpu_f32(gpu_, "scan_chd", sc.channel_density.data(), sc.channel_density.size(), baked_.scan_chd, error) ||
+            !cache_->gpu_f32(gpu_, "scan_base", sc.base_density.data(), sc.base_density.size(), baked_.scan_base, error) ||
+            !cache_->gpu_f32(gpu_, "scan_ixs", sc.illum_x_sens.data(), sc.illum_x_sens.size(), baked_.scan_ixs, error))
+            return false;
         if (!spectral_rows(sc.channel_density, sc.base_density, sc.illum_x_sens, scan_rows_, error)) return false;
         if (scan_hdr_.active) {
             double table[6];
             scan_hdr_scan_table(scan_hdr_, table);
-            baked_.scan_hdr_table = gpu_->upload_persistent_f32(table, 6, error);
-            if (!baked_.scan_hdr_table) return false;
+            if (!cache_->gpu_f32(gpu_, "scan_hdr_table", table, 6, baked_.scan_hdr_table, error)) return false;
             const double k = scan_hdr_.output_scale;
             const double diag[9] = {k, 0, 0, 0, k, 0, 0, 0, k};
-            baked_.scan_hdr_scale = gpu_->upload_persistent_f32(diag, 9, error);
-            if (!baked_.scan_hdr_scale) return false;
+            if (!cache_->gpu_f32(gpu_, "scan_hdr_scale", diag, 9, baked_.scan_hdr_scale, error)) return false;
         }
 
         // The glare's tint is the viewing illuminant's own XYZ.
@@ -419,8 +418,8 @@ bool Pipeline::build(const Params& params, std::string& error) {
         for (size_t i = 0; i < illum.size(); ++i)
             for (int c = 0; c < 3; ++c) illum_xyz[c] += illum[i] * cmfs[3 * i + size_t(c)];
         for (int c = 0; c < 3; ++c) illum_xyz[c] /= norm;
-        baked_.glare_illuminant = gpu_->upload_persistent_f32(illum_xyz, 3, error);
-        if (!baked_.glare_illuminant) return false;
+        if (!cache_->gpu_f32(gpu_, "glare_illuminant", illum_xyz, 3, baked_.glare_illuminant, error))
+            return false;
 
         // XYZ -> RGB, adapted to the scan illuminant, evaluated once.
         double illum_xy[2];
@@ -430,8 +429,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
             return false;
         double row[9];
         transposed(m, row);   // spk_matmul3's convention
-        baked_.xyz_to_rgb = gpu_->upload_persistent_f32(row, 9, error);
-        if (!baked_.xyz_to_rgb) return false;
+        if (!cache_->gpu_f32(gpu_, "xyz_to_rgb", row, 9, baked_.xyz_to_rgb, error)) return false;
 
         // --- the print's hue, from the negative (core/negative_hue.hpp) ------
         // Every colour negative printed on a colour paper that no calibrated
@@ -459,10 +457,13 @@ bool Pipeline::build(const Params& params, std::string& error) {
                 negative_hue_constants(*colour_, *blob_, params_, tc_lut_host_, baked_.tc_lut_side, tc_b_host_,
                                        sc, illum_xy, print_curves_host, negative_hue_, hue_error)) {
                 const NegativeHue& nh = negative_hue_;
-                negative_hue_layers_ = gpu_->upload_persistent_f32(nh.layers.data(), nh.layers.size(), error);
-                negative_hue_gamut_ = gpu_->upload_persistent_f32(nh.gamut.data(), nh.gamut.size(), error);
-                negative_hue_map_ = gpu_->upload_persistent_f32(nh.map.data(), nh.map.size(), error);
-                if (!negative_hue_layers_ || !negative_hue_gamut_ || !negative_hue_map_) return false;
+                if (!cache_->gpu_f32(gpu_, "negative_hue_layers", nh.layers.data(), nh.layers.size(),
+                                     negative_hue_layers_, error) ||
+                    !cache_->gpu_f32(gpu_, "negative_hue_gamut", nh.gamut.data(), nh.gamut.size(),
+                                     negative_hue_gamut_, error) ||
+                    !cache_->gpu_f32(gpu_, "negative_hue_map", nh.map.data(), nh.map.size(),
+                                     negative_hue_map_, error))
+                    return false;
                 negative_hue_active_ = true;
             }
         }
@@ -475,8 +476,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
                                         "", m, error)) return false;
         double row[9];
         transposed(m, row);   // spk_cctf_encode_matrix's convention
-        baked_.output_matrix = gpu_->upload_persistent_f32(row, 9, error);
-        if (!baked_.output_matrix) return false;
+        if (!cache_->gpu_f32(gpu_, "output_matrix", row, 9, baked_.output_matrix, error)) return false;
     }
 
     // EDR is applied to the completed linear print scan immediately before
@@ -499,10 +499,10 @@ bool Pipeline::build(const Params& params, std::string& error) {
             edr.toe_y, edr.shoulder_y,
             double(edr.target_log2_y.size()),
         };
-        baked_.edr_params = gpu_->upload_persistent_f32(p, 8, error);
-        baked_.edr_lut = gpu_->upload_persistent_f32(edr.target_log2_y.data(),
-                                                     edr.target_log2_y.size(), error);
-        if (!baked_.edr_params || !baked_.edr_lut) return false;
+        if (!cache_->gpu_f32(gpu_, "edr_params", p, 8, baked_.edr_params, error) ||
+            !cache_->gpu_f32(gpu_, "edr_lut", edr.target_log2_y.data(),
+                             edr.target_log2_y.size(), baked_.edr_lut, error))
+            return false;
     }
 
     // --- CAM16-UCS ---------------------------------------------------------
@@ -519,10 +519,11 @@ bool Pipeline::build(const Params& params, std::string& error) {
         double m2x[9], m2r[9];
         row_major(cam16_.m_to_xyz, m2x);   // spk_cam16ucs_compress's convention
         row_major(cam16_.m_to_rgb, m2r);
-        baked_.cam16_m2x = gpu_->upload_persistent_f32(m2x, 9, error);
-        baked_.cam16_m2r = gpu_->upload_persistent_f32(m2r, 9, error);
-        baked_.cam16_cmax = gpu_->upload_persistent_f32(cam16_.c_max_table.data(),
-                                                        cam16_.c_max_table.size(), error);
+        if (!cache_->gpu_f32(gpu_, "cam16_m2x", m2x, 9, baked_.cam16_m2x, error) ||
+            !cache_->gpu_f32(gpu_, "cam16_m2r", m2r, 9, baked_.cam16_m2r, error) ||
+            !cache_->gpu_f32(gpu_, "cam16_cmax", cam16_.c_max_table.data(),
+                             cam16_.c_max_table.size(), baked_.cam16_cmax, error))
+            return false;
         baked_.cam16_nl = cam16_.l_grid.size();
         baked_.cam16_nh = cam16_.h_grid.size();
         // `scan_hdr`'s HDR rendition keeps the gamut's chroma compression and drops its lightness
@@ -541,9 +542,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
             og.lightness_compression_active ? og.lightness_compression[2] : 1.0,
             cam16_.white_Jp, cam16_.D_rgb[0], cam16_.D_rgb[1], cam16_.D_rgb[2],
         };
-        baked_.cam16_k = gpu_->upload_persistent_f32(consts, 22, error);
-        if (!baked_.cam16_m2x || !baked_.cam16_m2r || !baked_.cam16_cmax || !baked_.cam16_k)
-            return false;
+        if (!cache_->gpu_f32(gpu_, "cam16_k", consts, 22, baked_.cam16_k, error)) return false;
     }
 
     // --- the black/white scanner references --------------------------------
@@ -583,6 +582,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
 #endif
     node_count_ += params_.film_render.dir_couplers.active ? 1 : 0;      // dir_couplers
     node_count_ += params_.film_render.grain.active ? 1 : 0;             // grain
+    film_node_count_ = node_count_;
     if (di_active_) {
         node_count_ += 1;                                                // digital_intermediate
     } else {
@@ -605,6 +605,7 @@ bool Pipeline::build(const Params& params, std::string& error) {
                     params_.scanner.unsharp_mask[1] > 0.0) ? 1 : 0;      // unsharp
     node_count_ += 1;                                                    // cctf
     }
+    print_node_count_ = node_count_ - film_node_count_;
 
     built_ = true;
     return true;
@@ -643,10 +644,11 @@ bool Pipeline::spectral_rows(const Vec& chd, const Vec& base, const Vec& ixs, Sp
         c.assign(3, 0.0f); w.assign(3, 0.0f); b.assign(1, 0.0f);
     }
     out.n = uint32_t(b.size());
-    out.chd = gpu_->upload_persistent(c.data(), c.size() * sizeof(float), error);
-    out.base = gpu_->upload_persistent(b.data(), b.size() * sizeof(float), error);
-    out.ixs = gpu_->upload_persistent(w.data(), w.size() * sizeof(float), error);
-    return out.chd && out.base && out.ixs;
+    if (!cache_->gpu_bytes(gpu_, "spectral_chd", c.data(), c.size() * sizeof(float), out.chd, error) ||
+        !cache_->gpu_bytes(gpu_, "spectral_base", b.data(), b.size() * sizeof(float), out.base, error) ||
+        !cache_->gpu_bytes(gpu_, "spectral_ixs", w.data(), w.size() * sizeof(float), out.ixs, error))
+        return false;
+    return true;
 }
 
 bool Pipeline::curve_interp(const Image& x, const gpu::BufferRef& xa, const gpu::BufferRef& inv,
@@ -1796,10 +1798,13 @@ bool Pipeline::refresh_print_constants(std::string& error) {
                          print_constants_, error)) return false;
 
     const SpectralConstants& sc = print_constants_.spectral;
-    print_chd_ = gpu_->upload_persistent_f32(sc.channel_density.data(), sc.channel_density.size(), error);
-    print_base_ = gpu_->upload_persistent_f32(sc.base_density.data(), sc.base_density.size(), error);
-    print_ixs_ = gpu_->upload_persistent_f32(sc.illum_x_sens.data(), sc.illum_x_sens.size(), error);
-    if (!print_chd_ || !print_base_ || !print_ixs_) return false;
+    if (!cache_->gpu_f32(gpu_, "print_chd", sc.channel_density.data(),
+                         sc.channel_density.size(), print_chd_, error) ||
+        !cache_->gpu_f32(gpu_, "print_base", sc.base_density.data(),
+                         sc.base_density.size(), print_base_, error) ||
+        !cache_->gpu_f32(gpu_, "print_ixs", sc.illum_x_sens.data(),
+                         sc.illum_x_sens.size(), print_ixs_, error))
+        return false;
     if (!spectral_rows(sc.channel_density, sc.base_density, sc.illum_x_sens, print_rows_, error)) return false;
 
     for (int c = 0; c < 3; ++c) {
@@ -3135,6 +3140,10 @@ bool Pipeline::run_print(const Image& cmy, Image& out, Progress* progress, std::
     if (!built_) { error = "pipeline was not built"; return false; }
     encode_pending_ = false;
     progress_ = progress;
+    if (progress_ && progress_->total_nodes == 0) {
+        progress_->total_nodes = print_node_count_ > 0 ? print_node_count_ : node_count_;
+        progress_->fired = 0;
+    }
     if (pixel_size_um_ <= 0.0) {
         // Every reprint is preceded by the negative that produced its input,
         // so the pitch is always known by the time this runs. Saying so beats
@@ -3157,6 +3166,10 @@ bool Pipeline::run_print_striped(const Image& cmy, Image& out, Progress* progres
     if (!built_) { error = "pipeline was not built"; return false; }
     encode_pending_ = false;
     progress_ = progress;
+    if (progress_ && progress_->total_nodes == 0) {
+        progress_->total_nodes = print_node_count_ > 0 ? print_node_count_ : node_count_;
+        progress_->fired = 0;
+    }
     if (pixel_size_um_ <= 0.0) {
         error = "run_print was called before any run_film, so the film's pixel pitch is unknown";
         return false;

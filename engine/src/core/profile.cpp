@@ -1,14 +1,84 @@
 #include "profile.hpp"
 #include "file_path.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
+#include <mutex>
 #include <sstream>
+#include <vector>
 
 namespace spk {
 
 namespace {
+
+// Profile JSON parsing is a measurable part of every film/paper switch
+// (`init_params` reads the film, paper and DI paper each time a stock delta
+// arrives). The expanded Profile is immutable once parsed, so keep a small
+// LRU keyed by the file's identity (path + size + mtime) and its bytes'
+// digest, including an alias's base file. On a warm switch the stat alone
+// confirms the file is unchanged and no JSON is read, parsed or copied.
+std::string content_stamp(const std::string& text) {
+    uint64_t h = 14695981039346656037ull;
+    for (unsigned char c : text) { h ^= c; h *= 1099511628211ull; }
+    char buf[24];
+    std::snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(h));
+    return buf;
+}
+
+bool file_stamp(const std::string& path, std::string& stamp) {
+    std::error_code ec;
+    const std::filesystem::path p = file_path(path);
+    const auto size = std::filesystem::file_size(p, ec);
+    if (ec) return false;
+    const auto mtime = std::filesystem::last_write_time(p, ec);
+    if (ec) return false;
+    stamp = std::to_string(size) + ":" +
+            std::to_string(static_cast<long long>(mtime.time_since_epoch().count()));
+    return true;
+}
+
+struct ProfileCacheEntry {
+    std::string path, stamp;
+    std::string base_path, base_stamp;
+    Profile profile;
+};
+
+constexpr size_t kProfileCacheMax = 16;
+std::mutex& profile_cache_lock() { static auto* m = new std::mutex; return *m; }
+std::vector<ProfileCacheEntry>& profile_cache() { static auto* v = new std::vector<ProfileCacheEntry>; return *v; }
+
+bool cached_profile(const std::string& path, const std::string& stamp,
+                    const std::string& base_path, const std::string& base_stamp, Profile& out) {
+    if (stamp.empty()) return false;
+    std::lock_guard<std::mutex> guard(profile_cache_lock());
+    auto& cache = profile_cache();
+    for (size_t i = 0; i < cache.size(); ++i) {
+        const ProfileCacheEntry& e = cache[i];
+        if (e.path != path || e.stamp != stamp || e.base_path != base_path ||
+            e.base_stamp != base_stamp) continue;
+        if (i != 0) std::rotate(cache.begin(), cache.begin() + long(i), cache.begin() + long(i) + 1);
+        out = cache.front().profile;
+        return true;
+    }
+    return false;
+}
+
+void remember_profile(const std::string& path, const std::string& stamp,
+                      const std::string& base_path, const std::string& base_stamp,
+                      const Profile& profile) {
+    std::lock_guard<std::mutex> guard(profile_cache_lock());
+    auto& cache = profile_cache();
+    for (auto& e : cache) {
+        if (e.path == path && e.stamp == stamp && e.base_path == base_path &&
+            e.base_stamp == base_stamp) { e.profile = profile; return; }
+    }
+    cache.insert(cache.begin(), ProfileCacheEntry{path, stamp, base_path, base_stamp, profile});
+    if (cache.size() > kProfileCacheMax) cache.pop_back();
+}
 
 bool read_file(const std::string& path, std::string& out, std::string& error) {
     std::ifstream in(file_path(path), std::ios::binary);
@@ -235,16 +305,31 @@ void override_info(const Json& in, ProfileInfo& info) {
 bool load_profile(const std::string& resources_dir, const std::string& stock,
                   Profile& out, std::string& error) {
     if (!valid_stock_name(stock, error)) return false;
-    Json root;
-    if (!read_json(resources_dir + "/profiles/" + stock + ".json", root, error)) {
+    const std::string path = resources_dir + "/profiles/" + stock + ".json";
+    std::string stamp;
+    file_stamp(path, stamp);
+    if (cached_profile(path, stamp, "", "", out)) return true;
+    std::string text;
+    if (!read_file(path, text, error)) {
         error = "no profile '" + stock + "' (" + error + ")";
         return false;
     }
+    if (stamp.empty()) stamp = content_stamp(text);
+
+    Json root;
+    std::string parse_error;
+    if (!Json::parse(text, root, parse_error)) {
+        error = "no profile '" + stock + "' (" + path + ": " + parse_error + ")";
+        return false;
+    }
     if (!root.at("derived_from").is_string()) {
-        if (!out.from_json(root, error)) {
+        Profile parsed;
+        if (!parsed.from_json(root, error)) {
             error = "no profile '" + stock + "' (" + error + ")";
             return false;
         }
+        remember_profile(path, stamp, "", "", parsed);
+        out = std::move(parsed);
         return true;
     }
 
@@ -254,26 +339,41 @@ bool load_profile(const std::string& resources_dir, const std::string& stock,
         error = "profile '" + stock + "': derived_from: " + error;
         return false;
     }
-    Json base_root;
-    if (!read_json(resources_dir + "/profiles/" + base_stock + ".json", base_root, error)) {
+    const std::string base_path = resources_dir + "/profiles/" + base_stock + ".json";
+    std::string base_stamp;
+    file_stamp(base_path, base_stamp);
+    if (cached_profile(path, stamp, base_path, base_stamp, out)) return true;
+    std::string base_text;
+    if (!read_file(base_path, base_text, error)) {
         error = "profile '" + stock + "' is derived from '" + base_stock + "', which does not load (" + error + ")";
+        return false;
+    }
+    if (base_stamp.empty()) base_stamp = content_stamp(base_text);
+
+    Json base_root;
+    if (!Json::parse(base_text, base_root, parse_error)) {
+        error = "profile '" + stock + "' is derived from '" + base_stock + "', which does not load (" +
+                base_path + ": " + parse_error + ")";
         return false;
     }
     if (base_root.at("derived_from").is_string()) {
         error = "profile '" + stock + "' is derived from '" + base_stock + "', itself an alias";
         return false;
     }
-    if (!out.from_json(base_root, error)) {
+    Profile parsed;
+    if (!parsed.from_json(base_root, error)) {
         error = "profile '" + stock + "' (base '" + base_stock + "'): " + error;
         return false;
     }
-    override_info(root.at("info"), out.info);
-    out.info.stock = stock;   // addressed by its own name, whatever its info says
-    out.info.base_stock = base_stock;
-    if (out.info.type != "negative" && out.info.type != "positive") {
-        error = "profile '" + stock + "': type is '" + out.info.type + "', expected negative or positive";
+    override_info(root.at("info"), parsed.info);
+    parsed.info.stock = stock;   // addressed by its own name, whatever its info says
+    parsed.info.base_stock = base_stock;
+    if (parsed.info.type != "negative" && parsed.info.type != "positive") {
+        error = "profile '" + stock + "': type is '" + parsed.info.type + "', expected negative or positive";
         return false;
     }
+    remember_profile(path, stamp, base_path, base_stamp, parsed);
+    out = std::move(parsed);
     return true;
 }
 

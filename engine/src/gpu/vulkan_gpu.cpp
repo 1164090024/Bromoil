@@ -708,13 +708,25 @@ private:
     // completion before any staging allocation or pooled buffer can be reused.
     template <typename Record>
     bool submit_sync(Record&& record, const char* operation, std::string& error) {
-        VkCommandBufferAllocateInfo allocate_info{};
-        allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-        allocate_info.commandPool = command_pool_;
-        allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
-        allocate_info.commandBufferCount = 1;
-        VkCommandBuffer command = VK_NULL_HANDLE;
-        VkResult result = vkAllocateCommandBuffers(device_, &allocate_info, &command);
+        // One command buffer for the whole synchronous queue: reset and re-record
+        // it rather than allocating and freeing it on every node/upload. Every
+        // caller is a queue round trip ending in vkQueueWaitIdle, so the prior
+        // recording is always complete before reuse.
+        if (!command_) {
+            VkCommandBufferAllocateInfo allocate_info{};
+            allocate_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+            allocate_info.commandPool = command_pool_;
+            allocate_info.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+            allocate_info.commandBufferCount = 1;
+            const VkResult allocated = vkAllocateCommandBuffers(device_, &allocate_info, &command_);
+            if (allocated != VK_SUCCESS) {
+                command_ = VK_NULL_HANDLE;
+                error = vk_error("vkAllocateCommandBuffers", allocated);
+                return false;
+            }
+        }
+        VkCommandBuffer command = command_;
+        VkResult result = vkResetCommandBuffer(command, 0);
         if (result == VK_SUCCESS) {
             VkCommandBufferBeginInfo begin{};
             begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -724,17 +736,20 @@ private:
                 record(command);
                 result = vkEndCommandBuffer(command);
             }
-            if (result == VK_SUCCESS) {
-                VkSubmitInfo submit{};
-                submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-                submit.commandBufferCount = 1;
-                submit.pCommandBuffers = &command;
-                result = vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE);
-                if (result == VK_SUCCESS) result = vkQueueWaitIdle(queue_);
-            }
-            vkFreeCommandBuffers(device_, command_pool_, 1, &command);
         }
-        if (result != VK_SUCCESS) { error = vk_error(operation, result); return false; }
+        if (result == VK_SUCCESS) {
+            VkSubmitInfo submit{};
+            submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+            submit.commandBufferCount = 1;
+            submit.pCommandBuffers = &command;
+            result = vkQueueSubmit(queue_, 1, &submit, VK_NULL_HANDLE);
+            if (result == VK_SUCCESS) result = vkQueueWaitIdle(queue_);
+        }
+        if (result != VK_SUCCESS) {
+            vkDeviceWaitIdle(device_);
+            error = vk_error(operation, result);
+            return false;
+        }
         return true;
     }
 
@@ -1044,6 +1059,7 @@ private:
     VkQueue queue_ = VK_NULL_HANDLE;
     uint32_t queue_family_ = 0;
     VkCommandPool command_pool_ = VK_NULL_HANDLE;
+    VkCommandBuffer command_ = VK_NULL_HANDLE;
     std::unordered_map<std::string, ComputePipeline> pipelines_;
     mutable std::mutex buffers_mutex_;
     std::mutex dispatch_mutex_;

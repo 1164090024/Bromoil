@@ -188,6 +188,7 @@ bool Pipeline::prepare_contrast_mask(const Image& cmy, std::string& error,
     if (!contrast_mask_wanted()) return true;
     if (progress_ && progress_->cancelled) { error = "render cancelled"; return false; }
     if (progress_) progress_->stage = "printing.expose.contrast_mask_analysis";
+    if (progress_) progress_->report_progress();
     const ContrastMaskParams& m = params_.print_render.contrast_mask;
 
     // A_ref: the negative's own mid-grey through this enlarger, image exposure
@@ -315,7 +316,10 @@ bool Pipeline::prepare_contrast_mask(const Image& cmy, std::string& error,
             std::fclose(f);
         }
     }
-    if (progress_) progress_->fired += 1;
+    if (progress_) {
+        progress_->fired += 1;
+        progress_->report_progress();
+    }
     return true;
 }
 
@@ -339,7 +343,10 @@ bool Pipeline::contrast_mask_field(const Image& cmy, std::vector<float>& delta, 
 }
 
 bool Pipeline::node_contrast_mask_epilogue(const Image& in, Image& out, std::string& error) {
-    if (progress_) progress_->stage = "printing.expose.contrast_mask";
+    if (progress_) {
+        progress_->stage = "printing.expose.contrast_mask";
+        progress_->report_progress();
+    }
     if (!alloc_like(in, out, error)) return false;
     gpu::BufferRef p_buf = gpu_->upload(mask_params_, sizeof mask_params_, error);
     if (!p_buf) return false;
@@ -355,7 +362,10 @@ bool Pipeline::node_contrast_mask_epilogue(const Image& in, Image& out, std::str
                                     gpu::Arg::buf(p_buf), gpu::Arg::buf(mask_coef_),
                                     gpu::Arg::inline_bytes(meta, 7), gpu::Arg::buf(out.buf)},
                                    in.pixels(), error);
-    if (progress_) progress_->fired += 1;
+    if (progress_) {
+        progress_->fired += 1;
+        progress_->report_progress();
+    }
     return ok;
 }
 

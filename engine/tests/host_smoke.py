@@ -167,6 +167,9 @@ def exercise(host, path, tmp, label, raw):
         check(ok and alpha == {255} and 2 < mean < 253, f"{label}: preview pixels",
               f'{im["width"]}x{im["height"]} mean R {mean:.1f} timings {h["result"]["timings_ms"]}')
         check(any(e.get("progress_id") == "smoke-1" for e in host.events), f"{label}: progress events")
+        stages = [e.get("stage", "") for e in host.events if e.get("progress_id") == "smoke-1"]
+        check(any(s and s not in ("render", "transform", "done") for s in stages),
+              f"{label}: engine stage progress", f"{len(stages)} events")
 
     h, px = host.call("render", {"session": sid, "tier": "live", "format": "rgba16"})
     if check(h["ok"], f"{label}: render live rgba16", h.get("error")):

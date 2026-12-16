@@ -2,10 +2,38 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 
 namespace spk {
 
 namespace {
+
+// 64-bit FNV over eight-byte chunks (with a byte tail). A collision would
+// only reuse an identical-shaped buffer, and the tag of every caller pins
+// the semantic role; still, mixing the exact bytes means a changed table is
+// a miss rather than a stale hit.
+uint64_t payload_hash(const void* data, size_t bytes) {
+    uint64_t h = 14695981039346656037ull;
+    const auto* p = static_cast<const unsigned char*>(data);
+    while (bytes >= 8) {
+        uint64_t v;
+        std::memcpy(&v, p, sizeof v);
+        h ^= v;
+        h *= 1099511628211ull;
+        p += 8;
+        bytes -= 8;
+    }
+    while (bytes--) { h ^= *p++; h *= 1099511628211ull; }
+    return h;
+}
+
+std::string upload_key(const char* kind, const std::string& tag, const void* data,
+                       size_t bytes) {
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "|%016llx|%zu",
+                  static_cast<unsigned long long>(payload_hash(data, bytes)), bytes);
+    return std::string(kind) + "|" + tag + buf;
+}
 
 // A key that folds in every input the product depends on. Not a hash of a
 // pointer and not the stock name alone: the sensitivity array is where the
@@ -98,9 +126,111 @@ bool SetupCache::tc_lut(const Colour& colour, const Blob& blob, const Profile& f
     return true;
 }
 
+bool SetupCache::gpu_bytes(gpu::Gpu* gpu, const std::string& tag, const void* data,
+                           size_t bytes, gpu::BufferRef& out, std::string& error) {
+    if (!gpu || !data) { error = "SetupCache: null GPU upload"; return false; }
+    const std::string key = upload_key("b", tag, data, bytes);
+    {
+        std::lock_guard<std::mutex> guard(lock_);
+        for (size_t i = 0; i < uploads_.size(); ++i) {
+            if (uploads_[i].key != key) continue;
+            ++upload_hits_;
+            if (i != 0) std::rotate(uploads_.begin(), uploads_.begin() + long(i), uploads_.begin() + long(i) + 1);
+            out = uploads_.front().buffer;
+            return true;
+        }
+        ++upload_misses_;
+    }
+    gpu::BufferRef uploaded = gpu->upload_persistent(data, bytes, error);
+    if (!uploaded) return false;
+    std::lock_guard<std::mutex> guard(lock_);
+    for (auto& e : uploads_) if (e.key == key) { ++upload_hits_; out = e.buffer; return true; }
+    static constexpr size_t kMaxUploads = 64;
+    static constexpr size_t kMaxUploadBytes = 24u * 1024u * 1024u;
+    uploads_.insert(uploads_.begin(), UploadEntry{key, uploaded, bytes, 0});
+    upload_bytes_ += bytes;
+    while (uploads_.size() > 1 && (uploads_.size() > kMaxUploads || upload_bytes_ > kMaxUploadBytes)) {
+        upload_bytes_ -= uploads_.back().bytes;
+        uploads_.pop_back();
+    }
+    out = uploads_.front().buffer;
+    return true;
+}
+
+bool SetupCache::gpu_f32(gpu::Gpu* gpu, const std::string& tag, const double* data,
+                         size_t count, gpu::BufferRef& out, std::string& error) {
+    if (!gpu || !data) { error = "SetupCache: null GPU f32 upload"; return false; }
+    const std::string key = upload_key("d", tag, data, count * sizeof(double));
+    {
+        std::lock_guard<std::mutex> guard(lock_);
+        for (size_t i = 0; i < uploads_.size(); ++i) {
+            if (uploads_[i].key != key) continue;
+            ++upload_hits_;
+            if (i != 0) std::rotate(uploads_.begin(), uploads_.begin() + long(i), uploads_.begin() + long(i) + 1);
+            out = uploads_.front().buffer;
+            return true;
+        }
+        ++upload_misses_;
+    }
+    gpu::BufferRef uploaded = gpu->upload_persistent_f32(data, count, error);
+    if (!uploaded) return false;
+    const size_t bytes = count * sizeof(float);
+    std::lock_guard<std::mutex> guard(lock_);
+    for (auto& e : uploads_) if (e.key == key) { ++upload_hits_; out = e.buffer; return true; }
+    static constexpr size_t kMaxUploads = 64;
+    static constexpr size_t kMaxUploadBytes = 24u * 1024u * 1024u;
+    uploads_.insert(uploads_.begin(), UploadEntry{key, uploaded, bytes, 0});
+    upload_bytes_ += bytes;
+    while (uploads_.size() > 1 && (uploads_.size() > kMaxUploads || upload_bytes_ > kMaxUploadBytes)) {
+        upload_bytes_ -= uploads_.back().bytes;
+        uploads_.pop_back();
+    }
+    out = uploads_.front().buffer;
+    return true;
+}
+
+bool SetupCache::gpu_u32(gpu::Gpu* gpu, const std::string& tag, const uint32_t* data,
+                         size_t count, gpu::BufferRef& out, std::string& error) {
+    if (!gpu || !data) { error = "SetupCache: null GPU u32 upload"; return false; }
+    const std::string key = upload_key("u", tag, data, count * sizeof(uint32_t));
+    {
+        std::lock_guard<std::mutex> guard(lock_);
+        for (size_t i = 0; i < uploads_.size(); ++i) {
+            if (uploads_[i].key != key) continue;
+            ++upload_hits_;
+            if (i != 0) std::rotate(uploads_.begin(), uploads_.begin() + long(i), uploads_.begin() + long(i) + 1);
+            out = uploads_.front().buffer;
+            return true;
+        }
+        ++upload_misses_;
+    }
+    gpu::BufferRef uploaded = gpu->upload_persistent_u32(data, count, error);
+    if (!uploaded) return false;
+    const size_t bytes = count * sizeof(uint32_t);
+    std::lock_guard<std::mutex> guard(lock_);
+    for (auto& e : uploads_) if (e.key == key) { ++upload_hits_; out = e.buffer; return true; }
+    static constexpr size_t kMaxUploads = 64;
+    static constexpr size_t kMaxUploadBytes = 24u * 1024u * 1024u;
+    uploads_.insert(uploads_.begin(), UploadEntry{key, uploaded, bytes, 0});
+    upload_bytes_ += bytes;
+    while (uploads_.size() > 1 && (uploads_.size() > kMaxUploads || upload_bytes_ > kMaxUploadBytes)) {
+        upload_bytes_ -= uploads_.back().bytes;
+        uploads_.pop_back();
+    }
+    out = uploads_.front().buffer;
+    return true;
+}
+
+void SetupCache::clear_gpu_buffers() {
+    std::lock_guard<std::mutex> guard(lock_);
+    uploads_.clear();
+    upload_bytes_ = 0;
+}
+
 SetupCache::Stats SetupCache::stats() const {
     std::lock_guard<std::mutex> guard(lock_);
-    return Stats{cam16_.size(), luts_.size(), hits_, misses_};
+    return Stats{cam16_.size(), luts_.size(), hits_, misses_, uploads_.size(),
+                 upload_hits_, upload_misses_};
 }
 
 }  // namespace spk

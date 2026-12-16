@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cmath>
+#include <condition_variable>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <functional>
+#include <mutex>
 #include <thread>
 
 #include "image_io.hpp"
@@ -95,6 +99,10 @@ bool OutputTransform::fetch(spk_engine* engine, const std::string& src, const st
     // Same space in and out: the engine already compressed into it, so the
     // pixels pass through untouched (only quantisation can change them).
     identity_ = src == dst;
+    decode_cache_.clear();
+    decode_ready_ = false;
+    steps_ready_ = false;
+    stepped_ = false;
     return true;
 }
 
@@ -245,26 +253,122 @@ static inline void cam16ucs_into(float rgb[3], const std::array<float, 9>& m2x, 
     rgb[2] = m2r[6] * Xn + m2r[7] * Yn + m2r[8] * Zn;
 }
 
+// A small reusable worker pool: the output transform runs twice per frame and
+// spawning a full set of threads each time costs milliseconds on slower
+// machines. `run` splits the rows into bounded chunks and wakes idle workers;
+// the caller participates too. The pool is intentionally never destroyed
+// (process exit cleans it up) so no static-destruction order can join threads
+// after their own state is gone.
+class ParallelPool {
+    struct Job {
+        std::function<void(uint32_t, uint32_t)> body;
+        uint32_t rows = 0;
+        uint32_t chunks = 0;
+        std::atomic<uint32_t> next{0};
+        std::atomic<uint32_t> remaining{0};
+    };
+
+public:
+    static ParallelPool& instance() {
+        static ParallelPool* pool = new ParallelPool();
+        return *pool;
+    }
+
+    void run(uint32_t rows, const std::function<void(uint32_t, uint32_t)>& body) {
+        const unsigned workers = std::min<unsigned>(
+            hardware_threads(), std::max<uint32_t>(1, rows / 8));
+        if (workers <= 1) { body(0u, rows); return; }
+        std::lock_guard<std::mutex> serial(run_lock_);
+        Job job;
+        job.body = body;
+        job.rows = rows;
+        job.chunks = workers;
+        // Every pool worker wakes and reports back even when it has no chunk:
+        // the caller must not destroy the stack job while a worker still reads
+        // `job->chunks`.
+        job.remaining.store(uint32_t(1 + workers_.size()), std::memory_order_relaxed);
+        {
+            std::lock_guard<std::mutex> lock(lock_);
+            job_ = &job;
+            ++generation_;
+        }
+        work_cv_.notify_all();
+        const uint32_t step = (rows + job.chunks - 1) / job.chunks;
+        const uint32_t y1 = std::min(rows, step);
+        if (y1 > 0) job.body(0u, y1);
+        if (job.remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            std::lock_guard<std::mutex> lock(lock_);
+            done_cv_.notify_one();
+        }
+        std::unique_lock<std::mutex> lock(lock_);
+        done_cv_.wait(lock, [&] { return job.remaining.load(std::memory_order_acquire) == 0; });
+        job_ = nullptr;
+    }
+
+private:
+    explicit ParallelPool() {
+        const unsigned n = hardware_threads();
+        for (unsigned i = 1; i < n; ++i) {
+            workers_.emplace_back([this, i] { loop(i); });
+        }
+    }
+
+    void process(Job* job, uint32_t chunk) {
+        const uint32_t step = (job->rows + job->chunks - 1) / job->chunks;
+        const uint32_t y0 = chunk * step;
+        const uint32_t y1 = std::min(job->rows, y0 + step);
+        if (y0 < y1) job->body(y0, y1);
+        if (job->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+            std::lock_guard<std::mutex> lock(lock_);
+            done_cv_.notify_one();
+        }
+    }
+
+    void loop(unsigned id) {
+        uint64_t seen = 0;
+        for (;;) {
+            Job* job = nullptr;
+            {
+                std::unique_lock<std::mutex> lock(lock_);
+                work_cv_.wait(lock, [&] { return generation_ != seen; });
+                seen = generation_;
+                job = job_;
+            }
+            if (job && id < job->chunks) process(job, id);
+            else if (job && job->remaining.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+                std::lock_guard<std::mutex> lock(lock_);
+                done_cv_.notify_one();
+            }
+            // After the decrement only `job->remaining` has been touched; no
+            // pointer use follows completion, so the caller may destroy the
+            // stack Job once every participating chunk has finished.
+        }
+    }
+
+    std::mutex run_lock_;
+    std::mutex lock_;
+    std::condition_variable work_cv_, done_cv_;
+    std::vector<std::thread> workers_;
+    Job* job_ = nullptr;
+    uint64_t generation_ = 0;
+};
+
 template <typename F>
 static void parallel(uint32_t rows, F&& body) {
-    const unsigned threads = std::min<unsigned>(hardware_threads(), std::max<uint32_t>(1, rows / 8));
-    if (threads <= 1) { body(0u, rows); return; }
-    std::vector<std::thread> pool;
-    const uint32_t step = (rows + threads - 1) / threads;
-    for (unsigned t = 0; t < threads; ++t) {
-        const uint32_t y0 = t * step, y1 = std::min(rows, y0 + step);
-        if (y0 >= y1) break;
-        pool.emplace_back([&body, y0, y1] { body(y0, y1); });
-    }
-    for (auto& th : pool) th.join();
+    ParallelPool::instance().run(rows, std::function<void(uint32_t, uint32_t)>(std::forward<F>(body)));
 }
 
 void OutputTransform::to_linear(const uint16_t* rgba16, uint32_t w, uint32_t h, uint32_t stride,
                                 std::vector<float>& rgb) const {
     rgb.resize(size_t(w) * h * 3);
-    // One decode per code value: the source is 16-bit.
-    std::vector<float> decode(65536);
-    for (uint32_t i = 0; i < 65536; ++i) decode[i] = cctf_decode_mode(float(i) / 65535.0f, src_mode_);
+    // One decode per code value: the source is 16-bit, and the table depends
+    // only on the source transfer function, so it outlives every frame.
+    if (!decode_ready_) {
+        decode_cache_.resize(65536);
+        for (uint32_t i = 0; i < 65536; ++i) decode_cache_[i] = cctf_decode_mode(float(i) / 65535.0f, src_mode_);
+        decode_ready_ = true;
+    }
+    const std::vector<float>& decode = decode_cache_;
     const float e_c = std::pow(1.64f - std::pow(0.29f, k_[3]), 0.73f);
     const float inv_FL4 = std::pow(k_[0], 0.25f);
     parallel(h, [&](uint32_t y0, uint32_t y1) {
@@ -314,22 +418,50 @@ static bool build_steps8(uint32_t mode, std::array<float, 255>& steps) {
     return true;
 }
 
+// Branchless binary search over the 255 sorted step points: the count of
+// steps at or below `v`, which is the 8-bit code. The bounds are fixed and
+// every read stays inside `steps` (the last offset read is 254), so the
+// compiler can lower each comparison to a conditional add instead of a branch.
+static inline uint32_t steps_code(const std::array<float, 255>& steps, float v) {
+    const float* s = steps.data();
+    uint32_t i = 0;
+    i += (s[i + 127] <= v) ? 128u : 0u;
+    i += (s[i + 63] <= v) ? 64u : 0u;
+    i += (s[i + 31] <= v) ? 32u : 0u;
+    i += (s[i + 15] <= v) ? 16u : 0u;
+    i += (s[i + 7] <= v) ? 8u : 0u;
+    i += (s[i + 3] <= v) ? 4u : 0u;
+    i += (s[i + 1] <= v) ? 2u : 0u;
+    i += (s[i] <= v) ? 1u : 0u;
+    return i;
+}
+
 void OutputTransform::encode_rgba8(const std::vector<float>& rgb, std::vector<uint8_t>& rgba) const {
     const size_t n = rgb.size() / 3;
     rgba.resize(n * 4);
-    std::array<float, 255> steps{};
-    const bool stepped = build_steps8(dst_mode_, steps);
+    if (!steps_ready_) {
+        stepped_ = build_steps8(dst_mode_, steps_);
+        steps_ready_ = true;
+    }
+    const std::array<float, 255>& steps = steps_;
+    const bool stepped = stepped_;
     const uint32_t rows = uint32_t((n + 4095) / 4096);
     parallel(rows, [&](uint32_t r0, uint32_t r1) {
         for (size_t p = size_t(r0) * 4096; p < std::min(n, size_t(r1) * 4096); ++p) {
-            for (int c = 0; c < 3; ++c) {
-                const float v = rgb[p * 3 + c];
-                // Negative and NaN values keep the original arithmetic (pow of a negative, clamp of NaN).
-                rgba[p * 4 + c] = (stepped && v >= 0.0f)
-                    ? uint8_t(std::upper_bound(steps.begin(), steps.end(), v) - steps.begin())
-                    : quantise8(v, dst_mode_);
+            const float* v = &rgb[p * 3];
+            uint8_t* out = &rgba[p * 4];
+            if (stepped && v[0] >= 0.0f && v[1] >= 0.0f && v[2] >= 0.0f) {
+                out[0] = uint8_t(steps_code(steps, v[0]));
+                out[1] = uint8_t(steps_code(steps, v[1]));
+                out[2] = uint8_t(steps_code(steps, v[2]));
+            } else {
+                for (int c = 0; c < 3; ++c) {
+                    // Negative and NaN values keep the original arithmetic (pow of a negative, clamp of NaN).
+                    out[c] = (stepped && v[c] >= 0.0f) ? uint8_t(steps_code(steps, v[c]))
+                                                       : quantise8(v[c], dst_mode_);
+                }
             }
-            rgba[p * 4 + 3] = 255;
+            out[3] = 255;
         }
     });
 }

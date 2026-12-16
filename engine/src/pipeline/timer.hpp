@@ -15,6 +15,7 @@ struct Pipeline::Timer {
     Timer(Pipeline* p, const char* label) : p_(p), label_(label) {
         if (p_->progress_) {
             p_->progress_->stage = label_;
+            p_->progress_->report_progress();
             if (p_->progress_->detailed) start_ = std::chrono::steady_clock::now();
         }
     }

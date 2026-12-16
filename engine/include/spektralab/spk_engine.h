@@ -487,8 +487,14 @@ void spk_session_release(spk_session* session);
  * flight; the render unwinds at the next node boundary and returns
  * SPK_ERR_CANCELLED.
  */
+typedef void (*spk_progress_callback)(double fraction, const char* stage, void* user);
 void spk_cancel(spk_session* session, const char* progress_id);
 spk_status spk_progress(spk_session* session, const char* progress_id, char** out_json);
+/* Optional in-process progress observer. Called on the rendering thread from
+ * the node timer; `stage` is a short engine stage identifier valid only during
+ * the call. It does not change spk_progress's JSON or cancellation. */
+spk_status spk_set_progress_callback(spk_session* session, spk_progress_callback callback,
+                                     void* user);
 
 /* --- strings and errors ------------------------------------------------ */
 

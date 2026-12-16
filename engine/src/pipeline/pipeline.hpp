@@ -106,6 +106,8 @@ struct Strip {
 // With `detailed`, each node flushes before its timer stops, so the numbers
 // are real GPU time and the batching is given up for the run. Set
 // `SPEKTRALAB_NODE_TIMINGS=1` to ask for it.
+using ProgressCallback = void (*)(double fraction, const char* stage, void* user);
+
 struct Progress {
     std::string progress_id;
     int total_nodes = 0;
@@ -114,6 +116,18 @@ struct Progress {
     bool cancelled = false;
     bool done = false;
     bool detailed = false;
+    // Optional in-process observer (the host's progress events). Called on
+    // the rendering thread from the node timer; `stage` remains owned by this
+    // Progress and is valid for the duration of the call.
+    ProgressCallback callback = nullptr;
+    void* callback_user = nullptr;
+    void report_progress() const {
+        if (!callback) return;
+        double fraction = done ? 1.0 : (total_nodes > 0 ? double(fired) / double(total_nodes) : 0.0);
+        if (!(fraction >= 0.0)) fraction = 0.0;
+        if (fraction > 1.0) fraction = 1.0;
+        callback(fraction, stage.c_str(), callback_user);
+    }
     std::unordered_map<std::string, double> node_ms;
     // The EV the auto-exposure node applied to this render's negative;
     // empty with the meter off. `spk_progress` reports it (RFC-015 P.1), so a
@@ -988,6 +1002,8 @@ private:
     Params params_;
     bool built_ = false;
     int node_count_ = 0;
+    int film_node_count_ = 0;
+    int print_node_count_ = 0;
     double pixel_size_um_ = 0.0;
     uint32_t source_long_edge_ = 0;
     Progress* progress_ = nullptr;
