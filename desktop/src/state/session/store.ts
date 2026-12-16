@@ -12,6 +12,8 @@ import type { SessionState } from './types';
 
 const INITIAL: SessionState = {
   module: settingsStore.getState().module,
+  bootStage: 'starting',
+  bootDone: false,
   hostState: { phase: 'starting' },
   hello: null,
   gate: ALL_FEATURES,

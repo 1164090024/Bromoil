@@ -13,9 +13,10 @@
 > document is the reasoning behind those tokens and the rules components must
 > follow. Where a number differs from `tokens.css`, the file wins.
 >
-> Still outside the automated gate: the isolated manual 130–200 % scale
-> checks have not been redone since phase 5, and screenshots are mock-host only
-> (no real RAW/photograph library grid).
+> Also includes the opening boot splash (section 6.5, "Safelight Instrument"
+> direction). Still outside the automated gate: the isolated manual 130–200 %
+> scale checks have not been redone since phase 5, and screenshots are
+> mock-host only (no real RAW/photograph library grid).
 
 ## 1. The idea
 
@@ -360,6 +361,35 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
 - Tooltips: `--well`, radius 8, 12.5 px meta text, enter 160 ms / exit 150 ms
   (fade with a 2 px settle).
 
+### 6.5 Boot splash
+
+Before the workspace is usable, a full-screen overlay on `--ground` (z-index
+above everything else) shows the Safelight instrument as the opening screen:
+
+- Centred wordmark `Bromoil` in `--fs-display` 600 with tight Latin tracking
+  (−0.02em), over the Latin eyebrow `FILM & PRINT STUDIO` (`--fs-badge` 600,
+  0.14em, uppercase Latin only).
+- A miniature of the signature slider: a 6 px working lamp (2 s linear
+  breathing), a 260 design-unit 4 px rail with nine 12.5 % ticks, a 10 × 18
+  ivory fader with the `--lamp-glow` ring, and a 72 × 32 mono readout showing
+  the stage percent (`000 → 035 → 075 → 100`). Ticks behind the current value
+  light up; fill is `--accent` because loading is the live operation.
+- Four real startup stages drive it: `starting` (Waking the darkroom…),
+  `catalog` after `loadCatalog()` (Loading film and paper profiles…), `engine`
+  after the host handshake (Starting the render engine…), and `ready` before
+  the overlay leaves (Ready). Labels go through `tz()`.
+- The overlay stays at least 650 ms, holds "Ready" for 220 ms, then fades out
+  over `duration.exit` (150 ms) while the already-mounted workspace is revealed.
+  A failed host skips the minimum and leaves at once so the failure banner is
+  visible. The splash never plays again on an engine restart.
+- `role="status"` with `aria-live="polite"` on the overlay; the instrument is
+  `aria-hidden`, focus is never stolen. Reduced motion cuts the rail/fader
+  transitions and the entrance rise; the working lamp keeps its breathing as
+  an essential indicator.
+- First paint before React mounts already matches `--ground`: the Tauri window
+  `backgroundColor` is `#06080a` and `index.html` carries an inline
+  `html, body { background: #06080a }` plus `<meta name="theme-color">`.
+
 ## 7. Components
 
 Dimensions are design px; multiply by `--ui-scale` through the metric tokens.
@@ -574,6 +604,7 @@ a literal duration.
 | Rail resize, filmstrip | discretised `spring.smooth` (`--motion-ease-spring`, 400 ms enter / 150 ms exit) | layout size + opacity |
 | Module switch | `duration.standard` ease.enter | 8 px slide up + fade; replay on the keyed `.window` |
 | Tooltip | `duration.fast` enter / `duration.exit` exit | fade + 2 px settle |
+| Boot splash | `duration.standard` enter, `duration.considered` stage steps, `duration.exit` leave | 6 px rise + fade; rail/fader step to real boot stages; readout flashes once at ready |
 | Menu / popover | `duration.standard` enter, `duration.exit` exit, ease.enter / ease.exit | opacity + slide from `data-side` |
 | Dialog | `duration.standard` / `duration.exit` | 6 px rise + fade; overlay fade |
 | Slider fader | `duration.instant` | size and ring only; position is 1:1 |

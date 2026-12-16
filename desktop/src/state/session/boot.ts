@@ -78,6 +78,7 @@ export async function boot() {
   // The catalogue tells slides from negatives (`positive` -> direct scan);
   // load it before any frame can open so the first wire already knows.
   set({ catalog: await loadCatalog() });
+  set({ bootStage: 'catalog' });
   // `listen()` inside onState is asynchronous: the host can reach ready before
   // the subscription is live, and the snapshot taken here can still say
   // starting. Poll until it leaves starting, so a fast engine does not leave
@@ -88,6 +89,7 @@ export async function boot() {
     if (st.phase !== 'starting') break;
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
+  set({ bootStage: 'engine' });
   // A device pinned in Settings survives a restart: apply it once the first
   // host is up (the Rust side does not read the webview's storage).
   const pinned = settingsStore.getState().renderDevice;
@@ -95,6 +97,11 @@ export async function boot() {
   platform().onOpenPaths((paths) => void openPaths(paths));
   platform().onDrop((paths) => void openPaths(paths));
   const launch = await platform().takeLaunchPaths();
+  // A failed host lets the splash leave immediately so the failure banner is
+  // what the user sees; otherwise show "Ready" briefly and reveal the app
+  // while launch paths keep opening behind their own progress card.
+  if (get().hostState.phase === 'failed') set({ bootDone: true });
+  else set({ bootStage: 'ready', bootDone: true });
   if (launch.length) await openPaths(launch);
   window.addEventListener('beforeunload', () => void flushSave());
 }

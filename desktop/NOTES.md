@@ -12,6 +12,13 @@ Newest state first in each list. Read with `git log --oneline -20 -- desktop`.
 - **Motion:** collapse/rails/filmstrip use the discretised smooth spring with shorter exits, `SegmentedSwitch` shares the `SelectionIndicator`, module view rises 8 px, tooltips fade in/out.
 - **Docs/tests:** `docs/DESIGN-SAFELIGHT.md` updated (phase 5 done, honest verification status); new `styles/tokens.test.ts` and `controls/controls.keyboard.test.tsx`; e2e covers gutters, frame numbers, slider instrument (neutral→amber, zero flash) and the working lamp; `vitest.config.ts` uses automatic JSX. Library, Develop, Export, Settings and Shortcuts screenshots reviewed at 1920×1080, 3840×2160@100 % and @150 % (no page overflow); manual 130–200 % scales and a real-photo Library grid remain.
 
+## Status (2026-12-16, opening splash "Safelight Instrument")
+
+- **Boot splash:** `app/BootSplash.tsx` + `styles/splash.css` show a full-screen `--ground` overlay with the Bromoil wordmark, the working lamp, a miniature ticked slider (9 ticks, 10×18 fader with glow, 72×32 mono readout) and stage copy ("Waking the darkroom…" / "Loading film and paper profiles…" / "Starting the render engine…" / "Ready"). Real boot progress comes from `bootStage`/`bootDone` in the session store, advanced in `state/session/boot.ts` around `loadCatalog()`, the host handshake and launch-path pickup; a failed host exits immediately.
+- **Timing/accessibility:** minimum 650 ms on screen + 220 ms "Ready" hold, 150 ms opacity exit; `role=status aria-live=polite`, instrument `aria-hidden`, focus not stolen; reduced motion cuts rail/fader transitions and entrance rise while the essential lamp keeps breathing.
+- **No first-paint flash:** `index.html` sets inline `html, body { background: #06080a }` and `theme-color`; `src-tauri/tauri.conf.json` window `backgroundColor` changed from `#2b2b2b` to `#06080a`.
+- **Tests:** `app/bootSplashModel.test.ts` (stage scale/readout/labels) and e2e "the boot splash announces startup, then leaves the workspace usable"; `openRoll` e2e helper waits for the overlay to clear before pointer gestures.
+
 ## Status (2026-12-16, phase 9 optional extensions)
 
 - **Library contact sheet:** each grid cell carries a mono frame number in the caption (amber when marked) and the selected frame shows a round grease-pencil tick on its corner.

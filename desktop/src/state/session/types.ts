@@ -43,9 +43,15 @@ export interface HistoryStep extends EditSnapshot {
 
 export type Module = 'develop' | 'library';
 
+/** Startup stages surfaced by the boot splash: starting → catalog → engine → ready. */
+export type BootStage = 'starting' | 'catalog' | 'engine' | 'ready';
+
 export interface SessionState {
   /** Which window is on top: the catalog or the darkroom. */
   module: Module;
+  /** Startup progress for the splash overlay; `bootDone` lets it leave. */
+  bootStage: BootStage;
+  bootDone: boolean;
   // host
   hostState: HostState;
   hello: HelloResult | null;

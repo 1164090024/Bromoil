@@ -10,6 +10,7 @@ import { useSession } from '../state/session';
 import { AboutDialog, SettingsDialog } from './Dialogs';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { DevelopWorkspace } from '../features/develop/DevelopWorkspace';
+import { BootSplash } from './BootSplash';
 
 export function App() {
   const module = useSession((s) => s.module);
@@ -22,6 +23,7 @@ export function App() {
       <AboutDialog />
       <ShortcutsDialog />
       {module === 'develop' && <ExportPage />}
+      <BootSplash />
     </>
   );
 }

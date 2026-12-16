@@ -1,0 +1,156 @@
+/* splash.css - the opening screen: the Safelight instrument as a boot overlay. */
+
+.boot-splash {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--ground);
+  color: var(--text);
+  transition: opacity var(--motion-duration-exit) var(--motion-ease-exit);
+}
+.boot-splash.is-leaving {
+  opacity: 0;
+  pointer-events: none;
+}
+.boot-splash-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+  animation: boot-splash-in var(--motion-duration-standard) var(--motion-ease-enter);
+}
+@keyframes boot-splash-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.boot-splash-brand {
+  font-size: var(--fs-display);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.boot-splash-sub {
+  font-size: var(--fs-badge);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--dim);
+  margin-top: calc(var(--space-md) * -1);
+}
+.boot-splash-instrument {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  margin-top: var(--space-lg);
+}
+.boot-splash-lamp {
+  flex: none;
+}
+.boot-rail {
+  position: relative;
+  width: calc(260px * var(--ui-scale));
+  height: calc(4px * var(--ui-scale));
+  margin: calc(10px * var(--ui-scale)) 0;
+  background: var(--rule-strong);
+  border-radius: var(--radius-pill);
+}
+.boot-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-pill);
+  transition: width var(--motion-duration-considered) var(--motion-ease-standard);
+}
+.boot-ticks {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(6px * var(--ui-scale));
+  height: calc(8px * var(--ui-scale));
+  pointer-events: none;
+}
+.boot-tick {
+  position: absolute;
+  width: 1px;
+  height: calc(2px * var(--ui-scale));
+  background: var(--rule-strong);
+  transform: translateX(-50%);
+}
+.boot-tick.major {
+  height: calc(4px * var(--ui-scale));
+}
+.boot-tick.lit {
+  background: var(--dim);
+}
+.boot-fader {
+  position: absolute;
+  top: 50%;
+  width: calc(10px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+  margin: calc(-9px * var(--ui-scale)) 0 0 calc(-5px * var(--ui-scale));
+  border-radius: var(--radius-xs);
+  background: var(--knob);
+  box-shadow:
+    0 0 0 calc(3px * var(--ui-scale)) var(--lamp-glow),
+    var(--shadow-knob);
+  transition: left var(--motion-duration-considered) var(--motion-ease-standard);
+  pointer-events: none;
+}
+.boot-readout {
+  width: var(--value-width);
+  height: var(--control-height);
+  padding-right: var(--space-md);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--field);
+  color: var(--readout);
+  font-family: var(--font-mono);
+  font-size: var(--fs-readout);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.boot-splash[data-stage='ready'] .boot-readout {
+  animation: boot-ready-flash var(--motion-duration-flash) var(--motion-ease-standard) 1;
+}
+@keyframes boot-ready-flash {
+  0%,
+  55% {
+    box-shadow: 0 0 0 calc(3px * var(--ui-scale)) var(--lamp-glow);
+  }
+  100% {
+    box-shadow: 0 0 0 calc(3px * var(--ui-scale)) transparent;
+  }
+}
+.boot-stage {
+  margin-top: var(--space-xs);
+  min-height: calc(1.4em * var(--fs-meta));
+  font-size: var(--fs-meta);
+  font-weight: 450;
+  line-height: 1.4;
+  color: var(--dim);
+  text-align: center;
+}
+.boot-splash[data-stage='ready'] .boot-stage {
+  color: var(--text);
+}
+@media (prefers-reduced-motion: reduce) {
+  .boot-fill,
+  .boot-fader {
+    transition: none;
+  }
+  .boot-splash-inner {
+    animation: none;
+  }
+}

@@ -20,6 +20,8 @@ async function openRoll(page: Page, query = '') {
       { timeout: 20_000 },
     )
     .toBe(true);
+  // The boot overlay fades before pointer gestures; wait it out like a person would.
+  await expect(page.getByTestId('boot-splash')).toHaveCount(0, { timeout: 20_000 });
 }
 
 const state = (page: Page, expr: string) =>
@@ -27,6 +29,17 @@ const state = (page: Page, expr: string) =>
     const s = (window as unknown as { __spk: { sessionStore: { getState(): unknown } } }).__spk.sessionStore.getState();
     return new Function('s', `return ${e}`)(s);
   }, expr);
+
+test('the boot splash announces startup, then leaves the workspace usable', async ({ page }) => {
+  await page.goto('/?open=');
+  const splash = page.getByTestId('boot-splash');
+  await expect(splash).toBeVisible();
+  await expect(splash).toHaveAttribute('role', 'status');
+  await expect(splash).toContainText('Bromoil');
+  await expect(splash.locator('.boot-tick')).toHaveCount(9);
+  await expect(splash).toHaveCount(0, { timeout: 20_000 });
+  await expect(page.getByTestId('left-rail')).toBeVisible();
+});
 
 test('a new photograph opens as the original, with no filter applied', async ({ page }) => {
   await openRoll(page);
