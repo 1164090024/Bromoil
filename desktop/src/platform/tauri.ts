@@ -16,6 +16,8 @@ export function tauriPlatform(): Platform {
     sidecarLoad: (image) => invoke<unknown | null>('sidecar_load', { image }),
     sidecarSave: (image, sidecar) => invoke<string>('sidecar_save', { image, sidecar }),
     sidecarPath: (image) => invoke<string>('sidecar_path', { image }),
+    thumbCacheRead: (path) => invoke<ArrayBuffer>('thumb_cache_read', { path }),
+    thumbCacheWrite: (path, data_b64) => invoke<void>('thumb_cache_write', { path, dataB64: data_b64 }),
     storeRead: (area, name) => invoke<unknown | null>('store_read', { area, name }),
   catalogRoots: () => invoke<CatalogRoot[]>('catalog_roots'),
   catalogFacets: () => invoke<{ makes: string[]; lenses: string[] }>('catalog_facets'),

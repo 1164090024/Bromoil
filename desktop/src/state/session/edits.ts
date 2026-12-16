@@ -9,14 +9,16 @@
 
 import { ADJUSTMENTS_DEFAULT, type Adjustments } from '@shared/adjustments';
 import { GEOMETRY_DEFAULT, type Geometry } from '@shared/geometry';
-import { FILM_FRAME_CUSTOM, clamp, filmFrameNamed, jsonEqual, type FilmParams, type FilmSide } from '@shared/params';
+import { FILM_FRAME_CUSTOM, clamp, filmFrameNamed, jsonEqual, normalizePositiveFilm, type FilmParams, type FilmSide } from '@shared/params';
 import type { DecodeSettings } from '@shared/sidecar';
 import { host } from '../../host/client';
 import { tz } from '../../i18n';
+import { frameImages } from '../frames';
+import { previewCache, previewCacheKey } from '../previewCache';
 import { settingsStore } from '../settings';
 import { scheduleRedecode } from './decode';
 import { derived, recomputeFilmFormat } from './filmFormat';
-import { fallbackLabel, firstChangedKey, recordStep, resetEditState, setGestureOpen, takeLabel } from './history';
+import { fallbackLabel, firstChangedKey, noteEdit, recordStep, resetEditState, setGestureOpen, takeLabel } from './history';
 import { scheduleMaskSync } from './masks';
 import { scheduleSave } from './persistence';
 import { runtime } from './runtime';
@@ -25,11 +27,23 @@ import { get, set } from './store';
 import { noteError } from './errors';
 import type { HistoryStep } from './types';
 
+/** Paint a cached preview for a state we have rendered before (no host wait). */
+function showCachedPreview(path: string | null, sidecar: ReturnType<typeof get>['sidecar']) {
+  const s = get();
+  const cached = previewCache.get(previewCacheKey(path, s.frames, sidecar.params, sidecar.decode, sidecar.masks));
+  if (!cached || frameImages.print === cached) return;
+  frameImages.print = cached;
+  set({ imageVersion: s.imageVersion + 1, badge: 'preview' });
+}
+
 /** The single door for a Layer 1 edit. */
 export function setParams(fn: (p: FilmParams) => FilmParams) {
   const s = get();
   if (s.batchExporting) return;
-  const next = fn(s.sidecar.params);
+  const raw = fn(s.sidecar.params);
+  // A slide is direct-scanned whatever door changed the film (picker, preset,
+  // clipboard, old sidecar); keep `scan_film` honest at the one edit door.
+  const next = normalizePositiveFilm(raw, s.catalog.isPositive(raw.filmStock));
   if (jsonEqual(next, s.sidecar.params)) return;
   const key = firstChangedKey(s.sidecar.params, next) || 'params';
   recordStep(
@@ -38,6 +52,7 @@ export function setParams(fn: (p: FilmParams) => FilmParams) {
     { params: next, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks },
   );
   set({ sidecar: { ...get().sidecar, params: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
+  showCachedPreview(get().selection, get().sidecar);
   scheduleSave();
   void requestPrint();
 }
@@ -91,6 +106,7 @@ export function setDecode(fn: (d: DecodeSettings) => DecodeSettings) {
     { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: next, masks: s.sidecar.masks },
   );
   set({ sidecar: { ...get().sidecar, decode: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
+  showCachedPreview(get().selection, get().sidecar);
   scheduleSave();
   scheduleRedecode();
 }
@@ -100,6 +116,7 @@ function restore(e: HistoryStep) {
   const decodeMoved = !jsonEqual(e.decode, s.sidecar.decode);
   const masksMoved = !jsonEqual(e.masks, s.sidecar.masks);
   set({ sidecar: { ...s.sidecar, params: e.params, adjustments: e.adjustments, geometry: e.geometry, decode: e.decode, masks: e.masks } });
+  showCachedPreview(s.selection, get().sidecar);
   scheduleSave();
   if (decodeMoved) scheduleRedecode();
   else if (masksMoved) scheduleMaskSync();
@@ -152,12 +169,14 @@ export function clearHistory() {
 export function applyLook(label: string, params: FilmParams, adjustments: Adjustments) {
   const s = get();
   if (s.batchExporting || !s.selection) return;
-  if (jsonEqual(params, s.sidecar.params) && jsonEqual(adjustments, s.sidecar.adjustments)) return;
-  recordStep('look', label, { params, adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks });
+  const nextParams = normalizePositiveFilm(params, s.catalog.isPositive(params.filmStock));
+  if (jsonEqual(nextParams, s.sidecar.params) && jsonEqual(adjustments, s.sidecar.adjustments)) return;
+  recordStep('look', label, { params: nextParams, adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks });
   set({
-    sidecar: { ...s.sidecar, params, adjustments, state: s.sidecar.state === 'processed' ? 'stale' : s.sidecar.state },
+    sidecar: { ...s.sidecar, params: nextParams, adjustments, state: s.sidecar.state === 'processed' ? 'stale' : s.sidecar.state },
     status: tz(`Applied ${label}`, `已应用：${label}`),
   });
+  showCachedPreview(get().selection, get().sidecar);
   scheduleSave();
   void requestPrint();
 }
@@ -215,6 +234,14 @@ export function resetParams() {
 }
 export function resetAdjustments() {
   setAdjustments(() => ({ ...ADJUSTMENTS_DEFAULT }));
+}
+
+/** Bypass or restore the Post-Dev grade: a normal undoable, saved edit. */
+export function toggleAdjustments() {
+  const s = get();
+  if (s.batchExporting || !s.selection) return;
+  noteEdit(s.sidecar.adjustments.enabled ? tz('Bypass Adjustments', '停用调整') : tz('Restore Adjustments', '恢复调整'));
+  setAdjustments((a) => ({ ...a, enabled: !a.enabled }));
 }
 export function resetCrop() {
   setGeometry(() => GEOMETRY_DEFAULT);

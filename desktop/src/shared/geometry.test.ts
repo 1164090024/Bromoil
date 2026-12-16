@@ -12,6 +12,7 @@ import {
   resized,
   shaderMap,
   sourcePoint,
+  straightenAngle,
   straightened,
   turned,
   uniform,
@@ -88,6 +89,22 @@ describe('geometry', () => {
     const g = straightened(GEOMETRY_DEFAULT, 10, image);
     expect(fits(g, image)).toBe(true);
     expect(g.crop.width).toBeLessThan(1);
+  });
+
+  it('a drawn line sets the angle that makes it horizontal in the output', () => {
+    expect(straightenAngle({ x: 0.2, y: 0.3 }, { x: 0.7, y: 0.3 }, image)).toBeCloseTo(0, 6);
+    expect(straightenAngle({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }, image)).toBeNull();
+    const a = { x: 0.2, y: 0.2 };
+    const b = { x: 0.8, y: 0.35 };
+    const slope = straightenAngle(a, b, image)!;
+    expect(slope).toBeCloseTo((Math.atan2(0.15 * image.height, 0.6 * image.width) * 180) / Math.PI, 5);
+    const g = straightened(GEOMETRY_DEFAULT, slope, image);
+    expect(fits(g, image)).toBe(true);
+    // A horizontal line in the output maps back to a line with the drawn slope.
+    const p1 = sourcePoint(g, { x: 0.2, y: 0.5 }, image);
+    const p2 = sourcePoint(g, { x: 0.8, y: 0.5 }, image);
+    const mapped = (Math.atan2((p2.y - p1.y) * image.height, (p2.x - p1.x) * image.width) * 180) / Math.PI;
+    expect(mapped).toBeCloseTo(slope, 5);
   });
 
   it('resizing with a lock keeps the ratio and the frame', () => {

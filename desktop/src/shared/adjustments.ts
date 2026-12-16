@@ -271,7 +271,12 @@ export function tonePosition(l: number, midGrey: number): number {
 
 /** `layer2Tone` — steps 1–6. In/out: one pixel, encoded 0…1. */
 export function layer2Tone(c: [number, number, number], u: Layer2Uniforms): [number, number, number] {
-  let [r, g, b] = c;
+  const out: [number, number, number] = [0, 0, 0];
+  layer2ToneInto(c[0], c[1], c[2], u, out);
+  return out;
+}
+
+function layer2ToneInto(r: number, g: number, b: number, u: Layer2Uniforms, out: [number, number, number]): void {
   r *= u.wbGain[0];
   g *= u.wbGain[1];
   b *= u.wbGain[2];
@@ -327,7 +332,9 @@ export function layer2Tone(c: [number, number, number], u: Layer2Uniforms): [num
   const wM = Math.max(1 - wS - wH, 0);
   const off = (i: 0 | 1 | 2) => u.cbMaster[i] + u.cbShadows[i] * wS + u.cbMidtones[i] * wM + u.cbHighlights[i] * wH;
   const lum = 1 + u.cbLum[0] + u.cbLum[1] * wS + u.cbLum[2] * wM + u.cbLum[3] * wH;
-  return [(r + off(0)) * lum, (g + off(1)) * lum, (b + off(2)) * lum];
+  out[0] = (r + off(0)) * lum;
+  out[1] = (g + off(1)) * lum;
+  out[2] = (b + off(2)) * lum;
 }
 
 function lookup(tables: Float32Array, x: number, row: number): number {
@@ -348,17 +355,29 @@ function smoothstep(e0: number, e1: number, x: number) {
 /**
  * One pixel through the whole layer (steps 1–9), `suv` its place on the
  * *print* (the vignette is the print's, before geometry — as the canvas
- * shader and the Mac's `layer2` kernel do).
+ * shader and the Mac's `layer2` kernel do). Writes into `out` so hot loops
+ * (full-resolution export, `applyLayer2`) do not allocate per pixel.
  */
-export function layer2Pixel(
-  rgb: [number, number, number],
+export function layer2PixelOut(
+  r0: number,
+  g0: number,
+  b0: number,
   u: Layer2Uniforms,
   tables: Float32Array | null,
   sx: number,
   sy: number,
-): [number, number, number] {
-  if (!u.enabled) return rgb;
-  let [r, g, b] = layer2Tone(rgb, u);
+  out: [number, number, number],
+): void {
+  if (!u.enabled) {
+    out[0] = r0;
+    out[1] = g0;
+    out[2] = b0;
+    return;
+  }
+  layer2ToneInto(r0, g0, b0, u, out);
+  let r = out[0];
+  let g = out[1];
+  let b = out[2];
   if (tables) {
     r = sat(r);
     g = sat(g);
@@ -384,7 +403,21 @@ export function layer2Pixel(
     g *= k;
     b *= k;
   }
-  return [sat(r), sat(g), sat(b)];
+  out[0] = sat(r);
+  out[1] = sat(g);
+  out[2] = sat(b);
+}
+
+export function layer2Pixel(
+  rgb: [number, number, number],
+  u: Layer2Uniforms,
+  tables: Float32Array | null,
+  sx: number,
+  sy: number,
+): [number, number, number] {
+  const out: [number, number, number] = [0, 0, 0];
+  layer2PixelOut(rgb[0], rgb[1], rgb[2], u, tables, sx, sy, out);
+  return out;
 }
 
 /** The whole layer on an RGBA float buffer (0…1), in place — a print, before geometry. */
@@ -392,13 +425,14 @@ export function applyLayer2(data: Float32Array, width: number, height: number, a
   const u = layer2Uniforms(a, midGrey);
   if (!u.enabled) return;
   const tables = u.curvesActive ? curveTables(a.curves) : null;
+  const out: [number, number, number] = [0, 0, 0];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const i = (y * width + x) * 4;
-      const [r, g, b] = layer2Pixel([data[i]!, data[i + 1]!, data[i + 2]!], u, tables, (x + 0.5) / width, (y + 0.5) / height);
-      data[i] = r;
-      data[i + 1] = g;
-      data[i + 2] = b;
+      layer2PixelOut(data[i]!, data[i + 1]!, data[i + 2]!, u, tables, (x + 0.5) / width, (y + 0.5) / height, out);
+      data[i] = out[0];
+      data[i + 1] = out[1];
+      data[i + 2] = out[2];
     }
   }
 }

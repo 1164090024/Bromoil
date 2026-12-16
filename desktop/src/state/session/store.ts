@@ -7,6 +7,7 @@ import { newSidecar } from '@shared/sidecar';
 import { EMPTY_CATALOG } from '@shared/stocks';
 import { CLIPBOARD_GROUPS } from '@shared/clipboard';
 import { settingsStore } from '../settings';
+import { EMPTY_RENDER_PERF } from './perf';
 import type { SessionState } from './types';
 
 const INITIAL: SessionState = {
@@ -32,11 +33,14 @@ const INITIAL: SessionState = {
   redecoding: false,
   pickingWB: false,
   selectedMask: null,
+  straightenLine: false,
   imageVersion: 0,
   badge: null,
+  renderProgress: null,
   developing: false,
   status: '',
   lastError: null,
+  renderPerf: EMPTY_RENDER_PERF,
   history: [],
   historyIndex: -1,
   tool: 'select',
@@ -52,6 +56,7 @@ const INITIAL: SessionState = {
   exportOpen: false,
   settingsOpen: false,
   aboutOpen: false,
+  shortcutsOpen: false,
   batchExporting: false,
 };
 

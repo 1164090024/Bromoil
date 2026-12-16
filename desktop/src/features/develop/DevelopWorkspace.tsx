@@ -43,8 +43,8 @@ export function DevelopWorkspace() {
           {
             ['--left-col' as string]: left ? '0px' : `${leftPane.value * scale}px`,
             ['--right-col' as string]: right ? '0px' : `${rightPane.value * scale}px`,
-            ['--left-handle' as string]: left ? '0px' : `${5 * scale}px`,
-            ['--right-handle' as string]: right ? '0px' : `${5 * scale}px`,
+            ['--left-handle' as string]: left ? '0px' : `${8 * scale}px`,
+            ['--right-handle' as string]: right ? '0px' : `${8 * scale}px`,
             ['--filmstrip-height' as string]: `${stripPane.value * scale}px`,
             pointerEvents: batch ? 'none' : undefined,
           } as React.CSSProperties

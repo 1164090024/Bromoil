@@ -15,8 +15,21 @@ vi.mock('../host/client', () => {
     }),
     render: vi.fn(async (_sid: string, tier: string) => {
       calls.push(`render:${tier}`);
-      return { width: 4, height: 4, data: new Uint8Array(64), colorSpace: 'sRGB', tier, reprinted: false, ms: 1 };
+      return {
+        width: 4,
+        height: 4,
+        data: new Uint8Array(64),
+        colorSpace: 'sRGB',
+        tier,
+        reprinted: false,
+        negativeWasCached: false,
+        ms: 1,
+        engineMs: 1,
+        renderMs: 1,
+        transformMs: 0,
+      };
     }),
+    cancel: vi.fn(async () => true),
     sceneLayers: vi.fn(async () => ({ stamp: 'm-test', count: 1, plane_bytes: 1 })),
     redecode: vi.fn(async (_sid: string, decode: object) => {
       calls.push('redecode:' + JSON.stringify(decode));
@@ -31,7 +44,10 @@ vi.mock('../platform', () => ({
   dirName: (p: string) => p,
 }));
 
-import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setMasks, setParams, undo } from './session';
+import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setMasks, setParams, toggleAdjustments, undo, wireParams } from './session';
+import { EMPTY_CATALOG, StockCatalog } from '@shared/stocks';
+import { previewCache } from './previewCache';
+import { EMPTY_RENDER_PERF } from './session/perf';
 import { newMask } from '@shared/masks';
 import type { HelloResult } from '@shared/protocol';
 import { settingsStore } from './settings';
@@ -43,6 +59,7 @@ beforeEach(() => {
   clock += 10_000;
   vi.spyOn(performance, 'now').mockReturnValue(clock);
   calls.length = 0;
+  previewCache.clear();
   const opened = newSidecar();
   sessionStore.setState({
     selection: '/x/a.cr2',
@@ -54,6 +71,9 @@ beforeEach(() => {
     ],
     historyIndex: 0,
     marks: {},
+    catalog: EMPTY_CATALOG,
+    renderPerf: EMPTY_RENDER_PERF,
+    renderProgress: null,
     batchExporting: false,
   });
   settingsStore.getState().set('recalculateEffectsAfterCrop', true);
@@ -179,6 +199,58 @@ describe('stars and flags', () => {
     rateSelection(0);
     flagSelection('none');
     expect(sessionStore.getState().marks['/x/a.cr2']).toBeUndefined();
+  });
+});
+
+describe('slide film handling', () => {
+  const slideCatalog = new StockCatalog([
+    {
+      id: 'kodak_ektachrome_100',
+      name: 'Kodak Ektachrome 100',
+      stage: 'filming',
+      use: 'still',
+      type: 'positive',
+      targetPrint: null,
+      hasPreviewLUT: false,
+    },
+    {
+      id: 'kodak_portra_400',
+      name: 'Kodak Portra 400',
+      stage: 'filming',
+      use: 'still',
+      type: 'negative',
+      targetPrint: 'kodak_supra_endura',
+      hasPreviewLUT: false,
+    },
+  ]);
+
+  it('a slide edit forces scanFilm even when the sidecar said false', () => {
+    sessionStore.setState({ catalog: slideCatalog });
+    setParams((p) => ({ ...p, filmStock: 'kodak_ektachrome_100', scanFilm: false, digitalIntermediate: true }));
+    const s = sessionStore.getState();
+    expect(s.sidecar.params.scanFilm).toBe(true);
+    expect(s.sidecar.params.digitalIntermediate).toBe(false);
+    expect(s.history.at(-1)!.params.scanFilm).toBe(true);
+  });
+
+  it('the wire normalises a slide to direct scan even from a stale state', () => {
+    sessionStore.setState({ catalog: slideCatalog });
+    const stale = { ...sessionStore.getState().sidecar.params, filmStock: 'kodak_ektachrome_100', scanFilm: false };
+    expect(wireParams(stale).scan_film).toBe(true);
+  });
+});
+
+describe('bypassing the grade', () => {
+  it('is a named, undoable and saved edit', () => {
+    settingsStore.getState().set('recalculateEffectsAfterCrop', false);
+    toggleAdjustments();
+    let s = sessionStore.getState();
+    expect(s.sidecar.adjustments.enabled).toBe(false);
+    expect(s.history.at(-1)!.label).toBe('Bypass Adjustments');
+    expect(s.history).toHaveLength(2);
+    undo();
+    s = sessionStore.getState();
+    expect(s.sidecar.adjustments.enabled).toBe(true);
   });
 });
 

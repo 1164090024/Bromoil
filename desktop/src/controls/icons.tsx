@@ -6,13 +6,13 @@ import type { CSSProperties, SVGProps } from 'react';
 type P = SVGProps<SVGSVGElement> & { size?: number };
 const px = (n: number) => `calc(${n}px * var(--ui-scale))`;
 const scaled = (w: number, h = w): CSSProperties => ({ width: px(w), height: px(h) });
-const base = (size = 16, p: P) => ({
+const base = (size = 18, p: P) => ({
   width: size,
   height: size,
   viewBox: '0 0 16 16',
   fill: 'none',
   stroke: 'currentColor',
-  strokeWidth: 1.2,
+  strokeWidth: 1.5,
   strokeLinecap: 'round' as const,
   strokeLinejoin: 'round' as const,
   ...p,
@@ -20,13 +20,13 @@ const base = (size = 16, p: P) => ({
 });
 
 export const SidebarLeft = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 15, p)}>
+  <svg {...base(size ?? 17, p)}>
     <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
     <line x1="6" y1="2.5" x2="6" y2="13.5" />
   </svg>
 );
 export const SidebarRight = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 15, p)}>
+  <svg {...base(size ?? 17, p)}>
     <rect x="1.5" y="2.5" width="13" height="11" rx="2" />
     <line x1="10" y1="2.5" x2="10" y2="13.5" />
   </svg>
@@ -71,86 +71,86 @@ export const ZoomIn = ({ size, ...p }: P) => (
   </svg>
 );
 export const BeforeAfter = ({ size, ...p }: P) => (
-  <svg width={size ?? 25} height={16} viewBox="0 0 25 16" fill="none" stroke="currentColor" strokeWidth={1.2} {...p} style={{ ...scaled(size ?? 25, 16), ...(p.style as CSSProperties | undefined) }}>
+  <svg width={size ?? 26} height={17} viewBox="0 0 25 16" fill="none" stroke="currentColor" strokeWidth={1.5} {...p} style={{ ...scaled(size ?? 26, 17), ...(p.style as CSSProperties | undefined) }}>
     <rect x="1" y="1.5" width="23" height="13" rx="1.5" />
     <rect x="12.5" y="1.5" width="11.5" height="13" fill="currentColor" />
   </svg>
 );
 export const Funnel = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M2.5 3.5h11L9.5 8.7v4.2l-3 1V8.7z" />
   </svg>
 );
 export const Eyedropper = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M10.6 2.2l3.2 3.2" />
     <path d="M12.2 2.6l1.2 1.2-1.9 1.9-1.2-1.2z" />
     <path d="M11 6.4l-6.1 6.1-.8 2.7 2.7-.8 6.1-6.1" />
   </svg>
 );
 export const ClipWarning = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M8 2.5L14 13.5H2z" />
     <path d="M8 6.2v3.4" />
     <path d="M8 11.3v.7" />
   </svg>
 );
 export const ChevronLeft = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M10 2.5L4.5 8l5.5 5.5" />
   </svg>
 );
 export const ChevronUp = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M2.5 10L8 4.5l5.5 5.5" />
   </svg>
 );
 export const ChevronDown = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M2.5 4.5L8 10l5.5-5.5" />
   </svg>
 );
 export const ChevronRight = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 12, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M6 2.5L11.5 8 6 13.5" />
   </svg>
 );
 export const Disclosure = ({ size, ...p }: P) => (
-  <svg width={size ?? 12} height={7} viewBox="0 0 12 7" fill="none" stroke="currentColor" strokeWidth={1.1} {...p} style={{ ...scaled(size ?? 12, 7), ...(p.style as CSSProperties | undefined) }}>
+  <svg width={size ?? 14} height={8} viewBox="0 0 12 7" fill="none" stroke="currentColor" strokeWidth={1.5} {...p} style={{ ...scaled(size ?? 14, 8), ...(p.style as CSSProperties | undefined) }}>
     <path d="M1 1h10L6 6z" />
   </svg>
 );
 export const Reset = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 10, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M3 8a5 5 0 105-5H5.5M5.5 1l-2 2 2 2" />
   </svg>
 );
 export const Ellipsis = ({ size, ...p }: P) => (
-  <svg width={size ?? 14} height={4} viewBox="0 0 14 4" fill="currentColor" {...p} style={{ ...scaled(size ?? 14, 4), ...(p.style as CSSProperties | undefined) }}>
+  <svg width={size ?? 16} height={5} viewBox="0 0 14 4" fill="currentColor" {...p} style={{ ...scaled(size ?? 16, 5), ...(p.style as CSSProperties | undefined) }}>
     <circle cx="2" cy="2" r="1.4" />
     <circle cx="7" cy="2" r="1.4" />
     <circle cx="12" cy="2" r="1.4" />
   </svg>
 );
 export const RotateLeft = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 13, p)}>
+  <svg {...base(size ?? 14, p)}>
     <rect x="5" y="6" width="9" height="8" rx="1" />
     <path d="M2 8V5a3 3 0 013-3h3M6 0l2 2-2 2" />
   </svg>
 );
 export const RotateRight = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 13, p)}>
+  <svg {...base(size ?? 14, p)}>
     <rect x="2" y="6" width="9" height="8" rx="1" />
     <path d="M14 8V5a3 3 0 00-3-3H8M10 0L8 2l2 2" />
   </svg>
 );
 export const FlipH = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 13, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M8 1v14M6 3L1.5 13H6zM10 3l4.5 10H10z" />
   </svg>
 );
 export const FlipV = ({ size, ...p }: P) => (
-  <svg {...base(size ?? 13, p)}>
+  <svg {...base(size ?? 14, p)}>
     <path d="M1 8h14M3 6L13 1.5V6zM3 10l10 4.5V10z" />
   </svg>
 );

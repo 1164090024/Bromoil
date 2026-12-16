@@ -1,4 +1,9 @@
-# Bromoil design system
+# Bromoil design system (previous contract — superseded)
+
+> **Superseded by [docs/DESIGN-SAFELIGHT.md](docs/DESIGN-SAFELIGHT.md).** The
+> shipped interface now uses the Safelight system: graphite cards, safelight
+> amber, a 14 px type ramp and the ticked slider. Where this file differs from
+> Safelight, Safelight wins. This file is kept for history.
 
 The interface follows the **Linear** design language from
 [awesome-design-md](https://github.com/VoltAgent/awesome-design-md): a

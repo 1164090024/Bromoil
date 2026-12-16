@@ -12,7 +12,6 @@ import { clamp } from '@shared/params';
 import { IconButton, Menu } from '../design/primitives';
 import { Collapse } from '../motion/primitives';
 import { settingsStore, useSettings } from '../state/settings';
-import { useUiScale } from '../state/uiScale';
 import { beginGesture, endGesture, noteEdit } from '../state/session';
 import { Disclosure, Ellipsis, Reset } from './icons';
 
@@ -33,7 +32,6 @@ export interface SectionProps {
 
 export function Section({ id, title, children, trailing, onReset, resetHelp, resetEnabled = true, menu, unsupported }: SectionProps) {
   const collapsed = useSettings((s) => !!s.collapsedSections[id]);
-  const scale = useUiScale();
   return (
     <section className={'section' + (unsupported ? ' unsupported' : '') + (collapsed ? ' collapsed' : '')} data-section={id}>
       <div className="section-header">
@@ -47,7 +45,6 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
         {onReset && (
           <IconButton
             label={resetHelp ?? title}
-            style={{ width: 18 * scale, height: 18 * scale }}
             disabled={!resetEnabled || !!unsupported}
             onClick={() => {
               noteEdit(title);
@@ -60,7 +57,7 @@ export function Section({ id, title, children, trailing, onReset, resetHelp, res
         {menu && menu.length > 0 && (
           <Menu.Root>
             <Menu.Trigger asChild>
-              <IconButton label="More" style={{ width: 22 * scale, height: 18 * scale }} disabled={!!unsupported}>
+              <IconButton label="More" disabled={!!unsupported}>
                 <Ellipsis />
               </IconButton>
             </Menu.Trigger>
@@ -119,13 +116,38 @@ export interface ScrubSliderProps {
   testId?: string;
 }
 
+/** Ticks at 12.5 % steps; every other one is major (0 / 25 / 50 / 75 / 100 %). */
+const TICKS = [0, 12.5, 25, 37.5, 50, 62.5, 75, 87.5, 100] as const;
+
 export function ScrubSlider(p: ScrubSliderProps) {
   const { label, sublabel, value, range, zero = 0, snap, format = (v) => v.toFixed(2), onChange, onCommit, disabled, reason, blocked, gradient } = p;
   const track = useRef<HTMLDivElement>(null);
   const [text, setText] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [detent, setDetent] = useState(false);
+  const [flashKey, setFlashKey] = useState(0);
   const drag = useRef<{ x: number; v: number; w: number } | null>(null);
   const [lo, hi] = range;
   const frac = (v: number) => (clamp(v, lo, hi) - lo) / (hi - lo || 1);
+  const hasZero = zero > lo && zero < hi;
+  // Soft detent: 4 px around a meaningful zero, never while Alt (fine) is held.
+  const nearZero = (v: number, width: number, fine: boolean) => hasZero && !fine && width > 0 && Math.abs(v - zero) <= (4 / width) * (hi - lo);
+  const snapTo = (v: number, shift: boolean, fine = false, width = 1) => {
+    let out = clamp(v, lo, hi);
+    if (shift && snap) out = Math.round(out / snap) * snap;
+    if (nearZero(out, width, fine)) out = zero;
+    return out;
+  };
+  const resetToZero = () => {
+    if (disabled) return;
+    beginGesture(label);
+    onChange(zero);
+    onCommit?.(zero);
+    setDetent(false);
+    // Remount the zero tick so its one-shot flash restarts on every reset.
+    setFlashKey((n) => n + 1);
+    endGesture();
+  };
 
   const onPointerDown = (e: React.PointerEvent) => {
     if (disabled || e.button !== 0) return;
@@ -134,28 +156,54 @@ export function ScrubSlider(p: ScrubSliderProps) {
     const r = el.getBoundingClientRect();
     beginGesture(label);
     // Click on the track jumps there; then the drag is relative.
-    const v = lo + clamp((e.clientX - r.left) / r.width, 0, 1) * (hi - lo);
-    const start = e.detail > 1 ? value : v;
+    const raw = lo + clamp((e.clientX - r.left) / r.width, 0, 1) * (hi - lo);
+    const start = e.detail > 1 ? value : snapTo(raw, e.shiftKey, e.altKey, r.width);
     drag.current = { x: e.clientX, v: start, w: r.width };
-    if (e.detail <= 1) onChange(snapTo(start, e.shiftKey));
-  };
-  const snapTo = (v: number, shift: boolean) => {
-    let out = clamp(v, lo, hi);
-    if (shift && snap) out = Math.round(out / snap) * snap;
-    return out;
+    if (e.detail <= 1) {
+      onChange(start);
+      setDetent(hasZero && !e.altKey && start === zero && nearZero(raw, r.width, false));
+    }
+    setDragging(true);
   };
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
     const k = e.altKey ? 0.25 : 1;
-    const v = d.v + ((e.clientX - d.x) / d.w) * (hi - lo) * k;
-    onChange(snapTo(v, e.shiftKey));
+    const raw = d.v + ((e.clientX - d.x) / d.w) * (hi - lo) * k;
+    const v = snapTo(raw, e.shiftKey, e.altKey, d.w);
+    setDetent(hasZero && !e.altKey && v === zero && nearZero(raw, d.w, false));
+    onChange(v);
   };
   const onPointerUp = () => {
     if (drag.current) onCommit?.(value);
     drag.current = null;
+    setDragging(false);
     endGesture();
   };
+  const onSliderKeyDown = (e: React.KeyboardEvent) => {
+    if (disabled) return;
+    const step = (snap ?? (hi - lo) / 100) * (e.shiftKey ? 10 : 1) * (e.altKey ? 0.25 : 1);
+    let next: number | null = null;
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next = value - step;
+    else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next = value + step;
+    else if (e.key === 'Home') next = lo;
+    else if (e.key === 'End') next = hi;
+    else if (e.key === 'Enter' && hasZero) {
+      e.preventDefault();
+      e.stopPropagation();
+      resetToZero();
+      return;
+    }
+    if (next == null) return;
+    e.preventDefault();
+    // The global arrow shortcuts switch frames; a focused slider owns them.
+    e.stopPropagation();
+    next = clamp(next, lo, hi);
+    noteEdit(label);
+    onChange(next);
+  };
+  const fillFrom = frac(clamp(zero, lo, hi));
+  const fillTo = frac(value);
 
   const commitText = () => {
     if (text == null) return;
@@ -169,7 +217,13 @@ export function ScrubSlider(p: ScrubSliderProps) {
   };
 
   return (
-    <div className={'row' + (disabled ? ' disabled' : '')} title={disabled ? reason : undefined} data-testid={p.testId}>
+    <div
+      className={'row scrub-row' + (disabled ? ' disabled' : '') + (dragging ? ' dragging' : '') + (detent ? ' detent' : '')}
+      title={disabled ? reason : undefined}
+      data-testid={p.testId}
+      data-dragging={dragging || undefined}
+      data-detent={detent || undefined}
+    >
       <span className="row-label">
         {label}
         {sublabel && <span className="sub">{sublabel}</span>}
@@ -181,22 +235,30 @@ export function ScrubSlider(p: ScrubSliderProps) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerUp}
-        onDoubleClick={() => {
-          if (disabled) return;
-          beginGesture(label);
-          onChange(zero);
-          onCommit?.(zero);
-          endGesture();
-        }}
+        onDoubleClick={resetToZero}
+        onKeyDown={onSliderKeyDown}
         role="slider"
         aria-label={label}
         aria-valuemin={lo}
         aria-valuemax={hi}
         aria-valuenow={value}
+        aria-valuetext={format(value)}
+        aria-disabled={disabled || undefined}
+        tabIndex={disabled ? -1 : 0}
       >
-        <div className="track" style={gradient ? { background: gradient, height: 2 } : undefined} />
+        <div className={'track' + (gradient ? ' gradient' : '')} style={gradient ? { background: gradient } : undefined} />
+        {!gradient && (
+          <div className="fill" style={{ left: `${Math.min(fillFrom, fillTo) * 100}%`, width: `${Math.abs(fillTo - fillFrom) * 100}%` }} />
+        )}
+        <div className="ticks" aria-hidden>
+          {TICKS.map((t, i) => (
+            <span key={t} className={'tick' + (i % 2 === 0 ? ' major' : '')} style={{ left: `${t}%` }} />
+          ))}
+        </div>
         {blocked && <div className="blocked" style={{ left: `${frac(blocked[0]) * 100}%`, width: `${(frac(blocked[1]) - frac(blocked[0])) * 100}%` }} />}
-        {zero > lo && zero < hi && <div className="zero" style={{ left: `${frac(zero) * 100}%` }} />}
+        {hasZero && (
+          <div key={flashKey} className={'zero' + (flashKey > 0 ? ' flash' : '')} style={{ left: `${frac(zero) * 100}%` }} />
+        )}
         <div className="knob" style={{ left: `${frac(value) * 100}%` }} />
       </div>
       <input
@@ -306,8 +368,8 @@ export function PillMenu<T extends string | number>(p: {
       <Menu.Trigger asChild disabled={p.disabled}>
         <button className={'pill-menu' + (p.fill ? ' fill' : '')} data-testid={p.testId} title={p.disabled ? p.reason : undefined}>
           <span>{p.display ?? cur?.label ?? String(p.value)}</span>
-          <svg width="7" height="5" viewBox="0 0 7 5">
-            <path d="M0.5 0.5h6L3.5 4.5z" fill="none" stroke="currentColor" strokeWidth="0.9" />
+          <svg width="12" height="8" viewBox="0 0 12 8" aria-hidden>
+            <path d="M1.5 2L6 6.5 10.5 2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         </button>
       </Menu.Trigger>

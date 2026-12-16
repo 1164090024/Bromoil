@@ -37,22 +37,26 @@ async function loadRecipes(): Promise<ExportRecipe[]> {
 
 function waitForDeveloped(path: string, timeoutMs = 600_000): Promise<boolean> {
   return new Promise((resolve) => {
-    const ok = () => {
+    // `select` awaits `develop`, so a frame that failed to open has already
+    // settled with no session; waiting the full timeout would freeze the batch.
+    const settled = (): boolean | null => {
       const s = sessionStore.getState();
-      return s.selection === path && !!s.engineSession && !s.developing && !!s.nativeSize;
+      if (s.selection !== path || s.developing) return null;
+      return !!s.engineSession && !!s.nativeSize;
     };
-    if (ok()) return resolve(true);
+    const check = () => {
+      const r = settled();
+      if (r === null) return;
+      clearTimeout(t0);
+      un();
+      resolve(r);
+    };
     const t0 = setTimeout(() => {
       un();
       resolve(false);
     }, timeoutMs);
-    const un = sessionStore.subscribe(() => {
-      if (ok()) {
-        clearTimeout(t0);
-        un();
-        resolve(true);
-      }
-    });
+    const un = sessionStore.subscribe(check);
+    check();
   });
 }
 
@@ -112,15 +116,17 @@ export function ExportPage() {
     sessionStore.setState({ batchExporting: true });
     const back = sessionStore.getState().selection;
     try {
+      let done = 0;
       for (let i = 0; i < frames.length; i++) {
         if (stop.current) break;
         const path = frames[i]!;
-        setProgress({ done: i, total: frames.length });
+        setProgress({ done, total: frames.length });
         await select(path);
         const ready = await waitForDeveloped(path);
         const s = sessionStore.getState();
         if (!ready || !s.engineSession || !s.nativeSize) {
           setLog((l) => [...l, { name: baseName(path), path, outcome: { kind: 'failed', message: s.lastError ?? tz('the frame did not develop', '照片未能显影') } }]);
+          done = i + 1;
           continue;
         }
         const outcome = await exportFrame(
@@ -139,8 +145,9 @@ export function ExportPage() {
         );
         platform().log(outcome.kind === 'failed' ? 'error' : 'info', `export ${baseName(path)}: ${JSON.stringify(outcome)}`);
         setLog((l) => [...l, { name: baseName(path), path, outcome }]);
+        done = i + 1;
       }
-      setProgress({ done: frames.length, total: frames.length });
+      setProgress({ done, total: frames.length });
     } finally {
       sessionStore.setState({ batchExporting: false });
       if (back && sessionStore.getState().selection !== back) void select(back);
@@ -150,7 +157,7 @@ export function ExportPage() {
   return (
     <div className="export-page" data-testid="export-page">
       <div className="topbar">
-        <span style={{ fontWeight: 700, fontSize: 'var(--fs-rail-title)' }}>{t('helpExport')}</span>
+        <span style={{ fontWeight: 600, fontSize: 'var(--fs-title)' }}>{t('helpExport')}</span>
         <span className="bar-status">
           {progress ? tz(`${progress.done} of ${progress.total} written`, `已写入 ${progress.done} / ${progress.total}`) : ''}
         </span>

@@ -17,3 +17,4 @@ export * from './view';
 export * from './clipboard';
 export * from './library';
 export * from './boot';
+export * from './progress';

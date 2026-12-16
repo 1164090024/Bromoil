@@ -32,13 +32,13 @@ export function derived(side: FilmSide, mm: number) {
   return filmFormatMM(side, mm, aspectOf(), cropScale());
 }
 
-export function recomputeFilmFormat() {
+export function recomputeFilmFormat(options: { render?: boolean } = {}) {
   const p = get().sidecar.params;
   const mm = derived(p.filmSide, p.sideLengthMM);
   // Derived, not an edit: no undo step (the Mac writes it before the open).
   if (Math.abs(mm - p.filmFormatMM) > 0.001) {
     set({ sidecar: { ...get().sidecar, params: { ...get().sidecar.params, filmFormatMM: mm } } });
     scheduleSave();
-    void requestPrint();
+    if (options.render !== false) void requestPrint();
   }
 }

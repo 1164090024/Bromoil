@@ -21,7 +21,8 @@ the traps before debugging: each one presents as something else.
 - Catalog paths are stored as chosen, **not** `stdio` canonicalised: Windows
   canonical paths carry a `\\?\` prefix that no other layer uses. The catalog
   is disposable; edits live in sidecars, so a rebuild loses only the index.
-- The interface follows `DESIGN.md` (the Linear-derived system). Add a token to
+- The interface follows `docs/DESIGN-SAFELIGHT.md` (the Safelight system;
+  `DESIGN.md` is the previous Linear-derived contract). Add a token to
   `desktop/src/styles/tokens.css` instead of a hex value in a component; user
   text goes through `t()` or `tz()`, never a bare English literal.
 - Tests: engine `ctest`, host `engine/tests/host_smoke.py`, frontend
@@ -215,6 +216,10 @@ size will look undersized on a 4K/5K screen and break Auto.
 store notifies on every change, including `leftTab`; applying the native minimum
 size there moved a maximized/fullscreen window when a rail tab was clicked.
 `uiScale.ts` now calls `setMinSize` only when the resolved scale itself changes.
+
+**30. A superseded render is cancelled on the host, not waited out.** The host's worker runs requests in order; `render` accepts `progress_id` and the reader thread answers `cancel` immediately. `scheduler.ts` sends one for every live/full render, cancels a full render when an edit arrives and cancels the active render when the engine session closes or a white-balance decode is scheduled. A `cancelled` `HostCallError` is quiet, never `noteError`; cancelled live passes retry when the wanted generation moved. The live edge is viewport-aware (`adaptivePreviewEdge`, capped by Settings, changed only after a 180 ms resize settle) and tracked in `runtime.sentPreviewEdge`; a new path that changes `preview_long_edge` or resets the live tier must keep that field in sync, or the next render becomes stale/oversized. Any new long host request that can be superseded needs the same token; blocking `requestPrint` on a render from another session stalls a frame switch behind the old full render.
+
+**31. The thumbnail cache is disposable and keyed by file identity.** `<app data>/Cache/Thumbs` entries hash the standardized path + size + mtime, so a modified file misses instead of showing a stale frame; `ThumbCache::load` removes a non-JPEG entry, and prune keeps the newest 1 000 once the directory passes 2 000. `thumbs.ts` bumps its generation on `reset()` so a folder switch drops in-flight results from the old folder. Do not put user data here; edits stay in sidecars.
 
 **23. A collapsed rail still owns its grid cells.** `.editor` is five
 columns (left, handle, canvas, handle, right); auto-placement assigns children

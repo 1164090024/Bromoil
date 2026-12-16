@@ -107,6 +107,9 @@ export interface Platform {
   sidecarLoad(image: string): Promise<unknown | null>;
   sidecarSave(image: string, sidecar: unknown): Promise<string>;
   sidecarPath(image: string): Promise<string>;
+  /** The develop filmstrip's cached JPEG for a frame path + file identity. */
+  thumbCacheRead(path: string): Promise<ArrayBuffer>;
+  thumbCacheWrite(path: string, dataB64: string): Promise<void>;
   storeRead(area: string, name: string): Promise<unknown | null>;
   storeWrite(area: string, name: string, value: unknown): Promise<void>;
   catalogRoots(): Promise<CatalogRoot[]>;

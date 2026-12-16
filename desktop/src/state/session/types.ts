@@ -14,6 +14,8 @@ import type { MaskLayer } from '@shared/masks';
 import type { ClipboardGroup, SettingsClip } from '@shared/clipboard';
 import type { StockCatalog } from '@shared/stocks';
 import type { FileEntry } from '../../platform';
+import type { RenderPerf } from './perf';
+import type { RenderProgress } from './progress';
 
 export type Tool = 'select' | 'hand' | 'crop';
 
@@ -74,11 +76,17 @@ export interface SessionState {
   pickingWB: boolean;
   /** The mask whose handles are on the canvas. */
   selectedMask: string | null;
+  /** Crop tool sub-mode: drag a line along a horizon/vertical to level the crop. */
+  straightenLine: boolean;
   imageVersion: number;
   badge: Tier | null;
+  /** A live/full render's progress while it is in flight; null when idle. */
+  renderProgress: RenderProgress | null;
   developing: boolean;
   status: string;
   lastError: string | null;
+  /** P0 render timing rollup, shown in Settings ▸ Diagnostics and the log. */
+  renderPerf: RenderPerf;
   // view
   tool: Tool;
   view: ViewState;
@@ -99,5 +107,6 @@ export interface SessionState {
   exportOpen: boolean;
   settingsOpen: boolean;
   aboutOpen: boolean;
+  shortcutsOpen: boolean;
   batchExporting: boolean;
 }

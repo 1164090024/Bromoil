@@ -31,7 +31,7 @@ remains is in [`PLAN.md`](PLAN.md).
 | `desktop/` | Tauri 2 + TypeScript editor; talks to the host over `desktop/HOST-PROTOCOL.md` |
 | `license/` | GPL-3.0, CC BY-SA profiles, upstream notice |
 | `vendor/UPSTREAM.md` | the exact upstream commit vendored here, and the sync policy |
-| `DESIGN.md` | the interface design system: Linear-derived tokens, type, shape, Chinese rules |
+| `docs/DESIGN-SAFELIGHT.md` | the interface design system: Safelight tokens, type, sliders, components, motion, Chinese rules; `DESIGN.md` is the previous contract |
 | `tools/` | build and verification scripts |
 | `PLAN.md` | scope, milestones, gates, risks |
 

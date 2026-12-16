@@ -30,5 +30,7 @@ describe('typing-key guard', () => {
     expect(chord(k('ArrowLeft', div))).toBe('arrowleft');
     expect(chord(k('C', div, { ctrlKey: true, shiftKey: true }))).toBe('ctrl+shift+c');
     expect(chord(k('[', div, { ctrlKey: true, altKey: true }))).toBe('ctrl+alt+[');
+    expect(chord(k('?', div, { shiftKey: true }))).toBe('?');
+    expect(chord(k('/', div, { shiftKey: true }))).toBe('?');
   });
 });

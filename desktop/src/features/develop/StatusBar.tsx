@@ -15,6 +15,8 @@ export function StatusBar() {
   const selection = useSession((s) => s.selection);
   const status = useSession((s) => s.status);
   const developing = useSession((s) => s.developing);
+  const rendering = useSession((s) => s.renderProgress !== null);
+  const working = developing || rendering;
   const native = useSession((s) => s.sourceSize ?? s.nativeSize);
   const view = useSession((s) => s.view);
   const fitZoom = useSession((s) => s.fitZoom);
@@ -47,14 +49,17 @@ export function StatusBar() {
   };
 
   return (
-    <div className="status-bar" data-testid="status-bar">
+    <div className="status-bar" data-testid="status-bar" data-working={working || undefined}>
       <button type="button" className="status-text" title={message} onClick={copy}>
         {copied ? (
           <>
             <CopyStateIcon copied /> {tz('Copied', '已复制')}
           </>
         ) : (
-          `${developing ? '⏳ ' : ''}${message}`
+          <>
+            {working && <span className="working-lamp" data-motion="essential" aria-hidden />}
+            {message}
+          </>
         )}
       </button>
       {selection && (

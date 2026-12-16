@@ -31,6 +31,11 @@ class CatalogThumbs {
     return () => this.listeners.delete(cb);
   }
 
+  /** A scan or refresh may have made a thumbnail available: drop old failures. */
+  clearFailed() {
+    this.failed.clear();
+  }
+
   private emit() {
     for (const l of this.listeners) l();
   }

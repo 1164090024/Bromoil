@@ -11,6 +11,8 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::UNIX_EPOCH;
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -142,14 +144,102 @@ fn read_json(p: &Path) -> Option<Value> {
     serde_json::from_slice(&fs::read(p).ok()?).ok()
 }
 
-/// Write whole: a temporary beside the target, then a rename.
+static TMP_SEQ: AtomicU64 = AtomicU64::new(1);
+
+/// Write whole: a unique temporary beside the target, then a rename. The
+/// sequence in the name keeps two concurrent saves of the same frame apart.
 pub fn write_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(dir) = target.parent() {
         fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
-    let tmp = target.with_extension(format!("partial-{}", std::process::id()));
-    fs::write(&tmp, bytes).map_err(|e| format!("{}: {e}", tmp.display()))?;
-    fs::rename(&tmp, target).map_err(|e| format!("{}: {e}", target.display()))
+    let mut name = target.file_name().unwrap_or_default().to_os_string();
+    name.push(format!(".partial-{}-{}", std::process::id(), TMP_SEQ.fetch_add(1, Ordering::Relaxed)));
+    let tmp = target.with_file_name(name);
+    if let Err(e) = fs::write(&tmp, bytes) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", tmp.display()));
+    }
+    if let Err(e) = fs::rename(&tmp, target) {
+        let _ = fs::remove_file(&tmp);
+        return Err(format!("{}: {e}", target.display()));
+    }
+    Ok(())
+}
+
+/// The develop filmstrip's thumbnail cache: one JPEG per frame path + file
+/// identity, beside the catalog in the app data directory. It is disposable;
+/// a changed size or mtime hashes to a new entry and the old one ages out.
+pub struct ThumbCache {
+    pub dir: PathBuf,
+}
+
+const THUMB_MAX_BYTES: usize = 4 * 1024 * 1024;
+const THUMB_PRUNE_OVER: usize = 2000;
+const THUMB_PRUNE_KEEP: usize = 1000;
+
+impl ThumbCache {
+    pub fn path_for(&self, image: &Path) -> PathBuf {
+        let path = standardized(image);
+        let mut hasher = Sha256::new();
+        hasher.update(path.to_string_lossy().as_bytes());
+        if let Ok(md) = fs::metadata(image) {
+            hasher.update(md.len().to_le_bytes());
+            let mtime = md
+                .modified()
+                .ok()
+                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            hasher.update(mtime.to_le_bytes());
+        }
+        let digest = hasher.finalize();
+        let hex: String = digest.iter().take(16).map(|b| format!("{b:02x}")).collect();
+        self.dir.join(format!("{hex}.jpg"))
+    }
+
+    pub fn load(&self, image: &Path) -> Option<Vec<u8>> {
+        let path = self.path_for(image);
+        let bytes = fs::read(&path).ok()?;
+        // JPEG SOI: a truncated or foreign file is dropped and regenerated.
+        if bytes.len() < 2 || bytes.len() > THUMB_MAX_BYTES || bytes[0] != 0xff || bytes[1] != 0xd8 {
+            let _ = fs::remove_file(path);
+            return None;
+        }
+        Some(bytes)
+    }
+
+    pub fn store(&self, image: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+        if bytes.is_empty() || bytes.len() > THUMB_MAX_BYTES {
+            return Err("thumbnail cache entry has an invalid size".into());
+        }
+        let target = self.path_for(image);
+        write_atomic(&target, bytes)?;
+        self.prune();
+        Ok(target)
+    }
+
+    fn prune(&self) {
+        let Ok(rd) = fs::read_dir(&self.dir) else { return };
+        let mut entries: Vec<(std::time::SystemTime, PathBuf)> = rd
+            .filter_map(Result::ok)
+            .filter_map(|d| {
+                let p = d.path();
+                if p.extension().and_then(|e| e.to_str()) != Some("jpg") {
+                    return None;
+                }
+                let modified = d.metadata().and_then(|m| m.modified()).ok()?;
+                Some((modified, p))
+            })
+            .collect();
+        if entries.len() <= THUMB_PRUNE_OVER {
+            return;
+        }
+        entries.sort_by_key(|(modified, _)| *modified);
+        let remove = entries.len().saturating_sub(THUMB_PRUNE_KEEP);
+        for (_, p) in entries.into_iter().take(remove) {
+            let _ = fs::remove_file(p);
+        }
+    }
 }
 
 pub struct SidecarStore {
@@ -242,10 +332,34 @@ mod tests {
         assert_eq!(hex.len(), 16);
         // `..` resolved: the same key as the standardized path.
         assert_eq!(k, sidecar_key(Path::new("/photos/b/DSC_0001.NEF")));
-        // sha256("/photos/b/DSC_0001.NEF")[:16], computed independently.
-        let d = Sha256::digest(b"/photos/b/DSC_0001.NEF");
+        // sha256 of the standardized path's UTF-8 bytes [:16], computed
+        // independently. The separator is the host platform's (`\` on Windows).
+        let expected = standardized(Path::new("/photos/b/DSC_0001.NEF"));
+        let d = Sha256::digest(expected.to_string_lossy().as_bytes());
         let want: String = d.iter().take(8).map(|b| format!("{b:02x}")).collect();
         assert_eq!(hex, want);
+    }
+
+    #[test]
+    fn thumb_cache_round_trip_and_invalidation() {
+        let root = std::env::temp_dir().join(format!("spk-thumb-cache-test-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        let img = root.join("frame.tif");
+        fs::write(&img, b"first").unwrap();
+        let cache = ThumbCache { dir: root.join("Cache") };
+        assert!(cache.load(&img).is_none());
+        cache.store(&img, &[0xff, 0xd8, 0xff, 0xd9]).unwrap();
+        assert_eq!(cache.load(&img).as_deref(), Some(&[0xff, 0xd8, 0xff, 0xd9][..]));
+        assert!(cache.store(&img, b"").is_err());
+        // A corrupt cache entry is ignored and removed, not served.
+        cache.store(&img, b"not-a-jpeg").unwrap();
+        assert!(cache.load(&img).is_none());
+        assert!(!cache.path_for(&img).exists());
+        // A changed file gets a new key and never shows the old picture.
+        fs::write(&img, b"a longer file").unwrap();
+        assert!(cache.load(&img).is_none());
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

@@ -14,6 +14,7 @@ import {
   setGeometry,
   setPages,
   setParams,
+  setStraightenLine,
   syncSettings,
   useSession,
   zoomToFit,
@@ -34,7 +35,7 @@ import {
   turned,
   withAspect,
 } from '@shared/geometry';
-import { clamp } from '@shared/params';
+import { chooseFilmStock, clamp } from '@shared/params';
 import { useOutput } from '../canvas/output';
 import { settingsStore, useSettings, type CropGrid } from '../../../state/settings';
 import { StockList } from './StockList';
@@ -216,6 +217,7 @@ function ClipboardSection() {
 function FilmSection() {
   const catalog = useSession((s) => s.catalog);
   const film = useSession((s) => s.sidecar.params.filmStock);
+  const unfiltered = useSession((s) => s.sidecar.state === 'unprocessed');
   const rows = catalog.filmGroups().flatMap((g) => [
     { id: '__g' + g.title, name: g.title === 'Positive' ? t('filmGroupPositive') : t('filmGroupNegative'), header: true },
     ...g.films.map((f) => ({ id: f.id, name: f.name, cine: f.use === 'cine', cover: catalog.coverURL(f.id) })),
@@ -235,7 +237,21 @@ function FilmSection() {
         },
       ]}
     >
-      <StockList rows={rows} selected={film} onSelect={(id) => setParams((p) => ({ ...p, filmStock: id }))} testId="film-list" />
+      <StockList
+        rows={rows}
+        selected={unfiltered ? '' : film}
+        onSelect={(id) => {
+          const previousPositive = catalog.isPositive(film);
+          const nextPositive = catalog.isPositive(id);
+          setParams((p) => chooseFilmStock(p, id, previousPositive, nextPositive));
+        }}
+        testId="film-list"
+      />
+      {unfiltered && (
+        <div className="caption" data-testid="unfiltered-hint">
+          {tz('Original — choose a film to apply a filter.', '原图 —— 选择胶片以套用滤镜。')}
+        </div>
+      )}
     </Section>
   );
 }
@@ -310,6 +326,7 @@ function PrintSection() {
   const p = useSession((s) => s.sidecar.params);
   const gate = useSession((s) => s.gate);
   const positive = catalog.isPositive(p.filmStock);
+  const unfiltered = useSession((s) => s.sidecar.state === 'unprocessed');
   const positiveReason = t('reasonPositiveFilmDisablesPaper');
   const diReason = unsupportedReason('digital_intermediate', gate.digitalIntermediate);
   const rows = [
@@ -326,7 +343,7 @@ function PrintSection() {
     { id: '__gPositive', name: tz('Positive', '正片'), header: true },
     { id: POSITIVE_ID, name: t('printNone') },
   ];
-  const selected = p.scanFilm || positive ? POSITIVE_ID : p.digitalIntermediate && gate.digitalIntermediate ? DIGITAL_ID : p.printStock;
+  const selected = unfiltered ? '' : p.scanFilm || positive ? POSITIVE_ID : p.digitalIntermediate && gate.digitalIntermediate ? DIGITAL_ID : p.printStock;
   return (
     <Section id="print" title={t('sectionPrint')}>
       <StockList
@@ -358,6 +375,7 @@ function CropSection() {
   const g = useSession((s) => s.sidecar.geometry);
   const native = useSession((s) => s.nativeSize);
   const grid = useSettings((s) => s.cropGrid);
+  const straightening = useSession((s) => s.straightenLine);
   const size = native ?? { width: 3000, height: 2000 };
   const out = native ? outputSize(g, native) : null;
   const portrait = aspectIsPortrait(g.aspect);
@@ -398,6 +416,20 @@ function CropSection() {
         onChange={(v) => setGeometry((q) => straightened(q, v, size), { coalesce: true })}
         testId="straighten"
       />
+      <div className="row">
+        <span className="row-label">{tz('Level by line', '画线校平')}</span>
+        <Button
+          variant={straightening ? 'primary' : 'secondary'}
+          onClick={() => setStraightenLine(!straightening)}
+          title={tz('Drag along a horizontal or vertical edge on the picture', '在画面上沿水平或垂直边拖一条线')}
+          data-testid="straighten-line"
+        >
+          {straightening ? tz('Drawing…', '正在画线…') : tz('Draw a line', '画一条线')}
+        </Button>
+      </div>
+      {straightening && (
+        <div className="caption">{tz('Drag a line along a horizon or a building edge; the crop levels to it. Esc cancels.', '沿地平线或建筑边缘拖出一条线，裁剪会自动校平。按 Esc 取消。')}</div>
+      )}
       <div className="row">
         <span className="row-label">{tz('Grid', '网格')}</span>
         <PillMenu<CropGrid>

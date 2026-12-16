@@ -324,6 +324,36 @@ export const FILTER_SHIFT_CC = 40;
 /** UI stops (brighter positive) → the wire's `print_exposure`. */
 export const printExposure = (stops: number) => clamp(Math.pow(2, -stops), 0.05, 20);
 
+/**
+ * Picking a film stock. A slide (positive) film is always developed as a
+ * direct scan — the engine's printing path turns its positive curves orange /
+ * negative without `scan_film`. Moving back from a slide to a negative film
+ * resumes printing; a negative's own No Print Profile choice survives a switch
+ * between two negatives.
+ */
+export function chooseFilmStock(p: FilmParams, nextId: string, previousPositive: boolean, nextPositive: boolean): FilmParams {
+  const out: FilmParams = { ...p, filmStock: nextId };
+  if (nextPositive) {
+    out.scanFilm = true;
+    out.digitalIntermediate = false;
+  } else if (previousPositive) {
+    out.scanFilm = false;
+  }
+  return out;
+}
+
+/**
+ * Repair a sidecar whose film is a slide. Older builds stored `scanFilm: false`
+ * while the Print section showed No Print Profile, which made E100 and the
+ * other slides render through the paper path. Idempotent: returns the same
+ * object when nothing needs changing.
+ */
+export function normalizePositiveFilm(p: FilmParams, positive: boolean): FilmParams {
+  if (!positive) return p;
+  if (p.scanFilm && !p.digitalIntermediate) return p;
+  return { ...p, scanFilm: true, digitalIntermediate: false };
+}
+
 /** Fields written onto a live pipeline without a rebuild (informational). */
 export const LIVE_MUTABLE = new Set([
   'print_exposure',

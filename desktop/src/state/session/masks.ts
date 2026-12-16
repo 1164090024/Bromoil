@@ -9,6 +9,8 @@ import { MAX_MASKS, maskLogGain, planeSize, rasterizeMask, type MaskLayer } from
 import { jsonEqual } from '@shared/params';
 import { host } from '../../host/client';
 import { tz } from '../../i18n';
+import { frameImages } from '../frames';
+import { previewCache, previewCacheKey } from '../previewCache';
 import { noteError } from './errors';
 import { recordStep, takeLabel } from './history';
 import { scheduleSave } from './persistence';
@@ -79,6 +81,11 @@ export function setMasks(fn: (masks: MaskLayer[]) => MaskLayer[], label: string)
   );
   const selectedMask = s.selectedMask && next.some((m) => m.id === s.selectedMask) ? s.selectedMask : null;
   set({ sidecar: { ...s.sidecar, masks: next }, selectedMask, status: tz('Local adjustment', '局部调整') });
+  const cached = previewCache.get(previewCacheKey(s.selection, s.frames, s.sidecar.params, s.sidecar.decode, next));
+  if (cached && frameImages.print !== cached) {
+    frameImages.print = cached;
+    set({ imageVersion: get().imageVersion + 1, badge: 'preview' });
+  }
   scheduleSave();
   scheduleMaskSync();
 }

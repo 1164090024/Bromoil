@@ -20,6 +20,7 @@ function ls(): Storage | null {
 export function browserPlatform(): Platform {
   const dropListeners = new Set<(p: string[]) => void>();
   const openListeners = new Set<(p: string[]) => void>();
+  const thumbMemory = new Map<string, string>();
   (window as unknown as Record<string, unknown>).__spkOpenPaths = (paths: string[]) => openListeners.forEach((l) => l(paths));
   return {
     kind: 'browser',
@@ -35,6 +36,30 @@ export function browserPlatform(): Platform {
       return 'localStorage:sidecar:' + image;
     },
     sidecarPath: async (image) => 'localStorage:sidecar:' + image,
+    async thumbCacheRead(path) {
+      let b64: string | null | undefined = thumbMemory.get(path);
+      if (!b64) {
+        try {
+          b64 = ls()?.getItem('thumbcache:' + path);
+        } catch {
+          b64 = null;
+        }
+        if (b64) thumbMemory.set(path, b64);
+      }
+      if (!b64) return new ArrayBuffer(0);
+      const bin = atob(b64);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out.buffer;
+    },
+    async thumbCacheWrite(path, dataB64) {
+      thumbMemory.set(path, dataB64);
+      try {
+        ls()?.setItem('thumbcache:' + path, dataB64);
+      } catch {
+        /* quota or blocked storage: the memory cache still serves this session */
+      }
+    },
     async catalogRoots() {
       return [];
     },

@@ -98,6 +98,8 @@ export function LibraryPage() {
   const [viewport, setViewport] = useState({ width: 800, height: 600 });
   const [scrollTop, setScrollTop] = useState(0);
   const main = useRef<HTMLDivElement>(null);
+  /** Invalidates responses from a filter/selection the user has already moved past. */
+  const querySeq = useRef(0);
 
   const setSetting = settingsStore.getState().set;
 
@@ -135,7 +137,9 @@ export function LibraryPage() {
   }, []);
 
   const refresh = useCallback(() => {
+    const seq = ++querySeq.current;
     setLoading(true);
+    setLoadingMore(false);
     void platform()
       .catalogQuery({
         root: rootId,
@@ -153,19 +157,24 @@ export function LibraryPage() {
         offset: 0,
       })
       .then((r) => {
+        if (seq !== querySeq.current) return;
         setPhotos(r.photos);
         setTotal(r.total);
         setPicked((p) => p.filter((id) => r.photos.some((x) => x.id === id)));
       })
       .catch(() => {
+        if (seq !== querySeq.current) return;
         setPhotos([]);
         setTotal(0);
       })
-      .finally(() => setLoading(false));
+      .finally(() => {
+        if (seq === querySeq.current) setLoading(false);
+      });
   }, [rootId, collectionId, search, make, lens, from, to, minRating, flag, sort, missingOnly]);
 
   const loadMore = useCallback(() => {
     if (loading || loadingMore || photos.length >= total) return;
+    const seq = querySeq.current;
     setLoadingMore(true);
     void platform()
       .catalogQuery({
@@ -184,6 +193,7 @@ export function LibraryPage() {
         offset: photos.length,
       })
       .then((r) => {
+        if (seq !== querySeq.current) return;
         setPhotos((prev) => {
           const known = new Set(prev.map((p) => p.id));
           return [...prev, ...r.photos.filter((p) => !known.has(p.id))];
@@ -194,6 +204,9 @@ export function LibraryPage() {
       .finally(() => setLoadingMore(false));
   }, [rootId, collectionId, search, make, lens, from, to, minRating, flag, sort, missingOnly, photos.length, total, loading, loadingMore]);
 
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+
   useEffect(() => {
     refreshRoots();
     refreshFacets();
@@ -202,14 +215,15 @@ export function LibraryPage() {
     return platform().onCatalogScan((e) => {
       setScan(e);
       if (e.phase === 'root-done' || e.phase === 'done') {
+        catalogThumbs.clearFailed();
         refreshRoots();
         refreshFacets();
         refreshCollections();
         refreshMissingCount();
-        refresh();
+        refreshRef.current();
       }
     });
-  }, [refresh, refreshRoots, refreshFacets, refreshCollections, refreshMissingCount]);
+  }, [refreshRoots, refreshFacets, refreshCollections, refreshMissingCount]);
 
   useEffect(() => {
     const t = setTimeout(refresh, 180);
@@ -246,27 +260,63 @@ export function LibraryPage() {
   const current = cursor != null ? (photos.find((p) => p.id === cursor) ?? null) : null;
 
   const mark = (rating: number, nextFlag?: 'pick' | 'reject' | 'none') => {
-    const targets = picked.length ? picked : cursor != null ? [cursor] : [];
-    if (!targets.length) return;
-    const paths = photos.filter((p) => targets.includes(p.id)).map((p) => p.path);
+    const targets = new Set(picked.length ? picked : cursor != null ? [cursor] : []);
+    if (!targets.size) return;
+    const paths = photos.filter((p) => targets.has(p.id)).map((p) => p.path);
     setPhotos((list) =>
       list.map((p) =>
-        targets.includes(p.id)
+        targets.has(p.id)
           ? { ...p, rating: nextFlag === undefined ? rating : p.rating, flag: nextFlag ?? p.flag }
           : p,
       ),
     );
     void platform()
       .catalogSetMarks(paths, nextFlag === undefined ? rating : undefined, nextFlag)
-      .catch(() => {});
+      .catch(() => refreshRef.current());
+  };
+
+  const openInDevelop = async (photo: CatalogPhoto) => {
+    if (photo.missing) return;
+    // Enter the darkroom at once; opening the engine session and rendering
+    // the first preview happen behind the visible loading state.
+    setModule('develop');
+    await openPaths([photo.path]);
+  };
+
+  const click = (photo: CatalogPhoto, index: number, e: React.MouseEvent) => {
+    setCursor(photo.id);
+    if (e.shiftKey && anchor != null) {
+      const from = photos.findIndex((p) => p.id === anchor);
+      if (from >= 0) {
+        const [a, b] = from <= index ? [from, index] : [index, from];
+        setPicked(photos.slice(a, b + 1).map((p) => p.id));
+        return;
+      }
+    }
+    setAnchor(photo.id);
+    if (e.ctrlKey || e.metaKey) {
+      setPicked((p) => (p.includes(photo.id) ? p.filter((id) => id !== photo.id) : [...p, photo.id]));
+    } else {
+      setPicked([photo.id]);
+    }
   };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
-      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.key >= '0' && e.key <= '5') {
+      if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+      const ctrl = e.ctrlKey || e.metaKey;
+      if (ctrl && !e.altKey && e.key.toLowerCase() === 'a') {
+        e.preventDefault();
+        setPicked(photos.map((p) => p.id));
+        if (!cursor && photos[0]) {
+          setCursor(photos[0].id);
+          setAnchor(photos[0].id);
+        }
+        return;
+      }
+      if (ctrl || e.altKey) return;
+      if (/^[0-5]$/.test(e.key)) {
         mark(Number(e.key));
         e.preventDefault();
       } else if (e.key === 'p') {
@@ -278,33 +328,42 @@ export function LibraryPage() {
       } else if (e.key === 'u') {
         mark(-1, 'none');
         e.preventDefault();
+      } else if (e.key === 'Enter' && cursor != null) {
+        const photo = photos.find((p) => p.id === cursor);
+        if (photo) {
+          e.preventDefault();
+          void openInDevelop(photo);
+        }
+      } else if (e.key === 'Escape') {
+        setPicked((p) => (cursor != null ? [cursor] : p.length ? [] : p));
+      } else if (photos.length && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
+        e.preventDefault();
+        const cur = cursor != null ? photos.findIndex((p) => p.id === cursor) : -1;
+        let next = cur;
+        if (e.key === 'Home') next = 0;
+        else if (e.key === 'End') next = photos.length - 1;
+        else if (e.key === 'ArrowLeft') next = cur < 0 ? 0 : Math.max(0, cur - 1);
+        else if (e.key === 'ArrowRight') next = cur < 0 ? 0 : Math.min(photos.length - 1, cur + 1);
+        else if (e.key === 'ArrowUp') next = cur < 0 ? 0 : Math.max(0, cur - cols);
+        else if (e.key === 'ArrowDown') next = cur < 0 ? 0 : Math.min(photos.length - 1, cur + cols);
+        const photo = photos[next];
+        if (!photo) return;
+        setCursor(photo.id);
+        if (e.shiftKey && anchor != null) {
+          const from = photos.findIndex((p) => p.id === anchor);
+          if (from >= 0) {
+            const [a, b] = from <= next ? [from, next] : [next, from];
+            setPicked(photos.slice(a, b + 1).map((p) => p.id));
+            return;
+          }
+        }
+        setAnchor(photo.id);
+        setPicked([photo.id]);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
-
-  const openInDevelop = async (photo: CatalogPhoto) => {
-    if (photo.missing) return;
-    await openPaths([photo.path]);
-    setModule('develop');
-  };
-
-  const click = (photo: CatalogPhoto, index: number, e: React.MouseEvent) => {
-    setCursor(photo.id);
-    if (e.shiftKey && anchor != null) {
-      const from = photos.findIndex((p) => p.id === anchor);
-      const [a, b] = from <= index ? [from, index] : [index, from];
-      setPicked(photos.slice(a, b + 1).map((p) => p.id));
-      return;
-    }
-    setAnchor(photo.id);
-    if (e.ctrlKey || e.metaKey) {
-      setPicked((p) => (p.includes(photo.id) ? p.filter((id) => id !== photo.id) : [...p, photo.id]));
-    } else {
-      setPicked([photo.id]);
-    }
-  };
 
   const addToCollection = (id: number) => {
     const targets = picked.length ? picked : cursor != null ? [cursor] : [];

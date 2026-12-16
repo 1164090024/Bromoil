@@ -32,7 +32,14 @@ export interface RgbaImage {
 export interface RenderReply extends RgbaImage {
   tier: Tier;
   reprinted: boolean;
+  /** Whether the print came from the session's cached negative (reprint path). */
+  negativeWasCached: boolean;
+  /** Round trip from the webview (includes host queue + IPC copy). */
   ms: number;
+  /** Engine-reported `timings_ms` from the host (0 when an older host omits it). */
+  engineMs: number;
+  renderMs: number;
+  transformMs: number;
 }
 
 export interface GpuDevice {
@@ -143,12 +150,28 @@ export class Host {
   }
   async render(session: string, tier: Tier, opts: { reprint?: boolean; progressId?: string } = {}): Promise<RenderReply> {
     const t0 = performance.now();
-    const r = await this.call<{ image: ImageInfo; tier: Tier; reprinted: boolean }>(
+    const r = await this.call<{
+      image: ImageInfo;
+      tier: Tier;
+      reprinted: boolean;
+      negative_was_cached?: boolean;
+      timings_ms?: { engine?: number; render?: number; transform?: number };
+    }>(
       'render',
       { session, tier, reprint: opts.reprint ?? false, format: 'rgba8', display: 'srgb', progress_id: opts.progressId },
       tier === 'full' ? 900_000 : 180_000,
     );
-    return { ...rgba8(r.result.image, r.payload), tier: r.result.tier ?? tier, reprinted: !!r.result.reprinted, ms: performance.now() - t0 };
+    const timings = r.result.timings_ms ?? {};
+    return {
+      ...rgba8(r.result.image, r.payload),
+      tier: r.result.tier ?? tier,
+      reprinted: !!r.result.reprinted,
+      negativeWasCached: !!r.result.negative_was_cached,
+      ms: performance.now() - t0,
+      engineMs: Number(timings.engine ?? 0),
+      renderMs: Number(timings.render ?? 0),
+      transformMs: Number(timings.transform ?? 0),
+    };
   }
   async sceneLatitude(session: string, request: Record<string, unknown>): Promise<Record<string, unknown>> {
     return (await this.call<Record<string, unknown>>('scene_latitude', { session, request })).result;

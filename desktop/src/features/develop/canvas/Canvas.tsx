@@ -24,6 +24,8 @@ import {
   CROP_HANDLES,
   isCorner,
   rotated,
+  straightenAngle,
+  straightened,
 } from '@shared/geometry';
 import { clamp } from '@shared/params';
 import type { MaskLayer } from '@shared/masks';
@@ -42,11 +44,13 @@ import {
   setGeometry,
   setMasks,
   setOriginal,
+  setStraightenLine,
   setView,
   useSession,
 } from '../../../state/session';
 import { HistogramOverlay, histogramOf, type Histogram } from './histogram';
 import { publishOutput } from './output';
+import { RenderProgressOverlay } from './RenderProgress';
 import { useSettings, type CropGrid } from '../../../state/settings';
 import { useUiScale } from '../../../state/uiScale';
 import { useI18n } from '../../../i18n';
@@ -112,6 +116,7 @@ export function Canvas() {
   const comparePosition = useSession((s) => s.comparePosition);
   const showingOriginal = useSession((s) => s.showingOriginal);
   const badge = useSession((s) => s.badge);
+  const renderProgress = useSession((s) => s.renderProgress);
   const cropGrid = useSettings((s) => s.cropGrid);
   const clipWarn = useSettings((s) => s.clipWarn);
   const uiScale = useUiScale();
@@ -121,6 +126,8 @@ export function Canvas() {
   const selection = useSession((s) => s.selection);
   const batch = useSession((s) => s.batchExporting);
   const exportOpen = useSession((s) => s.exportOpen);
+  const straightenLine = useSession((s) => s.straightenLine);
+  const [straightenDraft, setStraightenDraft] = useState<{ a: Point; b: Point } | null>(null);
   const cropping = tool === 'crop';
 
   useEffect(() => {
@@ -271,6 +278,7 @@ export function Canvas() {
     | null
     | { kind: 'pan'; x: number; y: number; cx: number; cy: number }
     | { kind: 'crop'; handle: CropHandle; start: Point; g: Geometry }
+    | { kind: 'straighten'; a: Point; b: Point }
     | { kind: 'mask'; mask: string; handle: string }
     | { kind: 'split' }
   >(null);
@@ -295,7 +303,7 @@ export function Canvas() {
       if (s) void pickWhiteBalanceAt(s.x, s.y);
       return;
     }
-    if (mask && e.button === 0 && wrap.current) {
+    if (mask && !cropping && e.button === 0 && wrap.current) {
       const rect = wrap.current.getBoundingClientRect();
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
@@ -305,6 +313,14 @@ export function Canvas() {
         drag.current = { kind: 'mask', mask: mask.id, handle: hit.id };
         return;
       }
+    }
+    if (cropping && straightenLine && e.button === 0) {
+      const s = toSource(e.clientX, e.clientY);
+      if (!s) return;
+      beginGesture(tz('Straighten', '校正水平'));
+      drag.current = { kind: 'straighten', a: s, b: s };
+      setStraightenDraft({ a: s, b: s });
+      return;
     }
     if (cropping && e.button === 0) {
       const s = toSource(e.clientX, e.clientY);
@@ -337,6 +353,13 @@ export function Canvas() {
       if (next) setMasks(() => next, tz('Move mask', '移动蒙版'));
       return;
     }
+    if (d.kind === 'straighten') {
+      const src = toSource(e.clientX, e.clientY);
+      if (!src) return;
+      d.b = src;
+      setStraightenDraft({ a: d.a, b: src });
+      return;
+    }
     if (d.kind === 'pan') {
       const dx = ((e.clientX - d.x) * size.dpr) / layout.outSize.width;
       const dy = ((e.clientY - d.y) * size.dpr) / layout.outSize.height;
@@ -357,7 +380,18 @@ export function Canvas() {
   };
 
   const onPointerUp = () => {
+    const d = drag.current;
     drag.current = null;
+    if (d?.kind === 'straighten') {
+      if (layout) {
+        const angle = straightenAngle(d.a, d.b, layout.native);
+        if (angle != null) {
+          setGeometry((g) => straightened(g, angle, layout.native));
+          setStraightenLine(false);
+        }
+      }
+      setStraightenDraft(null);
+    }
     endGesture();
   };
 
@@ -428,7 +462,7 @@ export function Canvas() {
 
   const mask = selectedMask ? (masks.find((m) => m.id === selectedMask) ?? null) : null;
   const maskHandles = mask && layout ? handlesOf(mask, layout, size.dpr) : [];
-  const cursor = picking ? 'crosshair' : cropping ? 'crosshair' : tool === 'hand' ? 'grab' : 'default';
+  const cursor = picking || cropping ? 'crosshair' : tool === 'hand' ? 'grab' : 'default';
   const css = (v: number) => v / size.dpr;
 
   return (
@@ -452,6 +486,7 @@ export function Canvas() {
       {!selection && !glError && <div className="canvas-message">{tz('Open a folder or drop photographs here (Ctrl+O).', '打开文件夹或把照片拖到这里（Ctrl+O）。')}</div>}
       {layout && mask && !cropping && <MasksOverlay layout={layout} mask={mask} dpr={size.dpr} scale={uiScale} />}
       {layout && cropping && <CropOverlay layout={layout} geometry={geometry} dpr={size.dpr} grid={cropGrid} scale={uiScale} />}
+      {layout && cropping && straightenLine && straightenDraft && <StraightenOverlay layout={layout} line={straightenDraft} dpr={size.dpr} />}
       {layout && comparing && !cropping && (
         <div
           className="compare-line"
@@ -467,6 +502,7 @@ export function Canvas() {
           <span className="compare-handle" />
         </div>
       )}
+      {renderProgress && <RenderProgressOverlay progress={renderProgress} />}
       <div className="canvas-corner">
         {histogram && <HistogramOverlay h={histogram} width={150 * uiScale} height={44 * uiScale} />}
         {badge && selection && (
@@ -577,7 +613,7 @@ function MasksOverlay({ layout, mask, dpr, scale = 1 }: { layout: Layout; mask: 
       {handles.map((h) => (
         <circle key={h.id} cx={h.x} cy={h.y} r={4 * scale} fill="var(--selection-frame)" stroke="var(--accent)" strokeWidth={1.2} />
       ))}
-      {mask.invert && <text x={handles[0]!.x + 8 * scale} y={handles[0]!.y - 8 * scale} fill="var(--accent)" fontSize={10 * scale}>invert</text>}
+      {mask.invert && <text x={handles[0]!.x + 8 * scale} y={handles[0]!.y - 8 * scale} fill="var(--accent)" fontSize={12 * scale} fontWeight={600}>invert</text>}
     </svg>
   );
 }
@@ -592,6 +628,19 @@ export function isTyping(t: EventTarget | null): boolean {
     return !['checkbox', 'radio', 'button', 'range', 'submit'].includes(type);
   }
   return false;
+}
+
+function StraightenOverlay({ layout, line, dpr }: { layout: Layout; line: { a: Point; b: Point }; dpr: number }) {
+  const at = viewOf(layout, dpr);
+  const a = at(line.a);
+  const b = at(line.b);
+  return (
+    <svg className="crop-overlay" width="100%" height="100%" aria-hidden="true">
+      <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="var(--accent)" strokeWidth={1.5} strokeDasharray="6 4" />
+      <circle cx={a.x} cy={a.y} r={3} fill="var(--accent)" />
+      <circle cx={b.x} cy={b.y} r={3} fill="var(--accent)" />
+    </svg>
+  );
 }
 
 function CropOverlay({ layout, geometry, dpr, grid, scale = 1 }: { layout: Layout; geometry: Geometry; dpr: number; grid: CropGrid; scale?: number }) {

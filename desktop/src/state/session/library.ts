@@ -7,10 +7,11 @@
 
 import { type Geometry } from '@shared/geometry';
 import { decodeMarks, type FrameMark, type MarkFlag } from '@shared/library';
-import { clamp } from '@shared/params';
+import { clamp, normalizePositiveFilm } from '@shared/params';
 import { decodeSidecar, newSidecar } from '@shared/sidecar';
 import { decodeWire, isRawPath, modeOf } from '@shared/whiteBalance';
 import { frameImages } from '../frames';
+import { previewCache, previewCacheKey } from '../previewCache';
 import { HostCallError, host } from '../../host/client';
 import { tz } from '../../i18n';
 import { baseName, dirName, platform, type FileEntry } from '../../platform';
@@ -21,7 +22,8 @@ import { recomputeFilmFormat } from './filmFormat';
 import { sendMasksForSession } from './masks';
 import { flushSave, scheduleSave } from './persistence';
 import { runtime } from './runtime';
-import { requestPrint, wireParams } from './scheduler';
+import { cancelActiveRender, previewEdge, requestPrint, wireParams } from './scheduler';
+import { beginRenderProgress, endRenderProgress } from './progress';
 import { get, set } from './store';
 
 export async function openFolder(dir: string) {
@@ -80,6 +82,7 @@ async function setLibrary(folder: string, files: FileEntry[]) {
   await flushSave();
   await closeEngineSession();
   thumbs.reset();
+  previewCache.clear();
   frameImages.print = null;
   frameImages.original = null;
   set({ folder, frames: files, selection: null, picked: [], savedGeometry: {}, marks: {}, thumbVersion: get().thumbVersion + 1, imageVersion: get().imageVersion + 1, badge: null });
@@ -119,8 +122,15 @@ async function closeEngineSession() {
   set({ engineSession: null });
   runtime.sentParams = null;
   runtime.sentDecode = null;
+  runtime.sentPreviewEdge = null;
+  runtime.lastRequestAt = 0;
+  runtime.editTimes = [];
   runtime.wantedGen++;
-  if (runtime.fullTimer) clearTimeout(runtime.fullTimer);
+  cancelActiveRender();
+  if (runtime.fullTimer) {
+    clearTimeout(runtime.fullTimer);
+    runtime.fullTimer = null;
+  }
   if (runtime.decodeTimer) clearTimeout(runtime.decodeTimer);
   runtime.decodeTimer = null;
   if (sid) await host().close(sid).catch(() => {});
@@ -168,13 +178,17 @@ export function selectRelative(delta: number) {
 export async function select(path: string): Promise<void> {
   if (path === get().selection && get().engineSession) return;
   const gen = ++runtime.openGen;
+  set({ status: tz(`Opening ${baseName(path)}…`, `正在打开 ${baseName(path)}…`) });
   await flushSave();
-  await closeEngineSession();
-  frameImages.print = null;
-  frameImages.original = null;
   const raw = await platform().sidecarLoad(path).catch(() => null);
   if (gen !== runtime.openGen) return;
-  const sidecar = raw ? decodeSidecar(raw) : newSidecar();
+  const loaded = raw ? decodeSidecar(raw) : newSidecar();
+  // Repair an older sidecar that stored a slide with `scanFilm: false`.
+  const params = normalizePositiveFilm(loaded.params, get().catalog.isPositive(loaded.params.filmStock));
+  const sidecar = params === loaded.params ? loaded : { ...loaded, params };
+  const unfiltered = sidecar.state === 'unprocessed';
+  frameImages.print = null;
+  frameImages.original = null;
   set({
     selection: path,
     picked: get().picked.includes(path) ? get().picked : [path],
@@ -204,15 +218,29 @@ export async function select(path: string): Promise<void> {
     showingOriginal: false,
     status: tz(`Opening ${baseName(path)}…`, `正在打开 ${baseName(path)}…`),
   });
-  void loadOriginal(path, gen);
+  if (!unfiltered) {
+    const cached = previewCache.get(previewCacheKey(path, get().frames, sidecar.params, sidecar.decode, sidecar.masks));
+    if (cached) {
+      frameImages.print = cached;
+      set({ imageVersion: get().imageVersion + 1, badge: 'preview' });
+    }
+  }
+  if (params !== loaded.params) scheduleSave();
+  beginRenderProgress('live', 'opening');
+  const original = loadOriginal(path, gen, unfiltered);
+  await closeEngineSession();
+  if (unfiltered) await original;
   await develop(path, gen);
 }
 
-async function loadOriginal(path: string, gen: number) {
+async function loadOriginal(path: string, gen: number, asPrint = false) {
   try {
     const img = await host().thumbnail(path, 2048);
     if (gen !== runtime.openGen) return;
     frameImages.original = img;
+    const s = get();
+    if (asPrint && !frameImages.print && s.sidecar.state === 'unprocessed' && s.history.length <= 1)
+      frameImages.print = img;
     set({ imageVersion: get().imageVersion + 1 });
   } catch {
     /* no original to compare against; the print still shows */
@@ -239,10 +267,14 @@ export async function develop(path: string, gen: number) {
     return;
   }
   set({ developing: true });
+  beginRenderProgress('live', 'opening');
+  let opened = false;
+  let unfiltered = get().sidecar.state === 'unprocessed';
   try {
     const t0 = performance.now();
     const params = get().sidecar.params;
     const decode = decodeWire(get().sidecar.decode, isRawPath(path));
+    const edge = previewEdge();
     let r;
     try {
       r = await host().open(path, wireParams(params), decode);
@@ -256,6 +288,7 @@ export async function develop(path: string, gen: number) {
       return;
     }
     runtime.sentParams = params;
+    runtime.sentPreviewEdge = edge;
     runtime.sentDecode = JSON.stringify(decode);
     set({
       engineSession: r.session,
@@ -269,19 +302,30 @@ export async function develop(path: string, gen: number) {
       'info',
       `session: open path (ms): decode ${r.timings_ms?.decode ?? '?'} · open ${r.timings_ms?.open ?? '?'} · TOTAL ${Math.round(performance.now() - t0)} · core=${get().hello?.capabilities?.backend?.render_core ?? '?'}`,
     );
-    recomputeFilmFormat();
+    // A new photograph opens the camera's own image: no film filter is applied
+    // until the user chooses one (or has saved edits in its sidecar). This
+    // keeps entering Develop instant and leaves the original on the canvas.
+    unfiltered = get().sidecar.state === 'unprocessed';
+    const editedWhileOpening = get().history.length > 1;
+    recomputeFilmFormat({ render: !unfiltered || editedWhileOpening });
     // A new engine session has no layers: hand the frame's masks over first.
     if (get().sidecar.masks.length) await sendMasksForSession();
-    // `recomputeFilmFormat` may have queued a render already.
-    if (!runtime.inFlight) await requestPrint();
-    const sc = get().sidecar;
-    if (sc.state === 'unprocessed') {
-      set({ sidecar: { ...sc, state: 'processed' } });
-      scheduleSave();
+    // `recomputeFilmFormat` may have queued a render already. A render left
+    // over from the previous session is being cancelled and must not block us.
+    if ((!unfiltered || editedWhileOpening) &&
+        (!runtime.inFlight || runtime.inFlight.session !== get().engineSession)) {
+      void requestPrint();
     }
+    if (unfiltered && !editedWhileOpening) set({ status: '' });
+    opened = true;
   } catch (e) {
     noteError(tz(`Opening ${baseName(path)}`, `打开 ${baseName(path)}`), e);
   } finally {
-    if (gen === runtime.openGen) set({ developing: false });
+    if (gen === runtime.openGen) {
+      set({ developing: false });
+      const active = runtime.inFlight;
+      if (!active || active.session !== get().engineSession) endRenderProgress();
+      if (!opened) endRenderProgress();
+    }
   }
 }

@@ -8,6 +8,7 @@ import { ExportPage } from '../features/export/ExportPage';
 import { LibraryPage } from '../features/library/LibraryPage';
 import { useSession } from '../state/session';
 import { AboutDialog, SettingsDialog } from './Dialogs';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { DevelopWorkspace } from '../features/develop/DevelopWorkspace';
 
 export function App() {
@@ -19,6 +20,7 @@ export function App() {
       </div>
       <SettingsDialog />
       <AboutDialog />
+      <ShortcutsDialog />
       {module === 'develop' && <ExportPage />}
     </>
   );

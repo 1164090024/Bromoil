@@ -5,7 +5,7 @@
 // are not open are written straight to their sidecars.
 
 import { applyClip, clipChanges, type SettingsClip } from '@shared/clipboard';
-import { jsonEqual } from '@shared/params';
+import { jsonEqual, normalizePositiveFilm } from '@shared/params';
 import { decodeSidecar, encodeSidecar, newSidecar } from '@shared/sidecar';
 import { tz } from '../../i18n';
 import { baseName, platform } from '../../platform';
@@ -24,9 +24,14 @@ export function copySettings() {
 
 async function pasteOffline(clip: SettingsClip, path: string): Promise<boolean> {
   const raw = await platform().sidecarLoad(path).catch(() => null);
-  const target = raw ? decodeSidecar(raw) : newSidecar();
+  const loaded = raw ? decodeSidecar(raw) : newSidecar();
+  const catalog = get().catalog;
+  const loadedParams = normalizePositiveFilm(loaded.params, catalog.isPositive(loaded.params.filmStock));
+  const target = loadedParams === loaded.params ? loaded : { ...loaded, params: loadedParams };
   if (!clipChanges(clip, target)) return false;
-  const next = applyClip(clip, target);
+  const applied = applyClip(clip, target);
+  const params = normalizePositiveFilm(applied.params, catalog.isPositive(applied.params.filmStock));
+  const next = params === applied.params ? applied : { ...applied, params };
   await platform().sidecarSave(path, encodeSidecar({ ...next, state: next.state === 'processed' ? 'stale' : next.state }));
   return true;
 }

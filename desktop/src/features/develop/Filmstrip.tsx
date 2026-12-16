@@ -31,6 +31,8 @@ export function Filmstrip({ collapsed = false }: { collapsed?: boolean }) {
   const scale = useUiScale();
   const cellHeight = CELL_H * scale;
   const shown = visibleFrames(frames, marks, { minRating, flag: flagFilter, sort: sortOrder });
+  // Contact-sheet frame numbers follow the roll, not the filtered order.
+  const numbered = shown.map((frame) => ({ frame, number: frames.findIndex((x) => x.path === frame.path) + 1 }));
   useSyncExternalStore(
     (cb) => thumbs.onChange(cb),
     () => thumbVersion(),
@@ -50,7 +52,7 @@ export function Filmstrip({ collapsed = false }: { collapsed?: boolean }) {
         {frames.length > 0 && shown.length === 0 && (
           <span className="caption">{tz('No frame matches the filter.', '没有符合筛选的照片。')}</span>
         )}
-        {shown.map((f) => {
+        {numbered.map(({ frame: f, number }) => {
           const mark = markOf(marks, f.path);
           return (
             <div
@@ -60,14 +62,21 @@ export function Filmstrip({ collapsed = false }: { collapsed?: boolean }) {
               title={f.name}
               data-path={f.path}
             >
-              <Thumb path={f.path} geometry={f.path === selection ? live : (saved[f.path] ?? GEOMETRY_DEFAULT)} height={cellHeight} />
-              {(mark.rating > 0 || mark.flag !== 'none') && (
-                <span className="thumb-mark" aria-label={tz('Rating and flag', '评分与旗标')}>
-                  {mark.flag === 'pick' && <span className="thumb-flag pick">●</span>}
-                  {mark.flag === 'reject' && <span className="thumb-flag reject">×</span>}
-                  {mark.rating > 0 && <span className="thumb-stars">{'★'.repeat(mark.rating)}</span>}
+              <div className="thumb-head">
+                <span className="thumb-index" aria-hidden>
+                  {String(number).padStart(2, '0')}
                 </span>
-              )}
+                {(mark.rating > 0 || mark.flag !== 'none') && (
+                  <span className="thumb-mark" aria-label={tz('Rating and flag', '评分与旗标')}>
+                    {mark.flag === 'pick' && <span className="thumb-flag pick">●</span>}
+                    {mark.flag === 'reject' && <span className="thumb-flag reject">×</span>}
+                    {mark.rating > 0 && <span className="thumb-stars">{'★'.repeat(mark.rating)}</span>}
+                  </span>
+                )}
+              </div>
+              <div className="thumb-frame">
+                <Thumb path={f.path} geometry={f.path === selection ? live : (saved[f.path] ?? GEOMETRY_DEFAULT)} height={cellHeight} />
+              </div>
               <span className="thumb-name">{f.name}</span>
             </div>
           );
@@ -92,10 +101,19 @@ export function Thumb({ path, geometry, height = CELL_H }: { path: string; geome
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!url) return;
+    if (!url) {
+      setImg(null);
+      return;
+    }
+    let live = true;
     const i = new Image();
-    i.onload = () => setImg(i);
+    i.onload = () => {
+      if (live) setImg(i);
+    };
     i.src = url;
+    return () => {
+      live = false;
+    };
   }, [url]);
   useEffect(() => {
     const c = ref.current;
@@ -109,8 +127,8 @@ export function Thumb({ path, geometry, height = CELL_H }: { path: string; geome
     if (plan.cropPolygon) {
       // Darken outside the crop: whole cell minus the crop polygon.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      // Mirrors --card (#0f1011): a 2D canvas cannot read a CSS token directly.
-      ctx.fillStyle = 'rgba(15,16,17,0.82)';
+      // Mirrors --card (#0f1317): a 2D canvas cannot read a CSS token directly.
+      ctx.fillStyle = 'rgba(15,19,23,0.82)';
       ctx.beginPath();
       ctx.rect(0, 0, plan.width, plan.height);
       const pts = plan.cropPolygon;

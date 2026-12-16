@@ -17,11 +17,11 @@ import {
   resetParams,
   selectAllFrames,
   selectRelative,
-  sessionStore,
   setGeometry,
   setPages,
   setTool,
   syncSettings,
+  toggleAdjustments,
   toggleCompare,
   undo,
   zoomStep,
@@ -53,6 +53,7 @@ export const MENU_CHORDS = new Set([
   'ctrl+alt+]',
   'ctrl+,',
   'ctrl+q',
+  'f1',
 ]);
 
 const item = (text: string, action: () => void, accelerator?: string) => MenuItem.new({ text, action: () => action(), accelerator });
@@ -103,17 +104,11 @@ export async function installMenu(): Promise<void> {
         'CmdOrCtrl+B',
       ),
       await item(tz('Toggle Filmstrip', '显示/隐藏胶片条'), () => settingsStore.getState().set('filmstripCollapsed', !settingsStore.getState().filmstripCollapsed), 'CmdOrCtrl+Shift+F'),
-      await item(tz('Clipping Warnings', '剪切警告'), () => settingsStore.getState().set('clipWarn', !settingsStore.getState().clipWarn), 'J'),
+      // Single-key shortcuts are named in the label only, never accelerators (trap 32).
+      await item(tz('Clipping Warnings  (J)', '剪切警告  (J)'), () => settingsStore.getState().set('clipWarn', !settingsStore.getState().clipWarn)),
       await item(tz('Full Screen', '全屏'), () => void platform().toggleFullscreen(), 'F11'),
       await sep(),
-      await item(
-        tz('Bypass / Restore Adjustments', '停用 / 恢复调整'),
-        () => {
-          const s = sessionStore.getState();
-          sessionStore.setState({ sidecar: { ...s.sidecar, adjustments: { ...s.sidecar.adjustments, enabled: !s.sidecar.adjustments.enabled } } });
-        },
-        'CmdOrCtrl+Shift+B',
-      ),
+      await item(tz('Bypass / Restore Adjustments', '停用 / 恢复调整'), toggleAdjustments, 'CmdOrCtrl+Shift+B'),
       await item(tz('Before / After  (Y)', '前后对比  (Y)'), toggleCompare),
       await sep(),
       await item(tz('Restart Render Service', '重启渲染服务'), () => void restartHost(), 'CmdOrCtrl+Alt+R'),
@@ -152,6 +147,7 @@ export async function installMenu(): Promise<void> {
   const help = await Submenu.new({
     text: tz('&Help', '帮助(&H)'),
     items: [
+      await item(tz('Keyboard Shortcuts…', '键盘快捷键…'), () => setPages({ shortcutsOpen: true }), 'F1'),
       await item(tz('About Bromoil', '关于 Bromoil'), () => setPages({ aboutOpen: true })),
       await item(tz('Show Logs', '显示日志'), () => void platform().appPaths().then((p) => platform().reveal(p.logs))),
     ],

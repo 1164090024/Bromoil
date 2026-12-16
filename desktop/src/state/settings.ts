@@ -26,9 +26,9 @@ export type CropGrid = 'thirds' | 'golden' | 'center' | 'none';
 export const CROP_GRIDS: CropGrid[] = ['thirds', 'golden', 'center', 'none'];
 
 /** The rails and the filmstrip are draggable; these are the clamps (CSS px). */
-export const LEFT_WIDTH: [number, number] = [200, 360];
-export const RIGHT_WIDTH: [number, number] = [220, 420];
-export const FILMSTRIP_HEIGHT: [number, number] = [120, 220];
+export const LEFT_WIDTH: [number, number] = [240, 380];
+export const RIGHT_WIDTH: [number, number] = [280, 460];
+export const FILMSTRIP_HEIGHT: [number, number] = [150, 240];
 const clampTo = (v: unknown, [lo, hi]: [number, number], fallback: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : fallback;
 
@@ -83,9 +83,9 @@ export const SETTINGS_DEFAULT: Settings = {
   leftCollapsed: false,
   rightCollapsed: false,
   filmstripCollapsed: false,
-  leftWidth: 254,
-  rightWidth: 288,
-  filmstripHeight: 132,
+  leftWidth: 300,
+  rightWidth: 340,
+  filmstripHeight: 180,
   leftTab: 'film',
   cropGrid: 'thirds',
   clipWarn: false,
@@ -124,6 +124,11 @@ export function loadSettings(storage: Pick<Storage, 'getItem'> | null): Settings
     }
     if (!(PREVIEW_EDGES as readonly number[]).includes(s.previewLongEdge)) s.previewLongEdge = SETTINGS_DEFAULT.previewLongEdge;
     if (s.renderDevice !== null && (typeof s.renderDevice !== 'number' || s.renderDevice < 0)) s.renderDevice = null;
+    // Safelight widens the rails for the 14 px ramp: move the old untouched
+    // defaults to the new ones, keep any deliberate custom size.
+    if (s.leftWidth === 254) s.leftWidth = SETTINGS_DEFAULT.leftWidth;
+    if (s.rightWidth === 288) s.rightWidth = SETTINGS_DEFAULT.rightWidth;
+    if (s.filmstripHeight === 132) s.filmstripHeight = SETTINGS_DEFAULT.filmstripHeight;
     s.leftWidth = clampTo(s.leftWidth, LEFT_WIDTH, SETTINGS_DEFAULT.leftWidth);
     s.rightWidth = clampTo(s.rightWidth, RIGHT_WIDTH, SETTINGS_DEFAULT.rightWidth);
     s.filmstripHeight = clampTo(s.filmstripHeight, FILMSTRIP_HEIGHT, SETTINGS_DEFAULT.filmstripHeight);

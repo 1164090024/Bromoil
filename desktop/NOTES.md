@@ -3,6 +3,24 @@
 Running log for whoever picks this up next (a restarted worker or a human).
 Newest state first in each list. Read with `git log --oneline -20 -- desktop`.
 
+## Status (2026-12-15, optimisation and stability pass)
+
+- **Render supersession:** live/full renders carry a host `progress_id`; edits cancel an in-flight full render, frame switches and decode schedules cancel the active one, and `cancelled` responses are quiet. A new session's live render no longer waits behind the previous session's full render.
+- **Sidecar safety:** debounced saves are serialised, always write the newest snapshot, and `flushSave` waits for the queue; Rust atomic writes use unique temp names (concurrent saves of one frame cannot collide). The Windows path-hash unit test is platform-aware (was failing on `\` separators).
+- **Export performance:** Layer 2 writes into a reusable pixel triple; `filePixels` folds the affine geometry map, skips the grade when neutral and copies identity exports directly (verified against the old reference implementation).
+- **Thumbnail disk cache:** `<app data>/Cache/Thumbs` keyed by path + size + mtime, JPEG-checked, pruned; `thumbs.ts` reads it before the host and has a generation guard; the catalog grid retries failed thumbnails after a scan.
+- **P0 measurement + frontend scheduling / viewport preview:**
+  - `RenderReply` now carries `negativeWasCached` and the host's `timings_ms` (`engineMs` / `renderMs` / `transformMs`). `state/session/perf.ts` keeps a rollup (`renderPerf` in the session store), logs one breakdown line per render (`session: render live 1440x960 · 220 ms · engine=… · host=… · transform=… · ipc/queue=… · edge=…`), and Settings ▸ Diagnostics shows last render + live/full averages/maxima/cancellations.
+  - `adaptivePreviewEdge`: live passes render at the fit viewport's on-screen long edge (device px, ×1.1 headroom, snapped to `[800,1080,1440,1920,2560,3840]`, divided by crop fraction, capped by the Settings Preview edge). Full passes still use native pixels. Canvas resize settles 180 ms before requesting a new edge; `runtime.sentPreviewEdge` tracks what the host session has.
+  - A discrete edit after ≥80 ms cancels an in-flight live render and immediately starts the newest (retrying after the cancel); rapid slider drags leave the live loop to catch up without cancel churn. Three or more renders in a 3 s window push the automatic full pass from 400 ms to 1200 ms.
+  - Settings Preview edge change now only re-renders when the effective (viewport-capped) edge actually moves.
+- **Preview cache + host output-transform cache:**
+  - `state/previewCache.ts`: 48 MB / 8-entry LRU keyed by path + file stamp (`size:mtime_ms`) + params + decode + masks. `setParams`, `applyLook`, `setDecode`, `restore` (undo/redo), mask edits and frame `select` paint an exact cached preview immediately. If the cached image's long edge matches the current live edge, `requestPrint` sends the params delta but skips the host live render, counts a `cacheHits` sample and leaves the full pass scheduled; the next edit/film still renders normally. Diagnostics shows cache hits.
+  - `engine/host/output.cpp`: per-`OutputTransform` cached decode table + RGBA8 quantisation steps; `package_pixels` reuses a thread-local linear buffer (drops it above 24 M floats / ~96 MB). Verified in WSL with host smoke (0 failures) and old-vs-new 1600×1067 renders (identical SHA-256, transform ~43–47 ms → ~42–44 ms on lavapipe; also built the Windows cross host and refreshed both ignored `build/host-*` binaries).
+- **Slide films (E100 et al.):** choosing a positive film now forces `scanFilm: true` (direct positive scan, `scan_film` on the wire) instead of printing it through the paper path, which produced the orange negative-looking frame. Leaving a slide for a negative re-enables printing; old sidecars stored with a slide and `scanFilm: false` are repaired when opened, when a preset/clipboard look is applied, and in `wireParams`. The stock catalogue now loads before the first frame opens.
+- **Editing & UX:** straighten-by-line gesture in the crop tool (Scene ▸ Level by line, `straightenAngle`); shortcut dialog (`?` / F1 / Help menu); bypass adjustments is a named, undoable, saved edit; removed the `J` menu accelerator that violated trap 32; Library grid keyboard navigation, Ctrl+A/Enter/Esc and stale-query protection; batch export no longer waits 10 minutes on a frame that failed to open.
+- **Checks:** `npm run check` (vitest 123 passed + 1 env-gated skip), `npm run test:e2e` (11 passed), `cargo test` (12 passed), `npm run build:web`; WSL host smoke `PASS: 0 failure(s)`; Linux + Windows cross hosts rebuilt.
+
 ## Status (2026-10-06, finish-up pass)
 
 What the finish-up pass added on top of the first pass below:

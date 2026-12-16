@@ -1,9 +1,11 @@
-// thumbs.ts — the filmstrip's pictures: the host's `thumbnail` (the embedded
-// preview) until the frame has been printed in this session, then the print.
-// Uncropped on purpose (ARCHITECTURE §7.7): each surface applies geometry.
+// thumbs.ts — the filmstrip's pictures: the on-disk thumbnail cache, else the
+// host's `thumbnail` (the embedded preview) encoded once and stored back. Once
+// the frame has been printed in this session its print replaces it. Uncropped
+// on purpose (ARCHITECTURE §7.7): each surface applies geometry.
 
 import { host } from '../host/client';
-import { rgbaToURL } from './frames';
+import { platform } from '../platform';
+import { THUMB_EDGE, blobToBase64, rgbaToBlob } from './frames';
 
 interface Entry {
   url: string;
@@ -19,6 +21,8 @@ class ThumbCache {
   private running = 0;
   private listeners = new Set<() => void>();
   private failed = new Set<string>();
+  /** Bumped on reset so results from the old folder cannot repopulate the map. */
+  private generation = 0;
 
   get(path: string): string | null {
     const e = this.map.get(path);
@@ -33,12 +37,13 @@ class ThumbCache {
 
   setPrint(path: string, url: string) {
     const old = this.map.get(path);
-    if (old) URL.revokeObjectURL(old.url);
+    if (old && old.url !== url) URL.revokeObjectURL(old.url);
     this.map.set(path, { url, print: true });
     this.emit();
   }
 
   reset() {
+    this.generation++;
     for (const e of this.map.values()) URL.revokeObjectURL(e.url);
     this.map.clear();
     this.queue = [];
@@ -58,17 +63,41 @@ class ThumbCache {
   private pump() {
     while (this.running < MAX_CONCURRENT && this.queue.length) {
       const path = this.queue.shift()!;
+      const gen = this.generation;
       this.running++;
       void (async () => {
+        let url: string | null = null;
         try {
-          const img = await host().thumbnail(path, 320);
-          const url = await rgbaToURL(img);
-          if (url && !this.map.get(path)?.print) this.map.set(path, { url, print: false });
-          else if (!url) this.failed.add(path);
+          const cached = await platform().thumbCacheRead(path).catch(() => new ArrayBuffer(0));
+          if (gen !== this.generation) return;
+          const bytes = cached ? new Uint8Array(cached) : null;
+          const validJpeg = !!bytes && bytes.byteLength > 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
+          if (validJpeg) {
+            url = URL.createObjectURL(new Blob([bytes!], { type: 'image/jpeg' }));
+          } else {
+            const img = await host().thumbnail(path, THUMB_EDGE);
+            if (gen !== this.generation) return;
+            const blob = await rgbaToBlob(img, THUMB_EDGE);
+            if (gen !== this.generation) return;
+            if (blob) {
+              url = URL.createObjectURL(blob);
+              void blobToBase64(blob)
+                .then((b64) => platform().thumbCacheWrite(path, b64))
+                .catch(() => {});
+            }
+          }
+          if (url && !this.map.get(path)?.print) {
+            const old = this.map.get(path);
+            if (old && old.url !== url) URL.revokeObjectURL(old.url);
+            this.map.set(path, { url, print: false });
+          } else {
+            if (url) URL.revokeObjectURL(url);
+            if (!url) this.failed.add(path);
+          }
         } catch {
-          this.failed.add(path);
+          if (gen === this.generation) this.failed.add(path);
         } finally {
-          this.pending.delete(path);
+          if (gen === this.generation) this.pending.delete(path);
           this.running--;
           this.emit();
           this.pump();

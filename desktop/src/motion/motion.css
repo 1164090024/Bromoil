@@ -68,13 +68,14 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: calc(24px * var(--ui-scale));
+  height: var(--control-height, calc(32px * var(--ui-scale)));
   padding: 0 calc(14px * var(--ui-scale));
   border-radius: var(--radius-md);
   border: 1px solid var(--rule);
   background: var(--pill);
   color: var(--text);
-  font-weight: 500;
+  font-size: var(--fs-body);
+  font-weight: 600;
   touch-action: none;
 }
 .motion-hold:disabled {
@@ -93,6 +94,9 @@
   transform: scaleX(1);
   transition-timing-function: linear;
 }
+.motion-hold.is-holding .motion-hold-label {
+  color: var(--on-danger);
+}
 .motion-hold-label {
   position: relative;
 }
@@ -104,8 +108,8 @@
   justify-content: center;
 }
 .motion-copy svg {
-  width: calc(12px * var(--ui-scale));
-  height: calc(12px * var(--ui-scale));
+  width: calc(14px * var(--ui-scale));
+  height: calc(14px * var(--ui-scale));
 }
 
 /* --------------------------------------------------- gallery (dev only) */
@@ -204,8 +208,11 @@ button,
 .rail-tabs button:active:not(:disabled),
 .tabs button:active:not(:disabled),
 .status-filter:active:not(:disabled),
-.status-toggle:active:not(:disabled) {
-  transform: scale(0.97);
+.status-toggle:active:not(:disabled),
+.top-action:active:not(:disabled),
+.btn:active:not(:disabled),
+.checkbox:active:not(:disabled) {
+  transform: scale(0.98);
 }
 
 @keyframes menu-in {

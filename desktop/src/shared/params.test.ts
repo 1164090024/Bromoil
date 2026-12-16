@@ -5,7 +5,9 @@ import {
   FILM_PARAMS_DEFAULT,
   aeMethodOf,
   applyAEMethod,
+  chooseFilmStock,
   decodeFilmParams,
+  normalizePositiveFilm,
   delta,
   featureGate,
   filmFormatMM,
@@ -86,5 +88,25 @@ describe('the wire', () => {
     expect(filmFormatMM('long', 36, 1.5)).toBe(36);
     expect(filmFormatMM('short', 56, 1)).toBe(56);
     expect(filmFormatMM('short', 56, 70 / 56)).toBeCloseTo(70);
+  });
+
+  it('a slide film is direct-scanned, and leaving a slide returns to printing', () => {
+    const negative = FILM_PARAMS_DEFAULT;
+    const slide = chooseFilmStock(negative, 'kodak_ektachrome_100', false, true);
+    expect(slide.filmStock).toBe('kodak_ektachrome_100');
+    expect(slide.scanFilm).toBe(true);
+    expect(slide.digitalIntermediate).toBe(false);
+
+    // A positive film selected without scanFilm (preset, clipboard) is repaired.
+    const repaired = normalizePositiveFilm(negative, true);
+    expect(repaired.scanFilm).toBe(true);
+    expect(normalizePositiveFilm(repaired, true)).toBe(repaired);
+    expect(normalizePositiveFilm(negative, false)).toBe(negative);
+
+    // Returning to a negative prints again; a negative's own scan choice stays.
+    const back = chooseFilmStock(slide, 'kodak_portra_400', true, false);
+    expect(back.scanFilm).toBe(false);
+    const scannedNegative = { ...negative, scanFilm: true };
+    expect(chooseFilmStock(scannedNegative, 'kodak_gold_200', false, false).scanFilm).toBe(true);
   });
 });

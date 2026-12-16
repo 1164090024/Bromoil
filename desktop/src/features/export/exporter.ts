@@ -8,7 +8,7 @@
 // the file whole. Without it, `export_image` writes the engine's print and the
 // page says that the crop and the grade are not in the file.
 
-import { type Adjustments, PROPHOTO_MID_GREY, SRGB_MID_GREY, curveTables, isNeutral, layer2Pixel, layer2Uniforms } from '@shared/adjustments';
+import { type Adjustments, PROPHOTO_MID_GREY, SRGB_MID_GREY, curveTables, isNeutral, layer2PixelOut, layer2Uniforms } from '@shared/adjustments';
 import { type Geometry, isIdentity, outputSize, sourcePoint } from '@shared/geometry';
 import type { FilmParams } from '@shared/params';
 import type { StockCatalog } from '@shared/stocks';
@@ -49,7 +49,14 @@ export async function targetFor(r: ExportRecipe, f: FrameToExport, catalog: Stoc
   return { dir, base };
 }
 
-/** The file's pixels: the print (rgba16) → geometry → Layer 2, at `out` size. */
+/**
+ * The file's pixels: the print (rgba16) → geometry → Layer 2, at `out` size.
+ *
+ * `sourcePoint` is affine in the output coordinate, so the per-pixel map is
+ * folded into two increments instead of two object allocations per pixel; the
+ * identity + neutral case is a direct copy. This is the full-resolution export
+ * path (tens of millions of pixels), so the inner loop allocates nothing.
+ */
 export function filePixels(
   src: Uint16Array,
   srcSize: { width: number; height: number },
@@ -60,33 +67,77 @@ export function filePixels(
 ): Uint16Array {
   const u = layer2Uniforms(a, midGrey);
   const tables = u.curvesActive ? curveTables(a.curves) : null;
-  const { width: W, height: H } = srcSize;
-  const res = new Uint16Array(out.width * out.height * 4);
+  const W = srcSize.width;
+  const H = srcSize.height;
+  const OW = out.width;
+  const OH = out.height;
+  const res = new Uint16Array(OW * OH * 4);
   const k = 1 / 65535;
-  for (let y = 0; y < out.height; y++) {
-    for (let x = 0; x < out.width; x++) {
-      const s = sourcePoint(g, { x: (x + 0.5) / out.width, y: (y + 0.5) / out.height }, srcSize);
-      const fx = Math.min(Math.max(s.x * W - 0.5, 0), W - 1);
-      const fy = Math.min(Math.max(s.y * H - 0.5, 0), H - 1);
+  const neutral = !u.enabled || isNeutral(a);
+
+  if (neutral && isIdentity(g) && OW === W && OH === H) {
+    const total = W * H * 4;
+    for (let i = 0; i < total; i += 4) {
+      res[i] = Math.round(src[i]! * k * 65535);
+      res[i + 1] = Math.round(src[i + 1]! * k * 65535);
+      res[i + 2] = Math.round(src[i + 2]! * k * 65535);
+      res[i + 3] = 65535;
+    }
+    return res;
+  }
+
+  const p00 = sourcePoint(g, { x: 0, y: 0 }, srcSize);
+  const p10 = sourcePoint(g, { x: 1, y: 0 }, srcSize);
+  const p01 = sourcePoint(g, { x: 0, y: 1 }, srcSize);
+  const ax = (p10.x - p00.x) / OW;
+  const bx = (p01.x - p00.x) / OH;
+  const ay = (p10.y - p00.y) / OW;
+  const by = (p01.y - p00.y) / OH;
+  const xBase = p00.x + ax * 0.5 + bx * 0.5;
+  const yBase = p00.y + ay * 0.5 + by * 0.5;
+  const pixel: [number, number, number] = [0, 0, 0];
+
+  for (let y = 0; y < OH; y++) {
+    const rowX = xBase + bx * y;
+    const rowY = yBase + by * y;
+    const outRow = y * OW;
+    for (let x = 0; x < OW; x++) {
+      const sxn = rowX + ax * x;
+      const syn = rowY + ay * x;
+      const fxRaw = sxn * W - 0.5;
+      const fx = fxRaw < 0 ? 0 : fxRaw > W - 1 ? W - 1 : fxRaw;
+      const fyRaw = syn * H - 0.5;
+      const fy = fyRaw < 0 ? 0 : fyRaw > H - 1 ? H - 1 : fyRaw;
       const x0 = Math.floor(fx);
       const y0 = Math.floor(fy);
       const x1 = Math.min(x0 + 1, W - 1);
       const y1 = Math.min(y0 + 1, H - 1);
       const tx = fx - x0;
       const ty = fy - y0;
-      const c: [number, number, number] = [0, 0, 0];
-      for (let ch = 0; ch < 3; ch++) {
-        const p00 = src[(y0 * W + x0) * 4 + ch]!;
-        const p01 = src[(y0 * W + x1) * 4 + ch]!;
-        const p10 = src[(y1 * W + x0) * 4 + ch]!;
-        const p11 = src[(y1 * W + x1) * 4 + ch]!;
-        c[ch] = ((p00 * (1 - tx) + p01 * tx) * (1 - ty) + (p10 * (1 - tx) + p11 * tx) * ty) * k;
+      const tx0 = 1 - tx;
+      const ty0 = 1 - ty;
+      const row0 = y0 * W;
+      const row1 = y1 * W;
+      const i00 = (row0 + x0) * 4;
+      const i01 = (row0 + x1) * 4;
+      const i10 = (row1 + x0) * 4;
+      const i11 = (row1 + x1) * 4;
+      const r = ((src[i00]! * tx0 + src[i01]! * tx) * ty0 + (src[i10]! * tx0 + src[i11]! * tx) * ty) * k;
+      const gg = ((src[i00 + 1]! * tx0 + src[i01 + 1]! * tx) * ty0 + (src[i10 + 1]! * tx0 + src[i11 + 1]! * tx) * ty) * k;
+      const b = ((src[i00 + 2]! * tx0 + src[i01 + 2]! * tx) * ty0 + (src[i10 + 2]! * tx0 + src[i11 + 2]! * tx) * ty) * k;
+      let ro = r;
+      let go = gg;
+      let bo = b;
+      if (!neutral) {
+        layer2PixelOut(r, gg, b, u, tables, sxn, syn, pixel);
+        ro = pixel[0];
+        go = pixel[1];
+        bo = pixel[2];
       }
-      const [r, gg, b] = layer2Pixel(c, u, tables, s.x, s.y);
-      const o = (y * out.width + x) * 4;
-      res[o] = Math.round(r * 65535);
-      res[o + 1] = Math.round(gg * 65535);
-      res[o + 2] = Math.round(b * 65535);
+      const o = (outRow + x) * 4;
+      res[o] = Math.round(ro * 65535);
+      res[o + 1] = Math.round(go * 65535);
+      res[o + 2] = Math.round(bo * 65535);
       res[o + 3] = 65535;
     }
   }

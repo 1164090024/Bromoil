@@ -11,7 +11,7 @@ import { tz } from '../../i18n';
 import { noteError } from './errors';
 import { sendMasksForSession } from './masks';
 import { REDECODE_DELAY_MS, runtime } from './runtime';
-import { requestPrint } from './scheduler';
+import { cancelActiveRender, requestPrint } from './scheduler';
 import { get, set } from './store';
 
 /** Whether this host can re-decode (it lists `redecode` in `hello.methods`). */
@@ -21,8 +21,12 @@ export function hostRedecodes(methods: readonly string[] | undefined): boolean {
 
 export function scheduleRedecode() {
   if (runtime.decodeTimer) clearTimeout(runtime.decodeTimer);
-  // Whatever full render was coming would show the old decode.
-  if (runtime.fullTimer) clearTimeout(runtime.fullTimer);
+  // Whatever full render was coming or already running would show the old decode.
+  if (runtime.fullTimer) {
+    clearTimeout(runtime.fullTimer);
+    runtime.fullTimer = null;
+  }
+  cancelActiveRender('full');
   runtime.wantedGen++;
   runtime.decodeTimer = setTimeout(() => void redecodeNow(), REDECODE_DELAY_MS);
 }

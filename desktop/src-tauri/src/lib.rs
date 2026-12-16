@@ -20,6 +20,7 @@ use host::HostManager;
 struct AppState {
     host: Arc<HostManager>,
     sidecars: files::SidecarStore,
+    thumbs: files::ThumbCache,
     catalog: catalog::CatalogState,
     /// Paths from the command line (open-with) not yet taken by the webview.
     launch_paths: Mutex<Vec<String>>,
@@ -228,6 +229,21 @@ fn sidecar_remove(state: State<'_, AppState>, image: String) -> Result<(), Strin
     state.sidecars.remove(&PathBuf::from(image))
 }
 
+#[tauri::command]
+fn thumb_cache_read(state: State<'_, AppState>, path: String) -> tauri::ipc::Response {
+    let bytes = state.thumbs.load(&PathBuf::from(path)).unwrap_or_default();
+    tauri::ipc::Response::new(bytes)
+}
+
+#[tauri::command]
+fn thumb_cache_write(state: State<'_, AppState>, path: String, data_b64: String) -> Result<(), String> {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(data_b64.as_bytes())
+        .map_err(|e| format!("thumbnail cache: {e}"))?;
+    state.thumbs.store(&PathBuf::from(path), &bytes).map(|_| ())
+}
+
 /// Small JSON documents the app keeps beside its sidecars (export recipes, a
 /// folder's order). `name` is a bare file name inside `<app data>/<area>/`.
 #[tauri::command]
@@ -331,7 +347,9 @@ pub fn run() {
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .setup(|app| {
             let handle = app.handle().clone();
-            let sidecar_dir = app.path().app_data_dir()?.join("Sidecars");
+            let app_data = app.path().app_data_dir()?;
+            let sidecar_dir = app_data.join("Sidecars");
+            let thumb_dir = app_data.join("Cache").join("Thumbs");
             let host = HostManager::new(handle.clone());
             let argv: Vec<String> = std::env::args().collect();
             let catalog = Arc::new(catalog::Catalog::open(app.handle()).expect("the catalog cannot be opened"));
@@ -339,6 +357,7 @@ pub fn run() {
             app.manage(AppState {
                 host: Arc::clone(&host),
                 sidecars: files::SidecarStore { dir: sidecar_dir },
+                thumbs: files::ThumbCache { dir: thumb_dir },
                 catalog,
                 launch_paths: Mutex::new(file_args(&argv)),
             });
@@ -384,6 +403,8 @@ pub fn run() {
             sidecar_save,
             sidecar_path,
             sidecar_remove,
+            thumb_cache_read,
+            thumb_cache_write,
             store_read,
             store_write,
             take_launch_paths,

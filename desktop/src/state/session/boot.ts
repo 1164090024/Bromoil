@@ -9,6 +9,7 @@ import { featureGate } from '@shared/params';
 import { loadCatalog } from '@shared/stocks';
 import { host } from '../../host/client';
 import { tz } from '../../i18n';
+import { noteHostProgress } from './progress';
 import { platform } from '../../platform';
 import { settingsStore } from '../settings';
 import { develop, openPaths } from './library';
@@ -52,14 +53,31 @@ function takeHostState(st: HostState) {
       }
     }
   } else if (st.phase === 'restarting' || st.phase === 'failed') {
-    set({ engineSession: null, status: st.phase === 'failed' ? st.reason : tz('Restarting the engine…', '正在重启引擎…') });
+    set({ engineSession: null, renderProgress: null, status: st.phase === 'failed' ? st.reason : tz('Restarting the engine…', '正在重启引擎…') });
     runtime.sentParams = null;
+    runtime.sentDecode = null;
+    runtime.sentPreviewEdge = null;
+    runtime.lastRequestAt = 0;
+    runtime.editTimes = [];
+    runtime.inFlight = null;
+    runtime.wantedGen++;
+    if (runtime.fullTimer) {
+      clearTimeout(runtime.fullTimer);
+      runtime.fullTimer = null;
+    }
   }
 }
 
 export async function boot() {
   host().onState(takeHostState);
-  void loadCatalog().then((catalog) => set({ catalog }));
+  // Engine node-boundary progress arrives as host events for the render's
+  // `progress_id`; the scheduler starts/clears the visible state.
+  host().onEvent((e) => {
+    if (e && e.event === 'progress') noteHostProgress(e);
+  });
+  // The catalogue tells slides from negatives (`positive` -> direct scan);
+  // load it before any frame can open so the first wire already knows.
+  set({ catalog: await loadCatalog() });
   // `listen()` inside onState is asynchronous: the host can reach ready before
   // the subscription is live, and the snapshot taken here can still say
   // starting. Poll until it leaves starting, so a fast engine does not leave

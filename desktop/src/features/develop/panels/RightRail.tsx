@@ -245,7 +245,6 @@ function CameraSection() {
         <span className="row-label">{tz('Picker', '吸管')}</span>
         <Button
           variant={picking ? 'primary' : 'secondary'}
-          style={{ height: 22, padding: '0 10px', display: 'inline-flex', alignItems: 'center', gap: 6 }}
           disabled={!!wb.reason || !selection}
           onClick={() => setPickingWB(!picking)}
           title={tz('Click a neutral area of the photograph', '点击照片中的中性区域')}
@@ -442,7 +441,7 @@ function CurveSection() {
     >
       <div className="row" style={{ gap: 4 }}>
         {CURVE_CHANNELS.map((c) => (
-          <Button key={c} variant={c === ch ? 'primary' : 'secondary'} style={{ height: 18, padding: '0 8px', fontSize: 'var(--fs-small)' }} onClick={() => setCh(c)}>
+          <Button key={c} variant={c === ch ? 'primary' : 'secondary'} className="compact" onClick={() => setCh(c)}>
             {CHANNEL_LABEL[c]()}
           </Button>
         ))}
@@ -473,7 +472,7 @@ function ColorBalanceSection() {
     >
       <div className="row" style={{ gap: 4 }}>
         {ZONES.map((zz) => (
-          <Button key={zz.key} variant={zz.key === zone ? 'primary' : 'secondary'} style={{ height: 18, padding: '0 8px', fontSize: 'var(--fs-small)' }} onClick={() => setZone(zz.key)}>
+          <Button key={zz.key} variant={zz.key === zone ? 'primary' : 'secondary'} className="compact" onClick={() => setZone(zz.key)}>
             {zz.label()}
           </Button>
         ))}

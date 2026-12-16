@@ -8,7 +8,7 @@
 // characters, arrows and delete to a focused editable element. Ctrl/Alt
 // combinations and Return/Enter/Esc/Tab are not typing keys.
 
-import { setGeometry, setModule, selectRelative, setOriginal, setPickingWB, setTool, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages, rateSelection, flagSelection } from '../state/session';
+import { setGeometry, setModule, selectRelative, setOriginal, setPickingWB, setStraightenLine, setTool, toggleAdjustments, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages, rateSelection, flagSelection } from '../state/session';
 import { turned } from '@shared/geometry';
 import { openDialog, openExport, restartHost } from './actions';
 import { settingsStore } from '../state/settings';
@@ -69,15 +69,14 @@ export function shortcutTable(): Record<string, Action> {
       s.set('rightCollapsed', c);
     },
     'ctrl+shift+f': () => settingsStore.getState().set('filmstripCollapsed', !settingsStore.getState().filmstripCollapsed),
-    'ctrl+shift+b': () => {
-      const s = sessionStore.getState();
-      sessionStore.setState({ sidecar: { ...s.sidecar, adjustments: { ...s.sidecar.adjustments, enabled: !s.sidecar.adjustments.enabled } } });
-    },
+    'ctrl+shift+b': toggleAdjustments,
     'ctrl+alt+[': geo((g) => turned(g, -1)),
     'ctrl+alt+]': geo((g) => turned(g, 1)),
     'ctrl+alt+r': () => void restartHost(),
     'ctrl+,': () => setPages({ settingsOpen: true }),
     f11: () => void platform().toggleFullscreen(),
+    f1: () => setPages({ shortcutsOpen: true }),
+    '?': () => setPages({ shortcutsOpen: true }),
     // Capture One's single keys.
     v: () => setTool('select'),
     h: () => setTool('hand'),
@@ -105,6 +104,8 @@ export function shortcutTable(): Record<string, Action> {
       if (s.exportOpen && !s.batchExporting) setPages({ exportOpen: false });
       else if (s.settingsOpen) setPages({ settingsOpen: false });
       else if (s.aboutOpen) setPages({ aboutOpen: false });
+      else if (s.shortcutsOpen) setPages({ shortcutsOpen: false });
+      else if (s.straightenLine) setStraightenLine(false);
       else if (s.tool === 'crop') setTool('select');
       else if (s.pickingWB) setPickingWB(false);
       else setOriginal(false);
@@ -113,6 +114,9 @@ export function shortcutTable(): Record<string, Action> {
 }
 
 export function chord(e: KeyLike): string {
+  // Some keyboard layouts report the unshifted character even with Shift held
+  // (`Shift+/` arrives as `/` + shiftKey): name the shortcut it types.
+  if (e.shiftKey && !(e.ctrlKey || e.metaKey || e.altKey) && e.key === '/') return '?';
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase();
   return (e.ctrlKey || e.metaKey ? 'ctrl+' : '') + (e.altKey ? 'alt+' : '') + (e.shiftKey && k.length > 1 ? 'shift+' : e.shiftKey && /[a-z]/.test(k) ? 'shift+' : '') + k;
 }
@@ -126,7 +130,7 @@ export function installKeys(menuOwns: Set<string> = new Set()): () => void {
     // Pages over the editor take only their own keys (and Escape).
     const s = sessionStore.getState();
     const c = chord(e);
-    if ((s.exportOpen || s.settingsOpen || s.aboutOpen) && c !== 'escape' && !c.startsWith('ctrl+')) return;
+    if ((s.exportOpen || s.settingsOpen || s.aboutOpen || s.shortcutsOpen) && c !== 'escape' && !c.startsWith('ctrl+')) return;
     const a = table[c];
     if (a) {
       e.preventDefault();

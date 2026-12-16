@@ -24,3 +24,7 @@ desktop/release/
 desktop/src-tauri/tauri.bundle.json
 desktop/test-results/
 desktop/playwright-report/
+
+# python bytecode
+__pycache__/
+*.pyc

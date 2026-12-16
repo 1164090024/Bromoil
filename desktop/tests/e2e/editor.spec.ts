@@ -2,9 +2,24 @@
 
 import { expect, test, type Page } from '@playwright/test';
 
-async function openRoll(page: Page) {
-  await page.goto('/?open=');
-  await expect(page.getByTestId('tier-badge')).toHaveText('full', { timeout: 20_000 });
+async function openRoll(page: Page, query = '') {
+  await page.goto('/?open=' + query);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const w = window as unknown as {
+            __spk: {
+              sessionStore: { getState(): { selection: string | null; engineSession: string | null; nativeSize: unknown; developing: boolean } };
+              frameImages: { print: unknown };
+            };
+          };
+          const s = w.__spk.sessionStore.getState();
+          return !!s.selection && !!s.engineSession && !!s.nativeSize && !s.developing && !!w.__spk.frameImages.print;
+        }),
+      { timeout: 20_000 },
+    )
+    .toBe(true);
 }
 
 const state = (page: Page, expr: string) =>
@@ -12,6 +27,15 @@ const state = (page: Page, expr: string) =>
     const s = (window as unknown as { __spk: { sessionStore: { getState(): unknown } } }).__spk.sessionStore.getState();
     return new Function('s', `return ${e}`)(s);
   }, expr);
+
+test('a new photograph opens as the original, with no filter applied', async ({ page }) => {
+  await openRoll(page);
+  await expect(page.getByTestId('histogram')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('tier-badge')).toHaveCount(0);
+  await expect(page.getByTestId('unfiltered-hint')).toBeVisible();
+  await expect(page.locator('[data-testid="film-list"] [aria-selected="true"]')).toHaveCount(0);
+  expect(await state(page, 's.sidecar.state')).toBe('unprocessed');
+});
 
 test('the window: two rails, the bar, the canvas, the filmstrip', async ({ page }) => {
   await openRoll(page);
@@ -53,6 +77,16 @@ test('a quarter turn swaps the output size readout', async ({ page }) => {
   const after = await page.getByTestId('crop-size').textContent();
   const [w, h] = before!.split(' · ')[0]!.split(' × ');
   expect(after!.startsWith(`${h} × ${w}`)).toBe(true);
+});
+
+test('a slow film change shows the progress indicator, then clears it', async ({ page }) => {
+  await openRoll(page, '&renderDelay=280');
+  await page.locator('[data-stock="kodak_gold_200"]').click();
+  const progress = page.getByTestId('render-progress');
+  await expect(progress).toBeVisible();
+  await expect(progress).toContainText('Loading film filter');
+  await expect(progress).toContainText('Kodak Gold 200');
+  await expect(progress).toBeHidden({ timeout: 30_000 });
 });
 
 test('the language switch renames the rails', async ({ page }) => {
@@ -119,4 +153,58 @@ test('the export page names the file and holds the frame while it runs', async (
   await page.getByTestId('export-run').click();
   await expect.poll(() => state(page, 's.batchExporting')).toBe(false);
   await expect(page.getByTestId('export-page')).toContainText('DSC_0001');
+});
+
+test('shortcuts dialog opens from ? and F1, and Escape closes it', async ({ page }) => {
+  await openRoll(page);
+  await page.keyboard.press('Shift+/');
+  await expect(page.getByTestId('shortcuts')).toBeVisible();
+  await expect(page.getByTestId('shortcuts')).toContainText('Keyboard Shortcuts');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('shortcuts')).toHaveCount(0);
+  await page.keyboard.press('F1');
+  await expect(page.getByTestId('shortcuts')).toBeVisible();
+  await page.getByTestId('shortcuts').getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByTestId('shortcuts')).toHaveCount(0);
+});
+
+test('bypass adjustments is a labelled, undoable edit', async ({ page }) => {
+  await openRoll(page);
+  await page.keyboard.press('Control+Shift+B');
+  expect(await state(page, 's.sidecar.adjustments.enabled')).toBe(false);
+  expect(await state(page, 's.history[s.historyIndex].label')).toBe('Bypass Adjustments');
+  await page.keyboard.press('Control+z');
+  expect(await state(page, 's.sidecar.adjustments.enabled')).toBe(true);
+});
+
+test('a slide film is direct-scanned, and returning to a negative prints again', async ({ page }) => {
+  await openRoll(page);
+  await page.locator('[data-stock="kodak_ektachrome_100"]').click();
+  expect(await state(page, 's.sidecar.params.filmStock')).toBe('kodak_ektachrome_100');
+  expect(await state(page, 's.sidecar.params.scanFilm')).toBe(true);
+  expect(await state(page, 's.sidecar.params.digitalIntermediate')).toBe(false);
+  await expect(page.locator('[data-testid="paper-list"] [data-stock="__positive"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('tier-badge')).toHaveText('full', { timeout: 20_000 });
+
+  await page.locator('[data-stock="kodak_portra_400"]').click();
+  expect(await state(page, 's.sidecar.params.scanFilm')).toBe(false);
+});
+
+test('straighten by line levels the crop from a drawn line', async ({ page }) => {
+  await openRoll(page);
+  await page.getByRole('tab', { name: 'Scene' }).click();
+  await page.getByTestId('straighten-line').click();
+  expect(await state(page, 's.straightenLine')).toBe(true);
+  expect(await state(page, 's.tool')).toBe('crop');
+  const box = await page.getByTestId('canvas').boundingBox();
+  expect(box).not.toBeNull();
+  const x0 = box!.x + box!.width * 0.3;
+  const y0 = box!.y + box!.height * 0.45;
+  await page.mouse.move(x0, y0);
+  await page.mouse.down();
+  await page.mouse.move(x0 + box!.width * 0.35, y0 + box!.height * 0.12, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(() => state(page, 's.sidecar.geometry.angle')).not.toBe(0);
+  expect(await state(page, 's.straightenLine')).toBe(false);
+  expect(await state(page, 's.history[s.historyIndex].label')).toBe('Straighten');
 });

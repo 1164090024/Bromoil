@@ -5,6 +5,7 @@
 
 import { clamp } from '@shared/params';
 import { settingsStore } from '../settings';
+import { noteViewportChanged } from './scheduler';
 import { get, set } from './store';
 import type { Module, SessionState, Tool, ViewState } from './types';
 
@@ -28,7 +29,10 @@ export function zoomStep(dir: 1 | -1, fitZoom: number) {
 export let currentFitZoom = 1;
 export function noteCanvasPx(width: number, height: number) {
   const c = get().canvasPx;
-  if (c.width !== width || c.height !== height) set({ canvasPx: { width, height } });
+  if (c.width !== width || c.height !== height) {
+    set({ canvasPx: { width, height } });
+    noteViewportChanged();
+  }
 }
 export function noteFitZoom(z: number) {
   currentFitZoom = z;
@@ -36,7 +40,10 @@ export function noteFitZoom(z: number) {
 }
 
 export function setTool(tool: Tool) {
-  set({ tool });
+  set({ tool, straightenLine: tool === 'crop' ? get().straightenLine : false });
+}
+export function setStraightenLine(on: boolean) {
+  set({ tool: 'crop', straightenLine: on });
 }
 export function setOriginal(on: boolean) {
   set({ showingOriginal: on });
@@ -58,7 +65,9 @@ export function setCursorPixel(p: { r: number; g: number; b: number } | null) {
   set({ cursorPixel: p });
 }
 
-export function setPages(p: Partial<Pick<SessionState, 'exportOpen' | 'settingsOpen' | 'aboutOpen' | 'batchExporting' | 'clipboardGroups'>>) {
+export function setPages(
+  p: Partial<Pick<SessionState, 'exportOpen' | 'settingsOpen' | 'aboutOpen' | 'shortcutsOpen' | 'batchExporting' | 'clipboardGroups'>>,
+) {
   set(p);
 }
 export function setStatus(status: string) {

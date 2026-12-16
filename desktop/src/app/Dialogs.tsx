@@ -8,7 +8,7 @@ import { Button, Dialog, TabStrip } from '../design/primitives';
 import { t, tz } from '../i18n';
 import { host, type GpuDevice } from '../host/client';
 import { platform, type AppPaths } from '../platform';
-import { recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
+import { previewEdge, recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
 import { INTERFACE_SCALE_OPTIONS, PREVIEW_EDGES, settingsStore, useSettings, SETTINGS_DEFAULT, type InterfaceScale } from '../state/settings';
 import { useUiScale } from '../state/uiScale';
 import { featureGate } from '@shared/params';
@@ -20,6 +20,7 @@ export function SettingsDialog() {
   const scale = useUiScale();
   const hello = useSession((s) => s.hello);
   const hostState = useSession((s) => s.hostState);
+  const perf = useSession((s) => s.renderPerf);
   const gate = useSessionGate();
   const [paths, setPaths] = useState<AppPaths | null>(null);
   const [diag, setDiag] = useState<string>('');
@@ -140,10 +141,10 @@ export function SettingsDialog() {
                 value={st.previewLongEdge}
                 options={PREVIEW_EDGES.map((e) => ({ value: e, label: `${e} px` }))}
                 onChange={(v) => {
+                  const before = previewEdge();
                   set('previewLongEdge', v);
-                  // The live tier's size is a session parameter: send it, render.
-                  const sid = sessionStore.getState().engineSession;
-                  if (sid) void host().setParams(sid, { preview_long_edge: v }).then(() => requestPrint());
+                  // Request only when the effective (viewport-capped) edge moved.
+                  if (previewEdge() !== before) void requestPrint();
                 }}
               />
               <div className="caption">
@@ -195,6 +196,22 @@ export function SettingsDialog() {
                 GPU: {hello?.backend?.device_name ?? '—'} ({hello?.backend?.api ?? '—'}) · {tz('Render core', '渲染核心')}: {String(hello?.capabilities?.backend?.render_core ?? '—')}
                 <br />
                 {tz('Not available here', '此处不可用')}: {(hello?.capabilities?.backend?.unsupported_features as string[] | undefined)?.join(', ') || '—'}
+              </div>
+            </div>
+            <div className="settings-group">
+              <h3>{tz('Render timing', '渲染耗时')}</h3>
+              <div className="caption num" data-testid="render-perf">
+                {perf.last ? (
+                  <>
+                    {tz('Last', '最近')}: {perf.last.kind} {perf.last.width}×{perf.last.height} · {Math.round(perf.last.totalMs)} ms
+                    <br />
+                    {tz('Engine / host / transform / IPC', '引擎 / 主机 / 变换 / 传输')}: {Math.round(perf.last.engineMs)} / {Math.round(perf.last.renderMs)} / {Math.round(perf.last.transformMs)} / {Math.round(Math.max(0, perf.last.totalMs - perf.last.renderMs - perf.last.transformMs))} ms
+                    <br />
+                    {tz('Live avg / max', '预览 平均 / 最大')}: {Math.round(perf.liveRenders ? perf.liveTotalMs / perf.liveRenders : 0)} / {Math.round(perf.liveMaxMs)} ms · {tz('Full avg / max', '全尺寸 平均 / 最大')}: {Math.round(perf.fullRenders ? perf.fullTotalMs / perf.fullRenders : 0)} / {Math.round(perf.fullMaxMs)} ms · {tz('Cancelled', '已取消')}: {perf.cancelled} · {tz('Cache hits', '缓存命中')}: {perf.cacheHits}
+                  </>
+                ) : (
+                  tz('No render yet.', '尚无渲染。')
+                )}
               </div>
             </div>
             <div className="settings-group">
