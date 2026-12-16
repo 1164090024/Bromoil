@@ -10,7 +10,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { clamp } from '@shared/params';
 import { IconButton, Menu } from '../design/primitives';
-import { Collapse } from '../motion/primitives';
+import { Collapse, SelectionGroup, SelectionIndicator } from '../motion/primitives';
 import { settingsStore, useSettings } from '../state/settings';
 import { beginGesture, endGesture, noteEdit } from '../state/session';
 import { Disclosure, Ellipsis, Reset } from './icons';
@@ -301,18 +301,28 @@ export const parseSigned = (s: string) => {
 // ---------------------------------------------------------------- ToggleRow
 
 export function ToggleRow(p: { label: string; sublabel?: string; on: boolean; onChange: (v: boolean) => void; disabled?: boolean; reason?: string; testId?: string }) {
+  const toggle = () => {
+    if (p.disabled) return;
+    noteEdit(p.label);
+    p.onChange(!p.on);
+  };
   return (
     <div
       className={'row toggle-row' + (p.disabled ? ' disabled' : '')}
       title={p.disabled ? p.reason : undefined}
-      onClick={() => {
-        if (p.disabled) return;
-        noteEdit(p.label);
-        p.onChange(!p.on);
+      onClick={toggle}
+      onKeyDown={(e) => {
+        if (e.key === ' ' || e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          toggle();
+        }
       }}
       role="switch"
       aria-checked={p.on}
       aria-label={p.label}
+      aria-disabled={p.disabled || undefined}
+      tabIndex={p.disabled ? -1 : 0}
       data-testid={p.testId}
     >
       <span className="row-label">
@@ -450,22 +460,28 @@ export function NumberField(p: { value: number; decimals: number; onCommit: (v: 
 
 export function SegmentedSwitch<T extends string>(p: { options: { value: T; label: string; marked?: boolean; markHelp?: string }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="segmented" role="tablist">
-      {p.options.map((o) => (
-        <button
-          key={o.value}
-          className={o.value === p.value ? 'on' : ''}
-          role="tab"
-          aria-selected={o.value === p.value}
-          onClick={() => {
-            noteEdit(o.label);
-            p.onChange(o.value);
-          }}
-        >
-          {o.label}
-          {o.marked && <span className="mark" title={o.markHelp} />}
-        </button>
-      ))}
-    </div>
+    <SelectionGroup>
+      <div className="segmented" role="tablist">
+        {p.options.map((o) => {
+          const active = o.value === p.value;
+          return (
+            <button
+              key={o.value}
+              className={'motion-indicator-host' + (active ? ' on' : '')}
+              role="tab"
+              aria-selected={active}
+              onClick={() => {
+                noteEdit(o.label);
+                p.onChange(o.value);
+              }}
+            >
+              <SelectionIndicator active={active} className="motion-indicator" />
+              {o.label}
+              {o.marked && <span className="mark" title={o.markHelp} />}
+            </button>
+          );
+        })}
+      </div>
+    </SelectionGroup>
   );
 }

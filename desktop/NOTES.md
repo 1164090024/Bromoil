@@ -3,6 +3,15 @@
 Running log for whoever picks this up next (a restarted worker or a human).
 Newest state first in each list. Read with `git log --oneline -20 -- desktop`.
 
+## Status (2026-12-16, Safelight completion and design review)
+
+- **Contrast and readability:** `--rule` `#2f3a44`, `--rule-strong`/`--control-border` `#5a6a77` (≥3:1 on card/field), hover fills use a stronger `--pill-hover` (`#2c3945`), and inset `--field` is darker than `--card`. `tokens.test.ts` locks these ratios.
+- **Targets and keyboard:** interactive hit areas are ≥32×32 design px (transparent `::before` where the glyph must stay 20–28 px), `ToggleRow` is tabbable and flips on Space/Enter with disabled semantics.
+- **Visual grammar:** rest-state slider fills are neutral (`--secondary-text`) and turn amber only on drag/focus-within; `action-pill` (Original) is now a rounded rectangle and active is tint-based; radii are capped (`--radius-*` + new `--radius-xs`); `--space-*` tokens are used instead of ad-hoc `calc()`; uppercase tracking is `html:lang(en)`-scoped or removed.
+- **Token hygiene:** shadows, scrims, text shadows and semantic gradients are tokens (`--shadow-*`, `--scrim-*`, `--grad-*`); `Canvas.tsx` surround matches `--ground` `#06080a`; Filmstrip crop scrim mirrors the new `--card`; removed `--selection`, `--on-selection`, `--export-chip`, `--fs-readout-lg` and the five legacy `--fs-*` aliases (`--fs-display` drives the Library empty title; the export count is a mono pill).
+- **Motion:** collapse/rails/filmstrip use the discretised smooth spring with shorter exits, `SegmentedSwitch` shares the `SelectionIndicator`, module view rises 8 px, tooltips fade in/out.
+- **Docs/tests:** `docs/DESIGN-SAFELIGHT.md` updated (phase 5 done, honest verification status); new `styles/tokens.test.ts` and `controls/controls.keyboard.test.tsx`; e2e covers gutters, frame numbers, slider instrument (neutral→amber, zero flash) and the working lamp; `vitest.config.ts` uses automatic JSX. Library, Develop, Export, Settings and Shortcuts screenshots reviewed at 1920×1080, 3840×2160@100 % and @150 % (no page overflow); manual 130–200 % scales and a real-photo Library grid remain.
+
 ## Status (2026-12-15, optimisation and stability pass)
 
 - **Render supersession:** live/full renders carry a host `progress_id`; edits cancel an in-flight full render, frame switches and decode schedules cancel the active one, and `cancelled` responses are quiet. A new session's live render no longer waits behind the previous session's full render.

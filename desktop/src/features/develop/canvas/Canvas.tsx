@@ -55,8 +55,8 @@ import { useSettings, type CropGrid } from '../../../state/settings';
 import { useUiScale } from '../../../state/uiScale';
 import { useI18n } from '../../../i18n';
 
-// Matches --ground (#050506): the space around the print in the Linear palette.
-const SURROUND = 0x05 / 255;
+// Matches --ground (#06080a): the space around the print in the Safelight palette.
+const SURROUND = 0x07 / 255;
 
 export interface Layout {
   viewport: { width: number; height: number };

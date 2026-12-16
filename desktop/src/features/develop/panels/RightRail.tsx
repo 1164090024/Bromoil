@@ -224,7 +224,7 @@ function CameraSection() {
         onChange={(v) => setDecode((d) => withTemperature(d, wb.asShot, v))}
         disabled={!!wb.reason}
         reason={wb.reason ?? undefined}
-        gradient="linear-gradient(90deg,#005982,#8FA83C,#FFF100)"
+        gradient="var(--grad-wb-temperature)"
         testId="wb-temperature"
       />
       <ScrubSlider
@@ -238,7 +238,7 @@ function CameraSection() {
         onChange={(v) => setDecode((d) => withTint(d, wb.asShot, v))}
         disabled={!!wb.reason}
         reason={wb.reason ?? undefined}
-        gradient="linear-gradient(90deg,#00A93A,#8AA45E,#E4007F)"
+        gradient="var(--grad-wb-tint)"
         testId="wb-tint"
       />
       <div className="row">
@@ -391,8 +391,8 @@ function WhiteBalanceSection() {
   const a = useSession((s) => s.sidecar.adjustments);
   return (
     <Section id="wb2" title={t('sectionWhiteBalance')} trailing={t('statusRightRailWBScope')} onReset={() => setAdjustments((q) => ({ ...q, temperature: 0, tint: 0 }))} resetHelp={t('helpReset')}>
-      <ScrubSlider label={t('cameraTemperature')} value={a.temperature} range={[-100, 100]} snap={5} format={signed(0)} gradient="linear-gradient(90deg,#5d7de8,#bbb,#e8c04e)" onChange={(v) => setAdjustments((q) => ({ ...q, temperature: v }))} />
-      <ScrubSlider label={t('cameraTint')} value={a.tint} range={[-100, 100]} snap={5} format={signed(0)} gradient="linear-gradient(90deg,#62c462,#bbb,#d05bd0)" onChange={(v) => setAdjustments((q) => ({ ...q, tint: v }))} />
+      <ScrubSlider label={t('cameraTemperature')} value={a.temperature} range={[-100, 100]} snap={5} format={signed(0)} gradient="var(--grad-camera-temperature)" onChange={(v) => setAdjustments((q) => ({ ...q, temperature: v }))} />
+      <ScrubSlider label={t('cameraTint')} value={a.tint} range={[-100, 100]} snap={5} format={signed(0)} gradient="var(--grad-camera-tint)" onChange={(v) => setAdjustments((q) => ({ ...q, tint: v }))} />
     </Section>
   );
 }
@@ -478,7 +478,7 @@ function ColorBalanceSection() {
         ))}
       </div>
       <HueWheel zone={z} onChange={setZ} />
-      <ScrubSlider label={tz('Hue', '色相')} value={z.hue} range={[0, 360]} snap={15} format={(v) => v.toFixed(0) + '°'} gradient="linear-gradient(90deg,#e8524e,#e8c04e,#62c462,#4ec0e8,#5d7de8,#d05bd0,#e8524e)" onChange={(v) => setZ({ hue: v })} />
+      <ScrubSlider label={tz('Hue', '色相')} value={z.hue} range={[0, 360]} snap={15} format={(v) => v.toFixed(0) + '°'} gradient="var(--grad-hue)" onChange={(v) => setZ({ hue: v })} />
       <ScrubSlider label={t('exposureSaturation')} value={z.saturation} range={[0, 1]} snap={0.05} onChange={(v) => setZ({ saturation: v })} />
       <ScrubSlider label={tz('Luminance', '亮度')} value={z.luminance} range={[-1, 1]} snap={0.05} format={signed(2)} onChange={(v) => setZ({ luminance: v })} />
     </Section>

@@ -46,6 +46,47 @@ test('the window: two rails, the bar, the canvas, the filmstrip', async ({ page 
   await expect(page.getByTestId('navigator').locator('canvas')).toBeVisible();
 });
 
+test('the Safelight shell: gutters, frame numbers and the slider instrument', async ({ page }) => {
+  await openRoll(page);
+
+  // Floating cards sit on the ground plane with one gutter all around.
+  const geometry = await page.evaluate(() => {
+    const win = document.querySelector('.window')!;
+    const winRect = win.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(win).paddingTop);
+    const top = document.querySelector('.topbar')!.getBoundingClientRect();
+    const status = document.querySelector('.status-bar')!.getBoundingClientRect();
+    return { pad, topInset: top.top - winRect.top, bottomInset: winRect.bottom - status.bottom };
+  });
+  expect(geometry.pad).toBeGreaterThan(6);
+  expect(Math.abs(geometry.topInset - geometry.pad)).toBeLessThan(0.6);
+  expect(Math.abs(geometry.bottomInset - geometry.pad)).toBeLessThan(0.6);
+
+  // Contact-sheet frame numbers follow the roll order.
+  await expect(page.locator('.thumb .thumb-index')).toHaveCount(8);
+  expect(await page.locator('.thumb .thumb-index').first().textContent()).toBe('01');
+
+  // The signature slider: nine ticks, neutral fill at rest, amber while moving.
+  const slider = page.getByRole('slider', { name: 'Film Exposure' });
+  await expect(slider.locator('.tick')).toHaveCount(9);
+  const restFill = await slider.locator('.fill').evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(restFill).toBe('rgb(195, 202, 209)');
+  const box = await slider.boundingBox();
+  expect(box).not.toBeNull();
+  await page.mouse.move(box!.x + box!.width * 0.5, box!.y + box!.height * 0.5);
+  await page.mouse.down();
+  await expect(page.locator('.scrub-row.dragging')).toHaveCount(1);
+  await expect
+    .poll(() => slider.locator('.fill').evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe('rgb(255, 138, 61)');
+  await page.mouse.up();
+  await expect(page.locator('.scrub-row.dragging')).toHaveCount(0);
+
+  // Double-click resets to zero and flashes the zero tick once.
+  await slider.dblclick();
+  await expect(slider.locator('.zero.flash')).toHaveCount(1);
+});
+
 test('a film edit reaches the sidecar and the engine', async ({ page }) => {
   await openRoll(page);
   await page.locator('[data-stock="kodak_gold_200"]').click();
@@ -86,7 +127,10 @@ test('a slow film change shows the progress indicator, then clears it', async ({
   await expect(progress).toBeVisible();
   await expect(progress).toContainText('Loading film filter');
   await expect(progress).toContainText('Kodak Gold 200');
+  // The working lamp breathes beside the engine line while the render runs.
+  await expect(page.locator('.status-bar .working-lamp')).toBeVisible();
   await expect(progress).toBeHidden({ timeout: 30_000 });
+  await expect(page.locator('.status-bar .working-lamp')).toHaveCount(0);
 });
 
 test('the language switch renames the rails', async ({ page }) => {

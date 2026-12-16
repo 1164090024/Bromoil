@@ -127,8 +127,9 @@ export function Thumb({ path, geometry, height = CELL_H }: { path: string; geome
     if (plan.cropPolygon) {
       // Darken outside the crop: whole cell minus the crop polygon.
       ctx.setTransform(1, 0, 0, 1, 0, 0);
-      // Mirrors --card (#0f1317): a 2D canvas cannot read a CSS token directly.
-      ctx.fillStyle = 'rgba(15,19,23,0.82)';
+      // Mirrors --card (#12171d) at --scrim-floating opacity: a 2D canvas
+      // cannot read a CSS token directly.
+      ctx.fillStyle = 'rgba(18,23,29,0.82)';
       ctx.beginPath();
       ctx.rect(0, 0, plan.width, plan.height);
       const pts = plan.cropPolygon;

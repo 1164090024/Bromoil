@@ -8,20 +8,23 @@
   color-scheme: dark;
   --ui-scale: 1.15;
 
-  /* Surfaces: cool graphite cards on a near-black ground. */
-  --ground: #07090b;
-  --card: #0f1317;
-  --well: #14191e;
-  --pill: #1a2026;
-  --pill-hover: #222a32;
-  --field: #10151a;
-  --rule: #222a31;
-  --rule-strong: #36424d;
-  --rule-region: #1b232a;
-  --plot: #0a0d10;
-  --plot-grid: #222a31;
-  --plot-mid-grey: #36424d;
-  --navigator-well: #030405;
+  /* Surfaces: cool graphite cards on a near-black ground. Inset wells (field,
+     plot, navigator) sit one step darker than the card that holds them. */
+  --ground: #06080a;
+  --card: #12171d;
+  --well: #181e25;
+  --pill: #1e272f;
+  --pill-hover: #2c3945;
+  --field: #090c10;
+  --rule: #2f3a44;
+  --rule-strong: #5a6a77;
+  /* Interactive boundaries must clear 3:1 against card and field (WCAG 1.4.11). */
+  --control-border: #5a6a77;
+  --rule-region: #1c242c;
+  --plot: #090c0f;
+  --plot-grid: #2a333c;
+  --plot-mid-grey: #5a6a77;
+  --navigator-well: #040506;
 
   /* Ink: warm paper white over graphite. */
   --text: #f3f2ec;
@@ -37,9 +40,6 @@
   --readout: #ffc46b;
   --focus-ring: rgba(255, 138, 61, 0.75);
   --lamp-glow: rgba(255, 138, 61, 0.45);
-  --selection: #ff8a3d;
-  --on-selection: #1a0c04;
-  --export-chip: #1a2026;
   --selection-frame: #f3f2ec;
   --knob: #f3f2ec;
 
@@ -57,12 +57,35 @@
   --danger-border: #5c1f24;
   --disabled-opacity: 0.4;
 
+  /* Overlays: scrims and shadows belong to floating layers and the fader. */
+  --scrim-dialog: rgba(0, 0, 0, 0.55);
+  --scrim-dark: rgba(7, 9, 11, 0.78);
+  --scrim-well: rgba(9, 12, 15, 0.62);
+  --scrim-floating: rgba(11, 15, 19, 0.82);
+  --shadow-menu: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --shadow-dialog: 0 24px 80px rgba(0, 0, 0, 0.65);
+  --shadow-knob: 0 1px 3px rgba(0, 0, 0, 0.55);
+  --text-shadow-soft: 0 0 2px #000;
+  --text-shadow-strong: 0 0 3px #000;
+
+  /* Semantic tracks: the only allowed gradients, never chrome decoration. */
+  --grad-yellow-blue: linear-gradient(90deg, #b8a860, #8a8a8a, #6f7fb0);
+  --grad-magenta-green: linear-gradient(90deg, #b07cae, #8a8a8a, #7ca87c);
+  --grad-wb-temperature: linear-gradient(90deg, #005982, #8fa83c, #fff100);
+  --grad-wb-tint: linear-gradient(90deg, #00a93a, #8aa45e, #e4007f);
+  --grad-camera-temperature: linear-gradient(90deg, #5d7de8, #bbb, #e8c04e);
+  --grad-camera-tint: linear-gradient(90deg, #62c462, #bbb, #d05bd0);
+  --grad-hue: linear-gradient(90deg, #e8524e, #e8c04e, #62c462, #4ec0e8, #5d7de8, #d05bd0, #e8524e);
+
   /* Shape: cards 14, controls 10, chips 8, dialogs 16, capsules only where
      the shape itself is the message (segmented tracks, chips, switches). */
-  --radius-sm: calc(8px * var(--ui-scale));
-  --radius-md: calc(10px * var(--ui-scale));
-  --radius-lg: calc(14px * var(--ui-scale));
-  --radius-xl: calc(16px * var(--ui-scale));
+  /* Radii grow with the interface scale but stop short of looking bulbous
+     on 4K/5K screens. */
+  --radius-xs: min(calc(4px * var(--ui-scale)), 5px);
+  --radius-sm: min(calc(8px * var(--ui-scale)), 10px);
+  --radius-md: min(calc(10px * var(--ui-scale)), 12px);
+  --radius-lg: min(calc(14px * var(--ui-scale)), 16px);
+  --radius-xl: min(calc(16px * var(--ui-scale)), 18px);
   --radius-pill: 999px;
 
   /* Spacing scale. */
@@ -83,7 +106,6 @@
   --fs-caption: calc(11.5px * var(--ui-scale));
   --fs-badge: calc(11px * var(--ui-scale));
   --fs-readout: calc(15px * var(--ui-scale));
-  --fs-readout-lg: calc(20px * var(--ui-scale));
 
   /* Metrics. Widths and filmstrip height are design units (x --ui-scale at
      render time); the rest already carry the scale. */
@@ -109,11 +131,4 @@
     'Noto Sans CJK SC', 'Source Han Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', system-ui, sans-serif;
   --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono', 'Noto Sans Mono', ui-monospace, monospace;
 
-  /* Legacy aliases kept while components migrate to the ramp; remove in the
-     cleanup phase. --fs-small now resolves to the meta size, never 9 px. */
-  --fs-rail-title: var(--fs-section);
-  --fs-left-section: var(--fs-section);
-  --fs-right-section: var(--fs-section);
-  --fs-small: var(--fs-meta);
-  --fs-action: var(--fs-body);
 }

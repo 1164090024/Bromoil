@@ -161,7 +161,7 @@ export function ExportPage() {
         <span className="bar-status">
           {progress ? tz(`${progress.done} of ${progress.total} written`, `已写入 ${progress.done} / ${progress.total}`) : ''}
         </span>
-        <span className="pill-menu" style={{ marginRight: 12 }}>
+        <span className="export-count" style={{ marginRight: 12 }}>
           {tz(`${frames.length} image${frames.length === 1 ? '' : 's'}`, `${frames.length} 张`)}
         </span>
         {batch ? (

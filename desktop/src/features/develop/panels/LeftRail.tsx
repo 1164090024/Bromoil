@@ -497,7 +497,7 @@ function EnlargerSection() {
         range={[-1, 1]}
         snap={0.05}
         format={signed(2)}
-        gradient="linear-gradient(90deg,#b8a860,#8a8a8a,#6f7fb0)"
+        gradient="var(--grad-yellow-blue)"
         onChange={(v) => setParams((q) => ({ ...q, yFilterShift: v }))}
       />
       <ScrubSlider
@@ -507,7 +507,7 @@ function EnlargerSection() {
         range={[-1, 1]}
         snap={0.05}
         format={signed(2)}
-        gradient="linear-gradient(90deg,#b07cae,#8a8a8a,#7ca87c)"
+        gradient="var(--grad-magenta-green)"
         onChange={(v) => setParams((q) => ({ ...q, mFilterShift: v }))}
       />
       <ScrubSlider

@@ -1,15 +1,21 @@
 # Bromoil Design System — Safelight（救灯）
 
-> Status: **implemented** for the 4K interface redesign. The tokens, type
-> ramp, bundled Inter, slider instrument (including the zero-tick flash),
+> Status: **implemented through phase 5** (2026-12-16). The tokens, type ramp,
+> bundled Inter, slider instrument (including the zero-tick flash),
 > floating-card shell with 8 px gutters, contact-sheet filmstrip frame numbers,
-> working lamp, controls, menus, dialogs, Library and Export are in the code.
-> [`DESIGN.md`](../DESIGN.md) is the previous Linear-derived contract and is
-> kept for history.
+> working lamp, controls, menus, dialogs, Library and Export are in the code;
+> legacy type aliases are removed and `tokens.test.ts` guards contrast,
+> token-only colour and spacing use. [`DESIGN.md`](../DESIGN.md) is the previous
+> Linear-derived contract and is kept for history.
 >
 > The source of truth is `desktop/src/styles/tokens.css` plus
-> `desktop/src/motion/tokens.ts`. This document is the reasoning behind those
-> tokens and the rules components must follow.
+> `desktop/src/motion/tokens.ts`; the token tables below mirror them. This
+> document is the reasoning behind those tokens and the rules components must
+> follow. Where a number differs from `tokens.css`, the file wins.
+>
+> Still outside the automated gate: the isolated manual 130–200 % scale
+> checks have not been redone since phase 5, and screenshots are mock-host only
+> (no real RAW/photograph library grid).
 
 ## 1. The idea
 
@@ -59,19 +65,20 @@ section 13). Components never carry a literal colour.
 
 | Token | Value | Role |
 |---|---|---|
-| `--ground` | `#07090b` | window plane behind the cards and around the print |
-| `--card` | `#0f1317` | rails, top bar, status bar, filmstrip, thumbnail cards |
-| `--well` | `#14191e` | menus, popovers, dialogs, inset wells |
-| `--pill` | `#1a2026` | controls at rest, secondary buttons |
-| `--pill-hover` | `#222a32` | hover fill for pill-backed controls and list rows |
-| `--field` | `#10151a` | inputs, value fields, search |
-| `--rule` | `#222a31` | card outlines and dividers |
-| `--rule-strong` | `#36424d` | slider rail, control borders, stronger separators |
-| `--rule-region` | `#1b232a` | seams inside a card |
-| `--plot` | `#0a0d10` | histogram plot and chart wells |
-| `--plot-grid` | `#222a31` | chart grid |
-| `--plot-mid-grey` | `#36424d` | chart mid-grey reference |
-| `--navigator-well` | `#030405` | navigator letterbox |
+| `--ground` | `#06080a` | window plane behind the cards and around the print |
+| `--card` | `#12171d` | rails, top bar, status bar, filmstrip, thumbnail cards |
+| `--well` | `#181e25` | menus, popovers, dialogs, inset wells |
+| `--pill` | `#1e272f` | controls at rest, secondary buttons |
+| `--pill-hover` | `#2c3945` | hover fill for pill-backed controls and list rows |
+| `--field` | `#090c10` | inputs, value fields, search, inset wells (darker than card) |
+| `--rule` | `#2f3a44` | card outlines and dividers |
+| `--rule-strong` | `#5a6a77` | slider rail, ticks, stronger separators (≥3:1 on card) |
+| `--control-border` | `#5a6a77` | interactive boundaries: inputs, selects, secondary buttons (≥3:1) |
+| `--rule-region` | `#1c242c` | seams inside a card |
+| `--plot` | `#090c0f` | histogram plot and chart wells |
+| `--plot-grid` | `#2a333c` | chart grid |
+| `--plot-mid-grey` | `#5a6a77` | chart mid-grey reference |
+| `--navigator-well` | `#040506` | navigator letterbox |
 
 ### 2.2 Ink and accent
 
@@ -90,7 +97,6 @@ section 13). Components never carry a literal colour.
 | `--lamp-glow` | `rgba(255,138,61,.45)` | glow of the 6 px "working" lamp only |
 | `--selection-frame` | `#f3f2ec` | compare handle, crop frame, mask handles |
 | `--knob` | `#f3f2ec` | slider fader |
-| `--export-chip` | `#1a2026` | chip surface on the export page |
 
 ### 2.3 Semantic colours
 
@@ -112,20 +118,30 @@ These are data, not chrome accents. They never change with the brand colour.
 ### 2.4 Usage rules
 
 - **Accent** is used for: the one primary action per region, the active segment
-  of a segmented control, the active tab indicator, slider fill, selected-card
-  ring, focus ring, live marks. Nowhere else.
+  of a segmented control, the active tab indicator, the slider fill **of the
+  row being dragged or focused**, selected-card ring, focus ring, live marks.
+  Slider fills at rest are `--secondary-text` (neutral); amber marks the value
+  currently under the hand, not every parameter on screen.
 - **Readout** is used only while a value is being dragged or edited, and for
   the zero tick during a detent. At rest the value sits in `--text`.
 - **Selection frame and knob** stay paper white; they belong to the print and
   the hand, not to the brand.
+- **Hover** fills use `--pill-hover`, which sits at least 1.5:1 above `--card`
+  and 1.4:1 above `--well`; `--pill` alone is too close to read as feedback.
+- **Interactive boundaries** (inputs, selects, secondary buttons, segmented
+  tracks, slider rails) use `--control-border` / `--rule-strong` at ≥ 3:1
+  against `--card` and `--field`. `--rule` is for card outlines and dividers.
 - **Gradients** exist only on semantic tracks (temperature, tint, filter axes)
-  and the hue wheel. No chrome gradients.
+  and the hue wheel, and live as `--grad-*` tokens. No chrome gradients.
 - **Danger** never decorates; if it is red, something is being destroyed or
   failed.
 - Text contrast: body ink on any surface ≥ 4.5:1; large text and icons ≥ 3:1;
   accent fill always carries `--on-accent`, danger fill carries `--on-danger`.
 - A state is never signalled by colour alone: pair it with a fill, a bar, an
   icon or a weight change.
+- Shadows, scrims and overlay text shadows live in tokens (`--shadow-menu`,
+  `--shadow-dialog`, `--shadow-knob`, `--scrim-*`, `--text-shadow-*`); no
+  stylesheet outside `tokens.css` carries a literal colour.
 
 ## 3. Typography
 
@@ -164,11 +180,17 @@ Every size is `calc(Npx * var(--ui-scale))`. Sizes below are the 100 % values.
 | `--fs-meta` | 12.5 | 450 | 1.4 | 0 | secondary lines, hints, subtitles, status bar |
 | `--fs-caption` | 11.5 | 450 | 1.35 | 0 | captions, units, timestamps, chart axis labels |
 | `--fs-badge` | 11 | 600 | 1.2 | .06em | uppercase Latin badges, frame numbers; never Chinese |
-| `--fs-readout` | 15 mono | 500 | 1.2 | 0 | slider values, pixel readout, status facts |
-| `--fs-readout-lg` | 20 mono | 500 | 1.2 | 0 | export dimensions, big counts |
+| `--fs-readout` | 15 mono | 500 | 1.2 | 0 | slider values, pixel readout, export count pill, status facts |
 
 - **Hard floor: `--fs-caption` (11.5 px).** No 9 px, 10 px or 10.5 px text
-  anywhere; the legacy `--fs-small` alias maps to `--fs-meta` until removed.
+  anywhere. The old `--fs-rail-title`, `--fs-left-section`, `--fs-right-section`,
+  `--fs-small` and `--fs-action` aliases are removed; `tokens.test.ts` fails if
+  they come back.
+- `--fs-display` is used by the Library empty-state headline and `--export` page
+  title size via `--fs-title`; `--fs-readout-lg` was dropped as unused.
+- Uppercase tracking is applied only to Latin uppercase badges (through
+  `html:lang(en)` where the label can also be Chinese, e.g. History "now").
+  CJK text never receives added tracking.
 - Buttons, active tabs and badges use body size with weight 600; do not shrink
   type to fit a control — widen the control or shorten the label.
 - All numerals use `font-variant-numeric: tabular-nums`; readouts use
@@ -245,17 +267,21 @@ for ticks and a fader.
 
 ## 5. Shape, elevation, icons, focus
 
-- **Radii**: `--radius-sm` 8 (chips, kbd, small wells), `--radius-md` 10
-  (buttons, inputs, selects, thumbnails), `--radius-lg` 14 (cards, rails, top
-  bar, filmstrip, menus), `--radius-xl` 16 (dialogs), `--radius-pill` 999
-  (segmented tracks, tags, switches, progress). Buttons and list rows are
-  never capsules.
+- **Radii**: `--radius-xs` 4 (knobs, tiny covers, thumbnails inside cells),
+  `--radius-sm` 8 (chips, kbd, small wells), `--radius-md` 10 (buttons, inputs,
+  selects, thumbnails), `--radius-lg` 14 (cards, rails, top bar, filmstrip,
+  menus), `--radius-xl` 16 (dialogs), `--radius-pill` 999 (segmented tracks,
+  tags, switches, progress, tick indicators). Every radius is capped
+  (`min(calc(Npx * --ui-scale), cap)`) so 4K/5K Auto does not inflate cards
+  into bubbles. Buttons and list rows are never capsules; the top-bar
+  "Original" toggle uses `--radius-md`.
 - **Borders**: card outline 1 px `--rule`; secondary buttons 1 px `--rule`;
-  inputs 1 px `--rule`, hover `--rule-strong`, focus `--accent` plus the ring;
+  inputs 1 px `--control-border`, hover `--dim`, focus `--accent` plus the ring;
   divider 1 px `--rule`.
 - **Shadows** belong only to overlays (menus, dialogs, tooltips), the slider
-  fader, and the working lamp. Cards, rails and panels never cast shadows.
-  No frosted or blurred panel backgrounds.
+  fader, and the working lamp, and come from `--shadow-menu`,
+  `--shadow-dialog`, `--shadow-knob`. Cards, rails and panels never cast
+  shadows. No frosted or blurred panel backgrounds.
 - **Icons**: 18 px box, 1.75 px stroke, round caps and joins, colour inherits
   `currentColor`. 16 px only inline with 12.5 px text. Active marks (star,
   flag) are filled. Every icon-only control needs `aria-label` and a tooltip.
@@ -307,12 +333,12 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
   caption row 6 px below with name at 12.5 `--secondary-text` and marks at
   12.5. Hover brightens the outline and the name; selected gets a 2 px
   `--accent` outline. Cards do not lift.
-- Empty state: a 20 px title over a single primary action, centered in the
+- Empty state: a 24 px `--fs-display` title over a single primary action, centered in the
   grid.
 
 ### 6.3 Export page
 
-- Padded floating shell on `--ground`: 52 px top-bar card with the 20 px title,
+- Padded floating shell on `--ground`: 52 px top-bar card with the 20 px title and a mono count pill (`--fs-readout`),
   count pill, Close (secondary) and Export (primary); a 4 px rounded progress
   track sits between the top bar and the body.
 - Left rail card of settings sections (320 units), centre proof on `--ground`,
@@ -324,7 +350,8 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
   item height 34, radius 8.
 - Dialogs: `--well`, radius 16, 1 px rule, shadow, 24 px padding; overlay is
   `rgba(0,0,0,.55)` with no blur. Enter rises 6 px and fades in 200 ms.
-- Tooltips: `--well`, radius 8, 12.5 px meta text, enter 160 ms.
+- Tooltips: `--well`, radius 8, 12.5 px meta text, enter 160 ms / exit 150 ms
+  (fade with a 2 px settle).
 
 ## 7. Components
 
@@ -357,10 +384,10 @@ notes, Alt fine drag, Shift snap, double-click reset, typed value).
 
 | State | Appearance |
 |---|---|
-| Rest | Rail `--rule-strong`, fill `--accent`, fader `--knob`, value `--text` |
-| Row hover | Fader 10 × 20; value field border `--rule-strong` |
+| Rest | Rail `--rule-strong`, fill `--secondary-text` (neutral), fader `--knob`, value `--text` |
+| Row hover | Fader 10 × 20; value field border `--dim` |
 | Focus-visible | 2 px `--focus-ring` at 2 px offset around the focused rail or field |
-| Scrubbing | Fader 12 × 20 with a 3 px `--lamp-glow` ring; fill stays `--accent`; value field border `--accent`, value text `--readout`; glow may sit on the 6 px lamp dot if the row has one |
+| Scrubbing / focused row | Fader 12 × 20 with a 3 px `--lamp-glow` ring; fill becomes `--accent`; value field border `--accent`, value text `--readout`; glow may sit on the 6 px lamp dot if the row has one |
 | Zero detent | Within ±4 px of the zero position (unless Alt is held) the fader settles on zero; the zero tick lights `--readout` and stays lit until the pointer leaves the zone. Parameters whose zero is not a meaningful default opt out |
 | Typing | Field shows selected text; Enter commits, Esc restores; while focused the value turns `--readout` |
 | Double-click / Enter reset | Value jumps to zero; the zero tick flashes once over `duration.flash` with a `--readout` / `--lamp-glow` halo, then settles; no motion of the fader or number |
@@ -385,13 +412,16 @@ notes, Alt fine drag, Shift snap, double-click reset, typed value).
 | Variant | Size | Fill / ink | States |
 |---|---|---|---|
 | Primary | 32 h, radius 10, padding 0 14, 14/600 | `--accent` / `--on-accent` | hover `--accent-hover`; pressed `--accent-pressed` and scale .98 |
-| Secondary | 32 h, radius 10, padding 0 14, 14/500 | `--pill`, 1 px `--rule` / `--text` | hover `--pill-hover`; pressed scale .98 |
-| Ghost / icon | 32 × 32, radius 10 | transparent / `--secondary-text` | hover `--pill`; active `--accent-soft` with `--accent` icon; pressed scale .98 |
+| Secondary | 32 h, radius 10, padding 0 14, 14/500 | `--pill`, 1 px `--control-border` / `--text` | hover `--pill-hover` and border `--dim`; pressed scale .98 |
+| Ghost / icon | 32 × 32, radius 10 | transparent / `--secondary-text` | hover `--pill-hover`; active `--accent-soft` with `--accent` icon; pressed scale .98 |
 | Destructive | as primary | `--danger` / `--on-danger` | confirm via hold-to-confirm (800 ms `duration.hold` fill) for irreversible actions |
 | Disabled | any | 0.4 opacity | not focusable; reason tooltip where one exists |
 
 One primary button per region (top bar, dialog, export page). Hover never
-scales, lifts or glows.
+scales, lifts or glows. Toggle buttons (`原图` / Original in the top bar) are
+rounded rectangles, not capsules; their active state is `--accent-soft` fill,
+`--accent` border and text, weight 600 so the single solid amber primary stays
+the Process action.
 
 ### 7.3 Segmented switch
 
@@ -399,10 +429,10 @@ The mode switch and short option groups (Library / Develop, Pre-Dev /
 Post-Dev) use a capsule track (`radius-pill`, `--field`, 1 px `--rule`, 3 px
 padding, 32 px tall), item 26 px tall, radius pill, padding 0 12, 14/500. The
 active item is `--accent` with `--on-accent` 600 text; inactive labels are
-`--secondary-text`, hover `--text`. The mode switch uses the shared
-`SelectionIndicator` slide (`spring.snappy`); the rail's `SegmentedSwitch`
-swaps its active class in place and can adopt the indicator later. Do not use
-capsules for five tabs or long labels.
+`--secondary-text`, hover `--text`. Both the mode switch (`TabStrip`) and the rail's
+`SegmentedSwitch` use the shared `SelectionIndicator` slide (a `spring`
+morph), with the active button painting only its label colour and weight. Do
+not use capsules for five tabs or long labels.
 
 ### 7.4 Tabs (rail tabs)
 
@@ -418,13 +448,13 @@ supported language, shorten the label — do not shrink the type.
 
 - **Text / number / search**: 32 px tall, radius 10, `--field`, 1 px
   `--rule`, 14/500 `--text`, 10 px horizontal padding; placeholder `--dim`;
-  hover border `--rule-strong`; focus border `--accent` plus ring. Unit
+  hover border `--dim`; focus border `--accent` plus ring. Unit
   fields are mono 15/500 tabular, 64 px wide unless they flex.
 - **Value field in a slider**: as 7.1; right aligned, mono.
 - **PillMenu / select**: 32 px tall, radius 10, min-width 120, `--field`,
   chevron 16 px; menu inherits the overlay spec. Selected item: `--accent-soft`
   fill, `--accent` check, `--text`.
-- **Checkbox / radio**: 20 px control, radius 6 / pill, `--field` + 1 px
+- **Checkbox / radio**: 20 px visual control (32 px hit area), radius `--radius-sm` / pill, `--field` + 1 px
   `--rule`; checked fills `--accent` with `--on-accent` check. Label 14/500,
   optional meta 12.5 `--dim`.
 - **Switch**: 36 × 20 track, radius pill; off `--rule-strong`, on `--accent`;
@@ -437,12 +467,13 @@ supported language, shorten the label — do not shrink the type.
   Cards never nest as boxed cards; inside a card, group with 1 px `--rule`
   dividers or `--well` inset wells.
 - **Collapsible section**: header 36 px tall, 14/600 title, 16 px chevron that
-  rotates 90°, optional count badge (11 mono `--dim`), hover `--well`. Body
-  inset 16 px; collapse animates `grid-template-rows` with `spring.smooth`
-  (Collapse primitive), never unmounts the DOM while closing.
-- **List rows** (film, paper, presets): min-height 34, radius 8, padding 0 10;
-  hover `--pill`; selected `--accent-soft` with a 2 px inset `--accent` bar at
-  the left, text stays `--text` (not accent-coloured). Disabled rows 0.4.
+  rotates 90°, optional count badge (11 mono `--dim`), hover `--text`. Body
+  inset 16 px; collapse animates `grid-template-rows` with the discretised
+  smooth spring (400 ms enter, 150 ms exit) via the Collapse primitive, never
+  unmounts the DOM while closing.
+- **List rows** (film, paper, presets): min-height 34, radius 8, padding 0 8–10;
+  hover `--pill-hover`; selected `--accent-soft` with a 2 px inset `--accent`
+  bar at the left, text stays `--text` (not accent-coloured). Disabled rows 0.4.
 - **Facts block**: label 12.5 `--dim` over value 14/500 or mono readout 15.
 
 ### 7.7 Filmstrip
@@ -474,7 +505,7 @@ supported language, shorten the label — do not shrink the type.
   the secondary actions (Filters, Add folder, Refresh) at 32 px.
 - Thumbnail cells per 6.2; names 12.5 `--secondary-text`, marks 12.5, root
   rows 34 px with meta 12.5 text and a mono caption count.
-- Empty / scanning / error states use a 20 px title inside the grid area with
+- Empty / scanning / error states use a 24 px `--fs-display` title inside the grid area with
   one primary action. The status bar carries the catalog count at 12.5.
 
 ### 7.9 Data displays (read-only)
@@ -491,7 +522,7 @@ supported language, shorten the label — do not shrink the type.
 ### 7.10 Menus, dialogs, tooltips, feedback
 
 - **Menus / context menus**: per 6.4; items 34 px tall with 18 px icons,
-  shortcut hints right-aligned in mono 12.5 `--dim`; hover `--pill`; checked or
+  shortcut hints right-aligned in mono 12.5 `--dim`; hover `--pill-hover`; checked or
   active item `--accent-soft` with an `--accent` check; separators 1 px
   `--rule` with 6 px vertical margin. Enter from `data-side` 200 ms, exit 150 ms.
 - **Dialogs** (Settings, About, Shortcuts): per 6.4; title 20/600; description
@@ -501,7 +532,7 @@ supported language, shorten the label — do not shrink the type.
 - **Tooltips**: 12.5/450 `--text` on `--well`, radius 8, padding 6 10, 1 px
   `--rule`, 160 ms enter, 150 ms exit, offset 8 px. Not a substitute for
   labels; icon-only controls carry both tooltip and `aria-label`.
-- **Kbd chips**: mono 11.5, min 20 px height, radius 6, `--field`, 1 px
+- **Kbd chips**: mono 11.5, min 20 px height, radius `--radius-xs`, `--field`, 1 px
   `--rule`, padding 0 5, `--secondary-text`.
 - **Badges / chips / tags**: chips 24–28 px tall, capsule, 12.5/500, padding
   0 10; subtle = `--pill` + `--secondary-text`; accent = `--accent-soft` +
@@ -529,9 +560,11 @@ a literal duration.
 | Hover, colour, border | `duration.fast` 160 ms, ease.standard | colour and opacity only |
 | Press | `duration.instant` 120 ms | scale to 0.98 |
 | Focus ring | `duration.instant` 120 ms | ring opacity |
-| Segmented switch / tab indicator | `spring.snappy` (visualDuration .26, bounce 0) | indicator transform |
-| Collapsible section, rail resize, filmstrip | `spring.smooth` / `spring.morph` | layout size, opacity of content |
-| Module switch | `spring.snappy` for transform, `duration.standard` for opacity | 8 px slide up + fade; replay on the keyed `.window` |
+| Segmented switch / tab indicator | `spring.morph` (visualDuration .42, bounce 0) via `SelectionIndicator` | indicator transform (both `TabStrip` and `SegmentedSwitch`) |
+| Collapsible section | discretised `spring.smooth` (`--motion-ease-spring`, 400 ms enter / 150 ms exit) | `grid-template-rows` + opacity |
+| Rail resize, filmstrip | discretised `spring.smooth` (`--motion-ease-spring`, 400 ms enter / 150 ms exit) | layout size + opacity |
+| Module switch | `duration.standard` ease.enter | 8 px slide up + fade; replay on the keyed `.window` |
+| Tooltip | `duration.fast` enter / `duration.exit` exit | fade + 2 px settle |
 | Menu / popover | `duration.standard` enter, `duration.exit` exit, ease.enter / ease.exit | opacity + slide from `data-side` |
 | Dialog | `duration.standard` / `duration.exit` | 6 px rise + fade; overlay fade |
 | Slider fader | `duration.instant` | size and ring only; position is 1:1 |
@@ -581,8 +614,11 @@ Rules:
   icons and focus rings ≥ 3:1. Check `--dim` only on `--card`, `--well`,
   `--field` and `--ground`, never on `--pill-hover` at caption sizes.
 - **Targets**: interactive controls are at least 32 × 32 design px; icons may
-  look 18 px but the hit area is the full control. Slider drag area is the
-  whole 34 px row and the track spans the full available width.
+  look 18 px but the hit area is the full control. Where the visual glyph must
+  stay smaller (the 20 px checkbox, status-bar stars/flags/filter/toggle, the
+  library inspector stars) a transparent `::before` extends the hit area to
+  32 × 32. Slider drag area is the whole 34 px row and the track spans the
+  full available width.
 - **Keyboard**: every action is reachable by Tab in reading order; focus ring
   visible on all controls; Esc closes menus, dialogs and restores typed
   values; arrow keys work on sliders, segments, tabs and menus as specified.
@@ -599,7 +635,14 @@ Rules:
 
 ## 11. 4K verification
 
-Before the redesign is called done:
+Status after phase 5: items 2, 3 and 7 are enforced by
+`desktop/src/styles/tokens.test.ts` and the e2e suite; Library, Develop,
+Export, Settings and Shortcuts were screenshotted and reviewed at 3840×2160 @
+100 %, 3840×2160 @ 150 % and 1920×1080 @ 100 % (mock host, no page overflow).
+Items 1 (real photograph grid), 4 and 5 (manual 130–200 % scales) still need a
+pass on real hardware.
+
+The gate:
 
 1. **Screens**: capture Library, Develop (left rail Film tab, right rail
    top), Export, Settings, Shortcuts on 3840×2160 @ 100 %, 3840×2160 @ 150 %
@@ -623,10 +666,11 @@ Before the redesign is called done:
 
 ## 12. Migration order
 
-Each phase leaves the app buildable and is complete on its own. Phases 1–4
+Each phase leaves the app buildable and is complete on its own. Phases 1–5
 are implemented: the restyle, the floating-card shell, the contact-sheet
-filmstrip frame numbers, the working lamp and the zero-tick flash. Phase 5
-(folding the contract, removing legacy aliases) is the cleanup step.
+filmstrip frame numbers, the working lamp, the zero-tick flash, and the
+cleanup (legacy aliases removed, contract folded here, README points at this
+document).
 
 | Phase | Scope | Files (primary) | Exit criteria |
 |---|---|---|---|
@@ -634,9 +678,9 @@ filmstrip frame numbers, the working lamp and the zero-tick flash. Phase 5
 | 2. Primitives | Restyle `ScrubSlider` (ticks, detent, fader, value field), buttons, fields, selects, checks, switch, segmented control, tabs, menus, dialogs, tooltips, kbd, badges | `controls/controls.tsx`, `controls/icons.tsx`, `design/primitives/*`, `styles/components.css` | Motion gallery / component page shows every state at 4K; no literal values |
 | 3. Shell and cards | Window gutter, top bar, status bar, rail cards, filmstrip card, resizer gutter hit area; Library header, thumbnail cards, facts card; Export cards | `features/develop/*`, `features/library/*`, `features/export/*`, `styles/workspace.css`, `styles/library.css` | Screens match section 6; collapsed-rail placeholder still renders |
 | 4. Signature details | Zero detent feedback, contact-sheet filmstrip frame numbers, Library header and empty states, working lamp, copy feedback | same as phase 3 plus `features/develop/Filmstrip.tsx`, `canvas/*`, `motion/primitives/*` | 4K verification items 1–6 signed off |
-| 5. Fold into the contract | Replace `DESIGN.md` with this system, remove legacy aliases, update README link, delete or archive this proposal | `DESIGN.md`, `README.md`, `tokens.css` | No legacy `--fs-*` aliases remain; docs describe the shipped UI |
+| 5. Fold into the contract (done) | Replace `DESIGN.md` with this system (kept as a superseded history file), remove legacy aliases, update README link, fold the proposal into this document | `DESIGN.md`, `README.md`, `tokens.css`, `motion/motion.css`, `styles/components.css` | No legacy `--fs-*` aliases remain; docs describe the shipped UI |
 
-**Old token → new token map** (for phase 1/2):
+**Old token → new token map** (historical, from phase 1/2):
 
 | Old | New | Note |
 |---|---|---|
@@ -656,7 +700,7 @@ filmstrip frame numbers, the working lamp and the zero-tick flash. Phase 5
 | `--label-width` 84, `--param-label-width` 96, `--value-width` 44 | 120, 120, 72 | |
 | `--left-width` 254, `--right-width` 288, `--filmstrip-height` 132 | 300, 340, 180 | design units, converted at render |
 | `--knob #f7f8f8`, `--selection-frame #f7f8f8` | `#f3f2ec` | |
-| `--export-chip #34343a` | `#1a2026` | |
+| `--export-chip #34343a` | (dropped; duplicate of `--pill`) | |
 | `--on-selection #ffffff` | `--on-accent #1a0c04` | ink on amber fills |
 
 New tokens introduced: `--readout`, `--on-accent`, `--accent-pressed`,
@@ -665,128 +709,25 @@ New tokens introduced: `--readout`, `--on-accent`, `--accent-pressed`,
 `--space-*`, `--window-gutter`, `--status-height`, `--rail-header-height`,
 `--slider-row-height`, `--icon-size`, `--fs-display`, `--fs-title`,
 `--fs-section`, `--fs-meta`, `--fs-caption`, `--fs-badge`, `--fs-readout`,
-`--fs-readout-lg`.
+`--fs-display`; `--fs-readout-lg` was dropped as unused. Phase 5 also added
+`--control-border`, `--radius-xs`, `--shadow-*`, `--scrim-*`, `--text-shadow-*`
+and `--grad-*`, and removed `--selection`, `--on-selection`, `--export-chip`.
 
 ## 13. Reference token sheet
 
-Target content of `desktop/src/styles/tokens.css` after phase 1. Metrics are
-scaled where noted; widths and filmstrip height are design units.
+`desktop/src/styles/tokens.css` is the reference sheet; it is short enough to
+read directly and is no longer duplicated here (the earlier pasted copy drifted
+from the shipped values). It holds:
 
-```css
-:root {
-  color-scheme: dark;
-  --ui-scale: 1.15;
+- surfaces, ink, accent, state, semantic, shadow/scrim and `--grad-*` tokens;
+- radius (`--radius-xs/sm/md/lg/xl`, capped; `--radius-pill`), spacing
+  (`--space-2xs` … `--space-2xl`) and the type ramp (`--fs-display` … `--fs-readout`);
+- metrics (`--window-gutter`, `--header-height`, `--control-height`,
+  `--slider-row-height`, `--value-width`, …) and the design-unit widths.
 
-  /* Surfaces */
-  --ground: #07090b;
-  --card: #0f1317;
-  --well: #14191e;
-  --pill: #1a2026;
-  --pill-hover: #222a32;
-  --field: #10151a;
-  --rule: #222a31;
-  --rule-strong: #36424d;
-  --rule-region: #1b232a;
-  --plot: #0a0d10;
-  --plot-grid: #222a31;
-  --plot-mid-grey: #36424d;
-  --navigator-well: #030405;
-
-  /* Ink */
-  --text: #f3f2ec;
-  --secondary-text: #c3cad1;
-  --dim: #8b96a1;
-
-  /* Accent and state */
-  --accent: #ff8a3d;
-  --accent-hover: #ffa15e;
-  --accent-pressed: #f0782c;
-  --accent-soft: rgba(255, 138, 61, 0.14);
-  --on-accent: #1a0c04;
-  --readout: #ffc46b;
-  --focus-ring: rgba(255, 138, 61, 0.75);
-  --lamp-glow: rgba(255, 138, 61, 0.45);
-  --selection: #ff8a3d;
-  --on-selection: #1a0c04;
-  --selection-frame: #f3f2ec;
-  --knob: #f3f2ec;
-  --export-chip: #1a2026;
-
-  /* Data and semantic colour */
-  --latitude-inside: #8b96a1;
-  --latitude-inside-edge: #c3cad1;
-  --latitude-beyond: #2a333b;
-  --hist-r: #e8524e;
-  --hist-g: #62c462;
-  --hist-b: #5d7de8;
-  --hist-y: #bdbdbd;
-  --danger: #e8524e;
-  --on-danger: #1a0705;
-  --danger-surface: #2a1215;
-  --danger-border: #5c1f24;
-  --disabled-opacity: 0.4;
-
-  /* Radius */
-  --radius-sm: calc(8px * var(--ui-scale));
-  --radius-md: calc(10px * var(--ui-scale));
-  --radius-lg: calc(14px * var(--ui-scale));
-  --radius-xl: calc(16px * var(--ui-scale));
-  --radius-pill: 999px;
-
-  /* Spacing */
-  --space-2xs: calc(2px * var(--ui-scale));
-  --space-xs: calc(4px * var(--ui-scale));
-  --space-sm: calc(6px * var(--ui-scale));
-  --space-md: calc(8px * var(--ui-scale));
-  --space-lg: calc(12px * var(--ui-scale));
-  --space-xl: calc(16px * var(--ui-scale));
-  --space-2xl: calc(24px * var(--ui-scale));
-
-  /* Type ramp */
-  --fs-display: calc(24px * var(--ui-scale));
-  --fs-title: calc(20px * var(--ui-scale));
-  --fs-section: calc(14px * var(--ui-scale));
-  --fs-body: calc(14px * var(--ui-scale));
-  --fs-meta: calc(12.5px * var(--ui-scale));
-  --fs-caption: calc(11.5px * var(--ui-scale));
-  --fs-badge: calc(11px * var(--ui-scale));
-  --fs-readout: calc(15px * var(--ui-scale));
-  --fs-readout-lg: calc(20px * var(--ui-scale));
-
-  /* Metrics (design units stored unscaled: 300, 340, 180) */
-  --left-width: 300px;
-  --right-width: 340px;
-  --filmstrip-height: 180px;
-  --window-gutter: calc(8px * var(--ui-scale));
-  --header-height: calc(52px * var(--ui-scale));
-  --status-height: calc(32px * var(--ui-scale));
-  --rail-header-height: calc(48px * var(--ui-scale));
-  --section-header: calc(36px * var(--ui-scale));
-  --row-height: calc(34px * var(--ui-scale));
-  --slider-row-height: calc(34px * var(--ui-scale));
-  --row-inset: calc(16px * var(--ui-scale));
-  --label-width: calc(120px * var(--ui-scale));
-  --param-label-width: calc(120px * var(--ui-scale));
-  --value-width: calc(72px * var(--ui-scale));
-  --control-height: calc(32px * var(--ui-scale));
-  --icon-size: calc(18px * var(--ui-scale));
-
-  /* Families: Inter is bundled; Chinese falls back to the system CJK face. */
-  --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Noto Sans',
-    'Cantarell', 'Ubuntu', 'DejaVu Sans', 'Noto Sans CJK SC',
-    'Source Han Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei',
-    'PingFang SC', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', 'Consolas', 'DejaVu Sans Mono',
-    'Noto Sans Mono', ui-monospace, monospace;
-
-  /* Migration only: remove as components adopt the new ramp (phase 5). */
-  --fs-rail-title: var(--fs-section);
-  --fs-left-section: var(--fs-section);
-  --fs-right-section: var(--fs-section);
-  --fs-small: var(--fs-meta);
-  --fs-action: var(--fs-body);
-}
-```
+Component stylesheets consume these tokens only; `styles/tokens.test.ts` fails
+on literal hex/rgb colours outside `tokens.css`, unused spacing tokens, literal
+border radii, raw calc font sizes or returning legacy aliases.
 
 ## 14. Decisions and alternatives
 
@@ -811,8 +752,15 @@ phase 2 without touching the rest of the system.
 ## 15. Do not
 
 - Use a font size below `--fs-caption` (11.5 px × scale), or reintroduce the
-  old 9–10.5 px tokens in new code.
-- Use a second accent colour, or a colour as decoration on the chrome.
+  old 9–10.5 px tokens or the removed `--fs-rail-title` / `--fs-left-section` /
+  `--fs-right-section` / `--fs-small` / `--fs-action` aliases.
+- Use a second accent colour, or a colour as decoration on the chrome; flood
+  every rest-state slider with amber instead of marking only the active row.
+- Put a capsule on a button (`action-pill` is `--radius-md`) or a list row.
+- Write a literal colour, shadow, scrim or hex gradient in a component; use the
+  `tokens.css` token (`--shadow-*`, `--scrim-*`, `--grad-*`).
+- Rely on a 1.1:1 hover fill or a 1.8:1 control border; interactive boundaries
+  stay at ≥ 3:1 and hover fills at ≥ 1.5:1 over their surface.
 - Add gradients except the semantic slider tracks and the hue wheel.
 - Put drop shadows or blur on cards, rails or panels; depth is for menus,
   dialogs, tooltips and the slider fader.
