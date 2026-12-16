@@ -249,6 +249,37 @@ html[data-density='compact'] .topbar-sep {
   height: calc(20px * var(--ui-scale));
   padding: 0 var(--space-2xs);
 }
+/* Contact-sheet frame numbers: mono, count order, amber on the marked sheet. */
+.grid-index {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  font-weight: 500;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+.grid-cell.on .grid-index {
+  color: var(--accent);
+}
+/* A grease-pencil tick on the selected frame. */
+.grid-picked {
+  position: absolute;
+  top: var(--space-md);
+  left: var(--space-md);
+  z-index: 1;
+  width: calc(22px * var(--ui-scale));
+  height: calc(22px * var(--ui-scale));
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: var(--fs-caption);
+  font-weight: 700;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
 .grid-name {
   flex: 1;
   min-width: 0;

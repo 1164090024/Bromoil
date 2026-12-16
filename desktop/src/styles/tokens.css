@@ -106,6 +106,7 @@
   --fs-caption: calc(11.5px * var(--ui-scale));
   --fs-badge: calc(11px * var(--ui-scale));
   --fs-readout: calc(15px * var(--ui-scale));
+  --fs-readout-lg: calc(20px * var(--ui-scale));
 
   /* Metrics. Widths and filmstrip height are design units (x --ui-scale at
      render time); the rest already carry the scale. */

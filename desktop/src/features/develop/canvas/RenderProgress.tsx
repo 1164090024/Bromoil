@@ -59,6 +59,7 @@ export function RenderProgressOverlay({ progress }: { progress: RenderProgress }
       data-kind={progress.kind}
     >
       <div className="render-progress-head">
+        <span className="working-lamp render-progress-lamp" data-motion="essential" aria-hidden="true" />
         <span className="render-progress-spinner" aria-hidden="true" />
         <span className="render-progress-label">{label}</span>
         <span className="render-progress-pct num" data-testid="render-progress-pct">

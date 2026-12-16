@@ -588,6 +588,9 @@
   gap: var(--space-md);
   min-width: 0;
 }
+.render-progress-lamp {
+  flex: none;
+}
 .render-progress-spinner {
   width: calc(14px * var(--ui-scale));
   height: calc(14px * var(--ui-scale));

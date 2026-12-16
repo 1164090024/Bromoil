@@ -352,6 +352,20 @@ export function ExportPage() {
           <canvas ref={proof} data-testid="export-proof" />
         </main>
         <aside className="export-strip">
+          {!batch && progress && log.length > 0 && (
+            <div className="export-summary" data-testid="export-summary">
+              <div className="export-summary-readout num">
+                {log.filter((l) => l.outcome.kind === 'written').length}
+                <span className="export-summary-of">/{frames.length}</span>
+              </div>
+              <div className="export-summary-label">
+                {[tz('written', '已写入')]
+                  .concat(log.some((l) => l.outcome.kind === 'skipped') ? [tz('skipped', '已跳过')] : [])
+                  .concat(log.some((l) => l.outcome.kind === 'failed') ? [tz('failed', '失败')] : [])
+                  .join(' · ')}
+              </div>
+            </div>
+          )}
           {frames.map((p) => {
             const done = log.find((l) => l.path === p)?.outcome;
             return (

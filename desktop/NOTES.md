@@ -12,6 +12,13 @@ Newest state first in each list. Read with `git log --oneline -20 -- desktop`.
 - **Motion:** collapse/rails/filmstrip use the discretised smooth spring with shorter exits, `SegmentedSwitch` shares the `SelectionIndicator`, module view rises 8 px, tooltips fade in/out.
 - **Docs/tests:** `docs/DESIGN-SAFELIGHT.md` updated (phase 5 done, honest verification status); new `styles/tokens.test.ts` and `controls/controls.keyboard.test.tsx`; e2e covers gutters, frame numbers, slider instrument (neutral→amber, zero flash) and the working lamp; `vitest.config.ts` uses automatic JSX. Library, Develop, Export, Settings and Shortcuts screenshots reviewed at 1920×1080, 3840×2160@100 % and @150 % (no page overflow); manual 130–200 % scales and a real-photo Library grid remain.
 
+## Status (2026-12-16, phase 9 optional extensions)
+
+- **Library contact sheet:** each grid cell carries a mono frame number in the caption (amber when marked) and the selected frame shows a round grease-pencil tick on its corner.
+- **Export completion readout:** after a batch finishes the output strip opens with a large mono written/total readout plus a skipped/failed breakdown (`--fs-readout-lg` is consumed again).
+- **Working lamp echo:** the canvas progress card shows the same breathing lamp as the status bar.
+- **Not adopted:** filmstrip drag reorder/hover preview (the strip order is derived from Settings sort and marks, so dragging would fight the model) and dimming the inactive rail (kept flat per "no glow on panels").
+
 ## Status (2026-12-15, optimisation and stability pass)
 
 - **Render supersession:** live/full renders carry a host `progress_id`; edits cancel an in-flight full render, frame switches and decode schedules cancel the active one, and `cancelled` responses are quiet. A new session's live render no longer waits behind the previous session's full render.

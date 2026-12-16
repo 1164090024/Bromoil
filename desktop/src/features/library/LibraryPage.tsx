@@ -738,7 +738,13 @@ export function LibraryPage() {
                   data-photo={photo.id}
                 >
                   <GridThumb photo={photo} />
+                  {marked.has(photo.id) && (
+                    <span className="grid-picked" aria-hidden="true">
+                      ✓
+                    </span>
+                  )}
                   <div className="grid-caption">
+                    <span className="grid-index">{String(index + 1).padStart(2, '0')}</span>
                     <span className="grid-name">{photo.name}</span>
                     <span className="grid-marks">
                       {photo.missing && <span className="grid-flag reject">×</span>}

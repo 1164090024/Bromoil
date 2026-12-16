@@ -127,8 +127,9 @@ test('a slow film change shows the progress indicator, then clears it', async ({
   await expect(progress).toBeVisible();
   await expect(progress).toContainText('Loading film filter');
   await expect(progress).toContainText('Kodak Gold 200');
-  // The working lamp breathes beside the engine line while the render runs.
+  // The working lamp breathes beside the engine line and on the card while the render runs.
   await expect(page.locator('.status-bar .working-lamp')).toBeVisible();
+  await expect(progress.locator('.render-progress-lamp')).toBeVisible();
   await expect(progress).toBeHidden({ timeout: 30_000 });
   await expect(page.locator('.status-bar .working-lamp')).toHaveCount(0);
 });
@@ -197,6 +198,11 @@ test('the export page names the file and holds the frame while it runs', async (
   await page.getByTestId('export-run').click();
   await expect.poll(() => state(page, 's.batchExporting')).toBe(false);
   await expect(page.getByTestId('export-page')).toContainText('DSC_0001');
+  // The completion readout sums the batch in large mono figures.
+  const summary = page.getByTestId('export-summary');
+  await expect(summary).toBeVisible();
+  await expect(summary).toContainText('1/1');
+  await expect(summary).toContainText('written');
 });
 
 test('shortcuts dialog opens from ? and F1, and Escape closes it', async ({ page }) => {

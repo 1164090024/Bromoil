@@ -181,13 +181,15 @@ Every size is `calc(Npx * var(--ui-scale))`. Sizes below are the 100 % values.
 | `--fs-caption` | 11.5 | 450 | 1.35 | 0 | captions, units, timestamps, chart axis labels |
 | `--fs-badge` | 11 | 600 | 1.2 | .06em | uppercase Latin badges, frame numbers; never Chinese |
 | `--fs-readout` | 15 mono | 500 | 1.2 | 0 | slider values, pixel readout, export count pill, status facts |
+| `--fs-readout-lg` | 20 mono | 500 | 1.2 | 0 | export completion readout |
 
 - **Hard floor: `--fs-caption` (11.5 px).** No 9 px, 10 px or 10.5 px text
   anywhere. The old `--fs-rail-title`, `--fs-left-section`, `--fs-right-section`,
   `--fs-small` and `--fs-action` aliases are removed; `tokens.test.ts` fails if
   they come back.
-- `--fs-display` is used by the Library empty-state headline and `--export` page
-  title size via `--fs-title`; `--fs-readout-lg` was dropped as unused.
+- `--fs-display` is used by the Library empty-state headline; `--fs-title`
+  carries dialog and export page titles; `--fs-readout-lg` carries the export
+  completion readout.
 - Uppercase tracking is applied only to Latin uppercase badges (through
   `html:lang(en)` where the label can also be Chinese, e.g. History "now").
   CJK text never receives added tracking.
@@ -330,9 +332,11 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
   (240 units, radius 14, 1 px `--rule`), centre thumbnail grid on `--ground`,
   right facts card (280 units, radius 14), and a 32 px status-bar card.
 - Thumbnail: radius 10, `--card`, 1 px `--rule` outline, image `contain`;
-  caption row 6 px below with name at 12.5 `--secondary-text` and marks at
+  caption row 6 px below with a mono contact-sheet frame number (`--fs-caption`,
+  `--dim`, amber when selected), name at 12.5 `--secondary-text` and marks at
   12.5. Hover brightens the outline and the name; selected gets a 2 px
-  `--accent` outline. Cards do not lift.
+  `--accent` outline and a small round "grease-pencil" tick on the frame
+  corner. Cards do not lift.
 - Empty state: a 24 px `--fs-display` title over a single primary action, centered in the
   grid.
 
@@ -343,6 +347,9 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
   track sits between the top bar and the body.
 - Left rail card of settings sections (320 units), centre proof on `--ground`,
   right output-strip card (240 units), 8 px gutters. Format chips use capsules.
+  When a batch finishes, the strip opens with a completion readout: written
+  count over total in `--fs-readout-lg` mono amber, with a caption breaking out
+  skipped/failed outcomes.
 
 ### 6.4 Overlays
 
@@ -546,8 +553,10 @@ supported language, shorten the label — do not shrink the type.
   determinate widths may animate; indeterminate uses `duration.pulse` linear.
   A numeric progress readout is mono `--fs-caption` `--dim`.
 - **Working lamp**: 6 px `--accent` dot with a 10 px `--lamp-glow` halo next to
-  the engine status while a render runs; steady glow with `duration.pulse`
-  linear, off otherwise. This is the only glow outside the slider fader.
+  the engine status while a render runs, and repeated on the canvas progress
+  card so the card and status bar share one "working" signal; steady glow with
+  `duration.pulse` linear, off otherwise. This is the only glow outside the
+  slider fader.
 
 ## 8. Motion
 
@@ -709,7 +718,7 @@ New tokens introduced: `--readout`, `--on-accent`, `--accent-pressed`,
 `--space-*`, `--window-gutter`, `--status-height`, `--rail-header-height`,
 `--slider-row-height`, `--icon-size`, `--fs-display`, `--fs-title`,
 `--fs-section`, `--fs-meta`, `--fs-caption`, `--fs-badge`, `--fs-readout`,
-`--fs-display`; `--fs-readout-lg` was dropped as unused. Phase 5 also added
+`--fs-display` and `--fs-readout-lg`; phase 5 also added
 `--control-border`, `--radius-xs`, `--shadow-*`, `--scrim-*`, `--text-shadow-*`
 and `--grad-*`, and removed `--selection`, `--on-selection`, `--export-chip`.
 
