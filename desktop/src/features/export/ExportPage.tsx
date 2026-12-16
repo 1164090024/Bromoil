@@ -15,6 +15,7 @@ import { t, tz } from '../../i18n';
 import { platform, baseName } from '../../platform';
 import { select, sessionStore, setPages, useSession } from '../../state/session';
 import { Thumb } from '../develop/Filmstrip';
+import { AppMenuButton, DragRegion, WindowControls } from '../../app/WindowChrome';
 import { GEOMETRY_DEFAULT } from '@shared/geometry';
 import { useOutput } from '../develop/canvas/output';
 import { type ExportRecipe, DEFAULT_RECIPES, NAME_TOKENS, type NameToken, decodeRecipes, extensionOf } from './recipes';
@@ -157,6 +158,8 @@ export function ExportPage() {
   return (
     <div className="export-page" data-testid="export-page">
       <div className="topbar">
+        <AppMenuButton />
+        <span className="topbar-sep" />
         <span style={{ fontWeight: 600, fontSize: 'var(--fs-title)' }}>{t('helpExport')}</span>
         <span className="bar-status">
           {progress ? tz(`${progress.done} of ${progress.total} written`, `已写入 ${progress.done} / ${progress.total}`) : ''}
@@ -164,6 +167,7 @@ export function ExportPage() {
         <span className="export-count" style={{ marginRight: 12 }}>
           {tz(`${frames.length} image${frames.length === 1 ? '' : 's'}`, `${frames.length} 张`)}
         </span>
+        <DragRegion className="topbar-gap" />
         {batch ? (
           <Button onClick={() => (stop.current = true)}>
             {tz('Stop', '停止')}
@@ -178,6 +182,7 @@ export function ExportPage() {
             </Button>
           </>
         )}
+        <WindowControls />
       </div>
       {progress && <div className="export-progress" data-testid="export-progress"><span style={{ width: `${Math.round((progress.done / Math.max(1, progress.total)) * 100)}%` }} /></div>}
       <div className="export-body">

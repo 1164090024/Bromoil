@@ -59,6 +59,37 @@ test('the window: two rails, the bar, the canvas, the filmstrip', async ({ page 
   await expect(page.getByTestId('navigator').locator('canvas')).toBeVisible();
 });
 
+test('the integrated title bar: Bromoil menu, drag region and no native chrome controls in the harness', async ({ page }) => {
+  await openRoll(page);
+  const menuButton = page.getByTestId('app-menu');
+  await expect(menuButton).toBeVisible();
+  await expect(menuButton).toContainText('Bromoil');
+  await expect(page.getByTestId('topbar').getByTestId('drag-region')).toBeVisible();
+  // Window buttons exist only in the Tauri shell, not the browser harness.
+  await expect(page.getByTestId('window-controls')).toHaveCount(0);
+
+  await menuButton.click();
+  await expect(page.getByTestId('app-menu-content')).toBeVisible();
+  for (const id of ['file', 'edit', 'view', 'frame', 'crop', 'tool', 'help']) {
+    await expect(page.getByTestId(`app-menu-${id}`)).toBeVisible();
+  }
+  await page.getByTestId('app-menu-file').hover();
+  const settings = page.getByRole('menuitem', { name: /Settings/ });
+  await expect(settings).toBeVisible();
+  await expect(settings).toContainText('Ctrl+,');
+  await settings.click();
+  await expect(page.getByTestId('settings')).toBeVisible();
+  await page.keyboard.press('Escape');
+
+  // Labels follow the language switch without reinstalling a native menu.
+  await page.evaluate(() => (window as unknown as { __spk: { settingsStore: { getState(): { set(k: string, v: string): void } } } }).__spk.settingsStore.getState().set('language', 'simplifiedChinese'));
+  await expect(menuButton).toHaveAttribute('aria-label', 'Bromoil 菜单');
+  await menuButton.click();
+  await expect(page.getByTestId('app-menu-file')).toContainText('文件');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (window as unknown as { __spk: { settingsStore: { getState(): { set(k: string, v: string): void } } } }).__spk.settingsStore.getState().set('language', 'english'));
+});
+
 test('the Safelight shell: gutters, frame numbers and the slider instrument', async ({ page }) => {
   await openRoll(page);
 

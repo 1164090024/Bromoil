@@ -93,7 +93,16 @@ html[data-density='compact'] .library-top {
   gap: var(--space-xs);
 }
 html[data-density='compact'] .library-search {
-  width: calc(160px * var(--ui-scale));
+  width: calc(140px * var(--ui-scale));
+}
+html[data-density='compact'] .library-top .pill-menu {
+  min-width: calc(64px * var(--ui-scale));
+}
+html[data-density='compact'] .library-top {
+  padding: 0 var(--space-xs) 0 var(--space-sm);
+}
+html[data-density='compact'] .library-top .btn {
+  padding: 0 calc(8px * var(--ui-scale));
 }
 html[data-density='compact'] .topbar {
   gap: 0;

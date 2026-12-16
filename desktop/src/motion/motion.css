@@ -213,6 +213,8 @@ button,
 .status-filter:active:not(:disabled),
 .status-toggle:active:not(:disabled),
 .top-action:active:not(:disabled),
+.app-menu-trigger:active:not(:disabled),
+.window-control:active:not(:disabled),
 .btn:active:not(:disabled),
 .checkbox:active:not(:disabled) {
   transform: scale(0.98);

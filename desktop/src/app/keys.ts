@@ -10,7 +10,7 @@
 
 import { setGeometry, setModule, selectRelative, setOriginal, setPickingWB, setStraightenLine, setTool, toggleAdjustments, toggleCompare, undo, redo, zoomStep, zoomTo, zoomToFit, currentFitZoom, copySettings, pasteSettings, selectAllFrames, sessionStore, setPages, rateSelection, flagSelection } from '../state/session';
 import { turned } from '@shared/geometry';
-import { openDialog, openExport, restartHost } from './actions';
+import { openDialog, openExport, openFilesDialog, restartHost } from './actions';
 import { settingsStore } from '../state/settings';
 import { platform } from '../platform';
 
@@ -49,9 +49,12 @@ type Action = () => void;
 export function shortcutTable(): Record<string, Action> {
   const geo = (fn: Parameters<typeof setGeometry>[0]) => () => setGeometry(fn);
   return {
-    // Ctrl (Cmd on a Mac keyboard) — also menu accelerators in the app.
+    // Ctrl (Cmd on a Mac keyboard) — the webview owns every shortcut now that
+    // the application menu is in-app (no native accelerators).
     'ctrl+o': () => void openDialog(),
+    'ctrl+shift+o': () => void openFilesDialog(),
     'ctrl+e': openExport,
+    'ctrl+q': () => void platform().windowClose(),
     'ctrl+z': undo,
     'ctrl+shift+z': redo,
     'ctrl+y': redo,
@@ -121,12 +124,10 @@ export function chord(e: KeyLike): string {
   return (e.ctrlKey || e.metaKey ? 'ctrl+' : '') + (e.altKey ? 'alt+' : '') + (e.shiftKey && k.length > 1 ? 'shift+' : e.shiftKey && /[a-z]/.test(k) ? 'shift+' : '') + k;
 }
 
-export function installKeys(menuOwns: Set<string> = new Set()): () => void {
+export function installKeys(): () => void {
   const table = shortcutTable();
   const onKey = (e: KeyboardEvent) => {
     if (isTypingKey(e)) return;
-    // The native menu's accelerators: the menu runs them, not this handler.
-    if (menuOwns.has(chord(e))) return;
     // Pages over the editor take only their own keys (and Escape).
     const s = sessionStore.getState();
     const c = chord(e);

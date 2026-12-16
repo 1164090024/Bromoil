@@ -20,6 +20,8 @@
         "minHeight": 680,
         "maximized": true,
         "theme": "Dark",
+        "decorations": false,
+        "shadow": true,
         "backgroundColor": "#06080a",
         "dragDropEnabled": true
       }

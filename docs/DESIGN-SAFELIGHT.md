@@ -14,7 +14,7 @@
 > follow. Where a number differs from `tokens.css`, the file wins.
 >
 > Also includes the opening boot splash (section 6.5, "Safelight Instrument"
-> direction). Still outside the automated gate: the isolated manual 130–200 %
+> direction) and the frameless window chrome (section 6.6). Still outside the automated gate: the isolated manual 130–200 %
 > scale checks have not been redone since phase 5, and screenshots are
 > mock-host only (no real RAW/photograph library grid).
 
@@ -389,6 +389,36 @@ above everything else) shows the Safelight instrument as the opening screen:
 - First paint before React mounts already matches `--ground`: the Tauri window
   `backgroundColor` is `#06080a` and `index.html` carries an inline
   `html, body { background: #06080a }` plus `<meta name="theme-color">`.
+
+### 6.6 Window chrome (frameless)
+
+The main Tauri window is frameless (`decorations: false`, `shadow: true`) so the
+native title bar and native menu bar no longer break the Safelight card shell:
+
+- Each module's top-bar card carries the chrome: Develop `.topbar`, Library
+  `.library-top`, Export's `.topbar` all start with the **Bromoil menu** button
+  (6 px amber dot with `--accent-soft` halo, wordmark, chevron) and end with
+  the window controls. In compact density the wordmark hides and only the lamp
+  mark remains.
+- The Bromoil menu opens seven nested groups (File / Edit / View / Frame /
+  Crop / Tool / Help) built from `app/menus.ts`; items show their shortcut hint
+  right-aligned in mono `--fs-caption` `--dim`. Labels follow the language
+  switch without reinstalling anything native.
+- The flexible gap in each bar is the drag region: pressing it calls
+  `startDragging()`, double-click toggles maximize/restore. It carries no
+  hover or focus decoration.
+- Window controls are 32 × 32 ghost buttons separated by a hairline:
+  minimize, maximize/restore (icon swaps with the window state), close.
+  Hover is `--pill-hover`; close hovers on `--danger-surface` with a
+  `--danger` glyph. They hide in fullscreen and in the browser harness.
+- The webview now owns every shortcut (no native accelerators): `keys.ts`
+  handles all Ctrl chords including `Ctrl+Shift+O` and `Ctrl+Q`; single-key
+  shortcuts stay labels only (trap 32).
+- Trade-offs: a custom maximize button does not show the Windows 11 Snap
+  Layouts flyout on hover; Win+Arrow / edge snapping still work. Borderless
+  resizing, shadow and maximize state need a real-Tauri pass on Windows.
+- Tauri checks happen at boot in the webview (`inTauri()`); the window starts
+  on `--ground` with no white flash (section 6.5).
 
 ## 7. Components
 

@@ -1,6 +1,6 @@
 // Trap 32: a single-key shortcut must not fire from inside a text field.
 import { describe, expect, it } from 'vitest';
-import { chord, isTypingKey } from './keys';
+import { chord, isTypingKey, shortcutTable } from './keys';
 
 const field = { tagName: 'INPUT', type: 'text', isContentEditable: false } as unknown as EventTarget;
 const checkbox = { tagName: 'INPUT', type: 'checkbox', isContentEditable: false } as unknown as EventTarget;
@@ -32,5 +32,12 @@ describe('typing-key guard', () => {
     expect(chord(k('[', div, { ctrlKey: true, altKey: true }))).toBe('ctrl+alt+[');
     expect(chord(k('?', div, { shiftKey: true }))).toBe('?');
     expect(chord(k('/', div, { shiftKey: true }))).toBe('?');
+  });
+
+  it('owns every former native-menu shortcut in the webview', () => {
+    const table = shortcutTable();
+    for (const key of ['ctrl+o', 'ctrl+shift+o', 'ctrl+e', 'ctrl+z', 'ctrl+shift+z', 'ctrl+shift+c', 'ctrl+shift+v', 'ctrl+a', 'ctrl+=', 'ctrl+-', 'ctrl+0', 'ctrl+b', 'ctrl+shift+f', 'ctrl+shift+b', 'ctrl+alt+r', 'ctrl+alt+[', 'ctrl+alt+]', 'ctrl+,', 'ctrl+q', 'f11', 'f1']) {
+      expect(typeof table[key], `shortcut ${key}`).toBe('function');
+    }
   });
 });

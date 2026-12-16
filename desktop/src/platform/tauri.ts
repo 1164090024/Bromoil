@@ -96,5 +96,29 @@ export function tauriPlatform(): Platform {
       const w = getCurrentWindow();
       await w.setFullscreen(!(await w.isFullscreen()));
     },
+    windowMinimize: () => getCurrentWindow().minimize(),
+    async windowToggleMaximize() {
+      const w = getCurrentWindow();
+      await w.toggleMaximize();
+      return w.isMaximized();
+    },
+    windowClose: () => getCurrentWindow().close(),
+    windowStartDragging: () => getCurrentWindow().startDragging(),
+    windowIsMaximized: () => getCurrentWindow().isMaximized(),
+    onWindowState(cb) {
+      const w = getCurrentWindow();
+      let last = '';
+      const report = () => {
+        void Promise.all([w.isMaximized(), w.isFullscreen()]).then(([maximized, fullscreen]) => {
+          const key = `${maximized}:${fullscreen}`;
+          if (key === last) return;
+          last = key;
+          cb(maximized, fullscreen);
+        });
+      };
+      report();
+      const un = w.onResized(report);
+      return () => void un.then((f) => f());
+    },
   };
 }

@@ -154,3 +154,27 @@ export const FlipV = ({ size, ...p }: P) => (
     <path d="M1 8h14M3 6L13 1.5V6zM3 10l10 4.5V10z" />
   </svg>
 );
+
+// Custom window chrome controls: 1.4 px strokes on an 18 px box.
+export const WindowMinimize = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 15, p)} strokeWidth={1.4}>
+    <line x1="2.5" y1="8" x2="13.5" y2="8" />
+  </svg>
+);
+export const WindowMaximize = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 15, p)} strokeWidth={1.4}>
+    <rect x="2.5" y="2.5" width="11" height="11" rx="1.6" />
+  </svg>
+);
+export const WindowRestore = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 15, p)} strokeWidth={1.4}>
+    <rect x="2.5" y="5" width="8.5" height="8.5" rx="1.4" />
+    <path d="M5.5 5V3.9A1.4 1.4 0 016.9 2.5h6.2A1.4 1.4 0 0114.5 3.9v6.2a1.4 1.4 0 01-1.4 1.4H12" />
+  </svg>
+);
+export const WindowClose = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 15, p)} strokeWidth={1.4}>
+    <line x1="3" y1="3" x2="13" y2="13" />
+    <line x1="13" y1="3" x2="3" y2="13" />
+  </svg>
+);

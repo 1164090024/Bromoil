@@ -23,6 +23,7 @@ import { useUiScale } from '../../state/uiScale';
 import type { CatalogSort, MarkFlag } from '@shared/library';
 import { catalogThumbs } from './catalogThumbs';
 import { ModuleSwitch } from '../../app/ModuleSwitch';
+import { AppMenuButton, DragRegion, WindowControls } from '../../app/WindowChrome';
 
 const BASE_PAD = 18;
 const BASE_GAP = 12;
@@ -511,6 +512,7 @@ export function LibraryPage() {
   return (
     <div className="library" data-testid="library-page">
       <div className="library-top">
+        <AppMenuButton />
         <ModuleSwitch />
         <span className="library-sep" />
         <input
@@ -553,7 +555,7 @@ export function LibraryPage() {
             display={tz('Add to collection…', '加入集合…')}
           />
         )}
-        <span className="library-gap" />
+        <DragRegion className="library-gap" />
         <Button variant={activeFilters ? 'primary' : 'secondary'} onClick={() => setShowFilters((v) => !v)}>
           {tz('Filters', '筛选')}
           {activeFilters ? ` ${activeFilters}` : ''}
@@ -564,6 +566,7 @@ export function LibraryPage() {
         <Button disabled={!roots.length || busy} onClick={() => void platform().catalogScan(rootId ?? undefined)}>
           {tz('Refresh', '刷新')}
         </Button>
+        <WindowControls />
       </div>
 
       {showFilters && (

@@ -152,5 +152,11 @@ export function browserPlatform(): Platform {
       if (document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     },
+    windowMinimize: async () => {},
+    windowToggleMaximize: async () => false,
+    windowClose: async () => {},
+    windowStartDragging: async () => {},
+    windowIsMaximized: async () => false,
+    onWindowState: () => () => {},
   };
 }

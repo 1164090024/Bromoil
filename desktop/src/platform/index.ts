@@ -148,6 +148,13 @@ export interface Platform {
   setTitle(title: string): Promise<void>;
   log(level: 'info' | 'warn' | 'error', message: string): void;
   toggleFullscreen(): Promise<void>;
+  // Custom window chrome (frameless Tauri window).
+  windowMinimize(): Promise<void>;
+  windowToggleMaximize(): Promise<boolean>;
+  windowClose(): Promise<void>;
+  windowStartDragging(): Promise<void>;
+  windowIsMaximized(): Promise<boolean>;
+  onWindowState(cb: (maximized: boolean, fullscreen: boolean) => void): () => void;
 }
 
 let instance: Platform | null = null;

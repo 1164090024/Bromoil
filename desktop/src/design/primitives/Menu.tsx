@@ -14,14 +14,25 @@ function cx(...parts: (string | false | undefined)[]): string {
 type ContentProps = ComponentProps<typeof DropdownMenu.Content>;
 type ItemProps = ComponentProps<typeof DropdownMenu.Item>;
 type LabelProps = ComponentProps<typeof DropdownMenu.Label>;
+type SubTriggerProps = ComponentProps<typeof DropdownMenu.SubTrigger>;
+type SubContentProps = ComponentProps<typeof DropdownMenu.SubContent>;
 
 export const Menu = {
   Root: DropdownMenu.Root,
   Trigger: DropdownMenu.Trigger,
   Portal: DropdownMenu.Portal,
+  Sub: DropdownMenu.Sub,
 
   Content({ className, ...rest }: ContentProps) {
     return <DropdownMenu.Content className={cx('menu', className)} {...rest} />;
+  },
+
+  SubTrigger({ className, ...rest }: SubTriggerProps) {
+    return <DropdownMenu.SubTrigger className={cx('menu-item', 'menu-sub-trigger', className)} {...rest} />;
+  },
+
+  SubContent({ className, ...rest }: SubContentProps) {
+    return <DropdownMenu.SubContent className={cx('menu', 'menu-sub-content', className)} {...rest} />;
   },
 
   Item({ className, ...rest }: ItemProps) {

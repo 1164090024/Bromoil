@@ -11,8 +11,6 @@ import { settingsStore } from './state/settings';
 import { boot } from './state/session';
 import { App } from './app/App';
 import { installKeys } from './app/keys';
-import { MENU_CHORDS, installMenu } from './app/menus';
-import { inTauri } from './host/transport';
 import { useSettings } from './state/settings';
 import { applySetting, refreshDensity, refreshUiScale, watchUiScale } from './state/uiScale';
 
@@ -26,7 +24,6 @@ void refreshUiScale(settingsStore.getState().interfaceScale);
 watchUiScale(() => settingsStore.getState().interfaceScale);
 window.addEventListener('resize', refreshDensity);
 
-let lastLanguage = settingsStore.getState().language;
 let lastScale = settingsStore.getState().interfaceScale;
 settingsStore.subscribe((s) => {
   applySettings();
@@ -34,14 +31,9 @@ settingsStore.subscribe((s) => {
     lastScale = s.interfaceScale;
     void refreshUiScale(s.interfaceScale);
   }
-  if (s.language !== lastLanguage) {
-    lastLanguage = s.language;
-    if (inTauri()) void installMenu().catch((e) => console.error('menu', e));
-  }
 });
 
-installKeys(inTauri() ? MENU_CHORDS : new Set());
-if (inTauri()) void installMenu().catch((e) => console.error('menu', e));
+installKeys();
 
 // The webview's own context menu (Reload / Inspect) is not the app's.
 if (import.meta.env.PROD) window.addEventListener('contextmenu', (e) => e.preventDefault());

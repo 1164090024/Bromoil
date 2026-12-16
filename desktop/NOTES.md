@@ -12,6 +12,14 @@ Newest state first in each list. Read with `git log --oneline -20 -- desktop`.
 - **Motion:** collapse/rails/filmstrip use the discretised smooth spring with shorter exits, `SegmentedSwitch` shares the `SelectionIndicator`, module view rises 8 px, tooltips fade in/out.
 - **Docs/tests:** `docs/DESIGN-SAFELIGHT.md` updated (phase 5 done, honest verification status); new `styles/tokens.test.ts` and `controls/controls.keyboard.test.tsx`; e2e covers gutters, frame numbers, slider instrument (neutral→amber, zero flash) and the working lamp; `vitest.config.ts` uses automatic JSX. Library, Develop, Export, Settings and Shortcuts screenshots reviewed at 1920×1080, 3840×2160@100 % and @150 % (no page overflow); manual 130–200 % scales and a real-photo Library grid remain.
 
+## Status (2026-12-16, immersive frameless window chrome)
+
+- **Frameless shell:** `src-tauri/tauri.conf.json` sets `decorations: false` and `shadow: true`; capabilities add `allow-minimize`, `allow-toggle-maximize`, `allow-is-maximized`, `allow-start-dragging`.
+- **Chrome components:** `app/WindowChrome.tsx` provides `AppMenuButton` (amber lamp + Bromoil wordmark + nested seven-group menu with shortcut hints), `DragRegion` (mousedown → `startDragging`, double-click → `toggleMaximize`) and `WindowControls` (32 px minimize/maximize-restore/close, fullscreen/browser hidden). They live in the Develop, Library and Export top-bar cards; compact density hides the wordmark and tightens the Library bar.
+- **Menus moved in-app:** `app/menus.ts` is now a pure menu model (`appMenuModel`, `shortcutLabel`); `design/primitives/Menu.tsx` exposes `Sub/SubTrigger/SubContent`; `main.tsx` no longer installs a native menu; `app/keys.ts` owns every shortcut and adds `Ctrl+Shift+O` and `Ctrl+Q`.
+- **Platform:** `platform` gained `windowMinimize/windowToggleMaximize/windowClose/windowStartDragging/windowIsMaximized/onWindowState` (Tauri implementation; browser no-ops).
+- **Tests/docs:** `app/menus.test.ts`, extended `keys.test.ts`, e2e "the integrated title bar" (menu groups, submenu action, language switch, drag region, no fake controls in harness); `docs/DESIGN-SAFELIGHT.md` §6.6; screenshots at 1920×1080 and 1100 compact show no bar overflow; `cargo check` passes. Real-Tauri manual verification (drag, double-click, resize edges, fullscreen) still to do on Windows/Linux.
+
 ## Status (2026-12-16, opening splash "Safelight Instrument")
 
 - **Boot splash:** `app/BootSplash.tsx` + `styles/splash.css` show a full-screen `--ground` overlay with the Bromoil wordmark, the working lamp, a miniature ticked slider (9 ticks, 10×18 fader with glow, 72×32 mono readout) and stage copy ("Waking the darkroom…" / "Loading film and paper profiles…" / "Starting the render engine…" / "Ready"). Real boot progress comes from `bootStage`/`bootDone` in the session store, advanced in `state/session/boot.ts` around `loadCatalog()`, the host handshake and launch-path pickup; a failed host exits immediately.
@@ -147,11 +155,13 @@ an environment workaround, not a product default.
 - **Settings, About and Export are in-window pages/dialogs, not separate Tauri
   windows**: the macOS windows share one in-process `Session`; one webview with
   one store is the faithful equivalent, and avoids cross-window state sync.
-- **Native window decorations on Windows and Linux** (`theme: Dark`). A
-  custom title bar (`decorations: false`) loses Windows 11 Snap Layouts on the
-  maximise button, the system's resize borders/DPI handling and accessibility,
-  for a look the macOS app gets from its hidden title bar. The top bar keeps
-  the macOS layout; the title bar above it is the OS's.
+- **Frameless window with in-app chrome** (decision updated 2026-12-16):
+  the main window uses `decorations: false`, `shadow: true` and the top-bar
+  cards carry the Bromoil menu, drag region and minimize/maximize/close
+  buttons. The earlier native-decorations decision was reversed for an
+  immersive single-row chrome; Windows 11 Snap Layouts flyout is lost (Win+Arrow
+  and edge snapping remain), and real-Tauri verification of borderless resize,
+  shadow, drag and maximize is still required on Windows/Linux.
 - **Sidecar keys:** the sha256 is of the standardized absolute path (`.`/`..`
   resolved, symlinks not followed) as UTF-8, like `URL.standardizedFileURL`.
   On Windows the fingerprint has no inode, so a moved file is not recognised

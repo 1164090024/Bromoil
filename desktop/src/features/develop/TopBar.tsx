@@ -14,6 +14,7 @@ import { settingsStore, useSettings } from '../../state/settings';
 import { useUiScale } from '../../state/uiScale';
 import { openDialog } from '../../app/actions';
 import { ModuleSwitch } from '../../app/ModuleSwitch';
+import { AppMenuButton, DragRegion, WindowControls } from '../../app/WindowChrome';
 
 export function TopBar() {
   const leftCollapsed = useSettings((s) => s.leftCollapsed);
@@ -33,6 +34,7 @@ export function TopBar() {
 
   return (
     <div className="topbar" data-testid="topbar">
+      <AppMenuButton />
       <ModuleSwitch />
       <span className="topbar-sep" />
       {/* file */}
@@ -56,7 +58,7 @@ export function TopBar() {
         <Crop />
       </IconButton>
 
-      <span className="topbar-gap" />
+      <DragRegion className="topbar-gap" />
 
       {/* view */}
       <button className={'action-pill' + (original ? ' active' : '')} disabled={!selection} onClick={() => setOriginal(!original)} title={tz('Show the camera’s own rendering, before any film simulation (Space, while held).', '显示相机自身的渲染，未经胶片模拟（按住空格键）。')}>
@@ -120,6 +122,7 @@ export function TopBar() {
       <IconButton label={rightCollapsed ? t('helpEditRailShow') : t('helpEditRailHide')} onClick={() => settingsStore.getState().set('rightCollapsed', !rightCollapsed)}>
         <SidebarRight />
       </IconButton>
+      <WindowControls />
     </div>
   );
 }
