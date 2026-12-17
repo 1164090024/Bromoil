@@ -2,6 +2,7 @@
 add_executable(spektralab-host
     main.cpp
     devices.cpp
+    export_check.cpp
     image_io.cpp
     lens_correct.cpp
     output.cpp
@@ -31,6 +32,30 @@ if(SPEKTRALAB_LENSFUN AND NOT WIN32 AND NOT APPLE)
         target_compile_definitions(spektralab-host PRIVATE SPK_HAVE_LENSFUN=1)
         message(STATUS "spektralab-host: lens correction with lensfun ${LENSFUN_VERSION}")
     endif()
+endif()
+if(BUILD_TESTING)
+    add_executable(spk_export_check
+        tests/export_check_test.cpp
+        export_check.cpp
+        image_io.cpp
+        output.cpp
+        platform.cpp
+        stb_impl.cpp
+        tiff_ifd.cpp
+        white_balance.cpp
+    )
+    target_compile_features(spk_export_check PRIVATE cxx_std_20)
+    target_include_directories(spk_export_check PRIVATE
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../include"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb")
+    target_link_libraries(spk_export_check PRIVATE spk_image_io spk_libraw spektralab_engine spektralab_core)
+    if(WIN32)
+        target_link_libraries(spk_export_check PRIVATE ws2_32 shell32)
+    endif()
+    add_test(NAME spk_export_check
+        COMMAND spk_export_check "${CMAKE_CURRENT_SOURCE_DIR}/../resources/io/sRGB.icc")
 endif()
 if(DEFINED SPEKTRALAB_HOST_VERSION)
     target_compile_definitions(spektralab-host PRIVATE SPEKTRALAB_HOST_VERSION="${SPEKTRALAB_HOST_VERSION}")

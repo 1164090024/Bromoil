@@ -32,6 +32,7 @@
 
 #include "image_io.hpp"
 #include "devices.hpp"
+#include "export_check.hpp"
 #include "lens_correct.hpp"
 #include "json.hpp"
 #include "output.hpp"
@@ -1277,11 +1278,20 @@ struct Encoded {
 // Linear target RGB -> file bytes in `format`.
 void encode_file(const OutputTransform& t, std::vector<float>& lin, uint32_t w, uint32_t h,
                  const std::string& format, int quality, const std::vector<uint8_t>& icc, std::vector<uint8_t>& out,
-                 const Exif* exif) {
+                 const Exif* exif, const std::string& space) {
     std::string error;
-    if (format == "tiff16") {
+    if (format == "dng16") {
         std::vector<uint16_t> rgba;
-        t.encode_rgba16(lin, rgba);
+        t.encode_rgba16_linear(lin, rgba);
+        std::vector<uint16_t> rgb(size_t(w) * h * 3);
+        for (size_t p = 0; p < size_t(w) * h; ++p) for (int c = 0; c < 3; ++c) rgb[p * 3 + c] = rgba[p * 4 + c];
+        if (!encode_dng16(rgb.data(), w, h, space, icc, out, error, exif)) throw HostError{"io_error", error};
+        return;
+    }
+    if (format == "tiff16" || format == "tiff16_linear") {
+        std::vector<uint16_t> rgba;
+        if (format == "tiff16_linear") t.encode_rgba16_linear(lin, rgba);
+        else t.encode_rgba16(lin, rgba);
         std::vector<uint16_t> rgb(size_t(w) * h * 3);
         for (size_t p = 0; p < size_t(w) * h; ++p) for (int c = 0; c < 3; ++c) rgb[p * 3 + c] = rgba[p * 4 + c];
         if (!encode_tiff(rgb.data(), w, h, 16, icc, out, error, exif)) throw HostError{"io_error", error};
@@ -1295,13 +1305,37 @@ void encode_file(const OutputTransform& t, std::vector<float>& lin, uint32_t w, 
     if (format == "tiff8") ok = encode_tiff(rgb.data(), w, h, 8, icc, out, error, exif);
     else if (format == "png") ok = encode_png8(rgb.data(), w, h, icc, out, error, exif);
     else if (format == "jpeg") ok = encode_jpeg(rgb.data(), w, h, quality, icc, out, error, exif);
-    else throw HostError{"bad_request", "format must be tiff16, tiff8, jpeg or png"};
+    else throw HostError{"bad_request", "format must be tiff16, tiff16_linear, tiff8, jpeg or png"};
     if (!ok) throw HostError{"io_error", error};
 }
 
 void check_format(const std::string& format) {
-    if (format != "tiff16" && format != "tiff8" && format != "jpeg" && format != "png")
-        throw HostError{"bad_request", "format must be tiff16, tiff8, jpeg or png"};
+    if (format != "tiff16" && format != "tiff16_linear" && format != "tiff8" && format != "jpeg" && format != "png" &&
+        format != "dng16")
+        throw HostError{"bad_request", "format must be tiff16, tiff16_linear, tiff8, jpeg, png or dng16"};
+}
+
+// The transfer mode of the encoded pixels handed to write_image (see output.cpp).
+uint32_t space_cctf_mode(const std::string& engine_space) {
+    if (engine_space == "ProPhoto RGB") return 1;
+    if (engine_space == "Adobe RGB (1998)") return 2;
+    return 0;   // sRGB and Display P3 share the sRGB transfer function
+}
+
+// An encoder returning ok and a reader accepting the file are two claims.
+// Verify the bytes before publishing them, then confirm the written file has
+// the size we verified (the atomic rename already happened).
+void verify_encoded_export(const std::vector<uint8_t>& bytes, const std::string& format, uint32_t w, uint32_t h,
+                           const std::vector<uint8_t>& icc, bool expect_exif) {
+    const ExportCheck check = verify_export(bytes, ExportExpectation{format, w, h, icc, expect_exif});
+    if (!check.ok) throw HostError{"io_error", "export verification failed (" + format + "): " + check.error};
+}
+
+void verify_written_size(const fs::path& path, size_t expected) {
+    std::error_code ec;
+    const auto actual = fs::file_size(path, ec);
+    if (ec || actual != expected)
+        throw HostError{"io_error", "written file size does not match the verified buffer: " + path_utf8(path)};
 }
 
 void shrink_to(std::vector<float>& lin, uint32_t& w, uint32_t& h, uint32_t long_edge) {
@@ -1354,10 +1388,14 @@ Json m_export_image(const Request& q) {
     shrink_to(lin, w, h, long_edge);
     std::vector<uint8_t> icc, bytes;
     std::string error;
-    if (!icc_for(space, g.resources, icc, error)) throw HostError{"io_error", error};
+    if (format == "tiff16_linear" || format == "dng16") {
+        if (!icc_for_linear(space, g.resources, icc, error)) throw HostError{"io_error", error};
+    } else if (!icc_for(space, g.resources, icc, error)) throw HostError{"io_error", error};
     const Exif exif = exif_of(s->metadata);
-    encode_file(t, lin, w, h, format, quality, icc, bytes, &exif);
+    encode_file(t, lin, w, h, format, quality, icc, bytes, &exif, space);
+    verify_encoded_export(bytes, format, w, h, icc, true);
     if (!write_file_atomic(path, bytes, overwrite, error)) throw HostError{"io_error", error};
+    verify_written_size(path, bytes.size());
     progress_event(*s, progress_id, 1.0, "done");
     return written(path, w, h, bytes.size(), space);
 }
@@ -1378,7 +1416,9 @@ Json m_write_image(const Request& q) {
     const int quality = q.params.at("quality").as_int(92);
     std::vector<uint8_t> icc, bytes;
     std::string error;
-    if (!icc_for(space, g.resources, icc, error)) throw HostError{"io_error", error};
+    if (format == "tiff16_linear" || format == "dng16") {
+        if (!icc_for_linear(space, g.resources, icc, error)) throw HostError{"io_error", error};
+    } else if (!icc_for(space, g.resources, icc, error)) throw HostError{"io_error", error};
     // R1: the shooting data of the photograph the pixels came from.
     std::optional<Exif> exif;
     const std::string source = optional_string(q.params, "source_path");
@@ -1396,6 +1436,19 @@ Json m_write_image(const Request& q) {
         std::vector<uint16_t> rgb(pixels * 3);
         for (size_t p = 0; p < pixels; ++p) for (int c = 0; c < 3; ++c) rgb[p * 3 + c] = sample(p * 4 + c);
         ok = encode_tiff(rgb.data(), uint32_t(w), uint32_t(h), 16, icc, bytes, error, ex);
+    } else if (format == "tiff16_linear" || format == "dng16") {
+        // The caller's pixels are encoded in `space`; linearise through the
+        // same transfer table the output transform uses, then store linearly.
+        const uint32_t mode = space_cctf_mode(space);
+        std::vector<uint16_t> rgb(pixels * 3);
+        for (size_t p = 0; p < pixels; ++p) {
+            for (int c = 0; c < 3; ++c) {
+                const float lin = cctf_decode_mode(float(sample(p * 4 + c)) / 65535.0f, mode);
+                rgb[p * 3 + c] = uint16_t(std::lround(std::clamp(lin, 0.0f, 1.0f) * 65535.0f));
+            }
+        }
+        if (format == "dng16") ok = encode_dng16(rgb.data(), uint32_t(w), uint32_t(h), space, icc, bytes, error, ex);
+        else ok = encode_tiff(rgb.data(), uint32_t(w), uint32_t(h), 16, icc, bytes, error, ex);
     } else {
         std::vector<uint8_t> rgb(pixels * 3);
         for (size_t p = 0; p < pixels; ++p)
@@ -1405,7 +1458,9 @@ Json m_write_image(const Request& q) {
         else ok = encode_jpeg(rgb.data(), uint32_t(w), uint32_t(h), quality, icc, bytes, error, ex);
     }
     if (!ok) throw HostError{"io_error", error};
+    verify_encoded_export(bytes, format, uint32_t(w), uint32_t(h), icc, ex != nullptr);
     if (!write_file_atomic(path, bytes, overwrite, error)) throw HostError{"io_error", error};
+    verify_written_size(path, bytes.size());
     Json r = written(path, uint32_t(w), uint32_t(h), bytes.size(), space);
     r.set("exif_copied", Json(ex != nullptr));
     return r;

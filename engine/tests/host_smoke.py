@@ -188,14 +188,15 @@ def exercise(host, path, tmp, label, raw):
         check(h["ok"], f"{label}: reprint preview display-p3",
               h.get("error") or f'reprinted={h["result"]["reprinted"]} {h["result"]["image"]["color_space"]}')
 
-    for fmt, cs, ext in (("tiff16", "sRGB", "tif"), ("tiff8", "display-p3", "tif"), ("png", "sRGB", "png"),
-                         ("jpeg", "prophoto", "jpg")):
+    for fmt, cs, ext in (("tiff16", "sRGB", "tif"), ("tiff16_linear", "prophoto", "tif"),
+                         ("dng16", "prophoto", "dng"), ("tiff8", "display-p3", "tif"),
+                         ("png", "sRGB", "png"), ("jpeg", "prophoto", "jpg")):
         out = os.path.join(tmp, f"{label}-{fmt}.{ext}")
         h, _ = host.call("export_image", {"session": sid, "path": out, "format": fmt, "color_space": cs,
                                           "long_edge": 1200 if raw else 0})
         if check(h["ok"] and os.path.getsize(out) == h["result"]["bytes"], f"{label}: export {fmt} {cs}",
                  h.get("error") or f'{h["result"]["width"]}x{h["result"]["height"]} {h["result"]["bytes"]} B'):
-            if fmt.startswith("tiff"):
+            if fmt.startswith("tiff") or fmt == "dng16":
                 tags = tiff_info(out)
                 check(tags is not None and 34675 in tags and tags[256][2] == h["result"]["width"],
                       f"{label}: {fmt} has an ICC profile and its size")

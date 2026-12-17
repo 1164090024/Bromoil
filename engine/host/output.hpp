@@ -34,6 +34,8 @@ public:
     // Linear target RGB -> encoded target, then quantised.
     void encode_rgba8(const std::vector<float>& rgb, std::vector<uint8_t>& rgba) const;
     void encode_rgba16(const std::vector<float>& rgb, std::vector<uint16_t>& rgba) const;
+    // Linear target RGB -> linear 16-bit samples (linear TIFF export; no target transfer curve).
+    void encode_rgba16_linear(const std::vector<float>& rgb, std::vector<uint16_t>& rgba) const;
     uint32_t target_mode() const { return dst_mode_; }
 
 private:
@@ -64,6 +66,9 @@ float cctf_encode_mode(float v, uint32_t mode);
 // An ICC profile describing `space` ("sRGB" uses the bundled resource).
 bool icc_for(const std::string& engine_space, const std::filesystem::path& resources,
              std::vector<uint8_t>& icc, std::string& error);
+// The same space with a linear (gamma 1.0) TRC, for linear TIFF export.
+bool icc_for_linear(const std::string& engine_space, const std::filesystem::path& resources,
+                    std::vector<uint8_t>& icc, std::string& error);
 
 // The shooting data a written file carries (EXIF): what the frame came from,
 // never what it was before the host turned it upright (Orientation is 1).
@@ -81,6 +86,11 @@ bool encode_png8(const uint8_t* rgb, uint32_t width, uint32_t height, const std:
 bool encode_jpeg(const uint8_t* rgb, uint32_t width, uint32_t height, int quality,
                  const std::vector<uint8_t>& icc, std::vector<uint8_t>& out, std::string& error,
                  const Exif* exif = nullptr);
+// A linear 16-bit DNG (LinearRaw) carrying `space`'s primaries in ColorMatrix1;
+// `icc` is usually icc_for_linear(space). Writes only IFD0 (no preview IFDs).
+bool encode_dng16(const void* rgb16, uint32_t width, uint32_t height, const std::string& space,
+                  const std::vector<uint8_t>& icc, std::vector<uint8_t>& out, std::string& error,
+                  const Exif* exif = nullptr);
 // A complete little-endian TIFF-structured EXIF block (JPEG APP1 after
 // "Exif\0\0", PNG eXIf).
 std::vector<uint8_t> exif_block(const Exif& exif, uint32_t width, uint32_t height);

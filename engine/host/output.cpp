@@ -481,6 +481,20 @@ void OutputTransform::encode_rgba16(const std::vector<float>& rgb, std::vector<u
     });
 }
 
+void OutputTransform::encode_rgba16_linear(const std::vector<float>& rgb, std::vector<uint16_t>& rgba) const {
+    const size_t n = rgb.size() / 3;
+    rgba.resize(n * 4);
+    const uint32_t rows = uint32_t((n + 4095) / 4096);
+    parallel(rows, [&](uint32_t r0, uint32_t r1) {
+        for (size_t p = size_t(r0) * 4096; p < std::min(n, size_t(r1) * 4096); ++p) {
+            for (int c = 0; c < 3; ++c) {
+                rgba[p * 4 + c] = uint16_t(std::lround(std::clamp(rgb[p * 3 + c], 0.0f, 1.0f) * 65535.0f));
+            }
+            rgba[p * 4 + 3] = 65535;
+        }
+    });
+}
+
 // --- ICC ---------------------------------------------------------------------
 
 static void put32(std::vector<uint8_t>& b, uint32_t v) {
@@ -593,6 +607,49 @@ bool icc_for(const std::string& space, const std::filesystem::path& resources, s
     return false;
 }
 
+static bool space_colorants(const std::string& space, std::array<double, 9>& to_xyz_d50) {
+    if (space == "sRGB") { to_xyz_d50 = srgb_space().to_xyz_d50; return true; }
+    if (space == "Display P3") { to_xyz_d50 = display_p3_space().to_xyz_d50; return true; }
+    if (space == "ProPhoto RGB") { to_xyz_d50 = linear_prophoto_space().to_xyz_d50; return true; }
+    if (space == "Adobe RGB (1998)") {
+        to_xyz_d50 = {0.6097559, 0.2052401, 0.1492240,
+                      0.3111242, 0.6256560, 0.0632197,
+                      0.0194811, 0.0608902, 0.7448387};
+        return true;
+    }
+    return false;
+}
+
+bool icc_for_linear(const std::string& space, const std::filesystem::path& resources, std::vector<uint8_t>& icc,
+                    std::string& error) {
+    (void)resources;
+    std::array<double, 9> colorants{};
+    if (!space_colorants(space, colorants)) {
+        error = "no linear ICC profile for '" + space + "'";
+        return false;
+    }
+    const char* desc = space == "sRGB" ? "Linear sRGB"
+                     : space == "Display P3" ? "Linear Display P3"
+                     : space == "ProPhoto RGB" ? "Linear ProPhoto RGB"
+                     : "Linear Adobe RGB (1998)";
+    icc = make_icc(desc, colorants, 4);
+    return true;
+}
+
+static std::array<double, 9> inverse3(const std::array<double, 9>& m) {
+    const double a = m[0], b = m[1], c = m[2];
+    const double d = m[3], e = m[4], f = m[5];
+    const double g = m[6], h = m[7], i = m[8];
+    const double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    if (std::fabs(det) < 1e-15) return {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    const double k = 1.0 / det;
+    return {
+        (e * i - f * h) * k, (c * h - b * i) * k, (b * f - c * e) * k,
+        (f * g - d * i) * k, (a * i - c * g) * k, (c * d - a * f) * k,
+        (d * h - e * g) * k, (b * g - a * h) * k, (a * e - b * d) * k,
+    };
+}
+
 // --- writers -------------------------------------------------------------------
 
 // A little-endian IFD with its out-of-line values, laid out at a known file
@@ -620,6 +677,19 @@ public:
         for (uint32_t x : {num, den}) for (int i = 0; i < 4; ++i) v.push_back(uint8_t(x >> (8 * i)));
         add(tag, 5, 1, v);
     }
+    void rationals(uint16_t tag, const std::vector<std::pair<uint32_t, uint32_t>>& values) {
+        std::vector<uint8_t> v;
+        for (const auto& [num, den] : values)
+            for (uint32_t x : {num, den}) for (int i = 0; i < 4; ++i) v.push_back(uint8_t(x >> (8 * i)));
+        add(tag, 5, uint32_t(values.size()), v);
+    }
+    void srationals(uint16_t tag, const std::vector<std::pair<int32_t, int32_t>>& values) {
+        std::vector<uint8_t> v;
+        for (const auto& [num, den] : values)
+            for (uint32_t x : {uint32_t(num), uint32_t(den)}) for (int i = 0; i < 4; ++i) v.push_back(uint8_t(x >> (8 * i)));
+        add(tag, 10, uint32_t(values.size()), v);
+    }
+    void bytes(uint16_t tag, const std::vector<uint8_t>& values) { add(tag, 1, uint32_t(values.size()), values); }
     void undefined(uint16_t tag, const std::vector<uint8_t>& bytes) { add(tag, 7, uint32_t(bytes.size()), bytes); }
     // A LONG whose value is filled in by `serialize`'s caller (sub-IFD and
     // strip offsets); returns a handle to `patch`.
@@ -793,6 +863,97 @@ static uint32_t crc32(const uint8_t* d, size_t n, uint32_t crc = 0) {
 static void sink(void* context, void* data, int size) {
     auto* v = static_cast<std::vector<uint8_t>*>(context);
     v->insert(v->end(), static_cast<uint8_t*>(data), static_cast<uint8_t*>(data) + size);
+}
+
+bool encode_dng16(const void* rgb, uint32_t w, uint32_t h, const std::string& space,
+                  const std::vector<uint8_t>& icc, std::vector<uint8_t>& out, std::string& error,
+                  const Exif* exif_fields_in) {
+    std::array<double, 9> colorants{};
+    if (!space_colorants(space, colorants)) {
+        error = "no DNG colour matrix for '" + space + "'";
+        return false;
+    }
+    const uint64_t row_bytes = uint64_t(w) * 3 * 2;
+    const uint64_t image_bytes = row_bytes * h;
+    if (image_bytes > 0xF0000000ull) { error = "image too large for a classic DNG"; return false; }
+    const uint32_t rows_per_strip =
+        uint32_t(std::max<uint64_t>(1, std::min<uint64_t>(h, (1u << 20) / std::max<uint64_t>(1, row_bytes))));
+    const uint32_t strips = (h + rows_per_strip - 1) / rows_per_strip;
+    std::vector<uint32_t> counts(strips);
+    for (uint32_t s = 0; s < strips; ++s)
+        counts[s] = uint32_t(row_bytes * std::min(rows_per_strip, h - s * rows_per_strip));
+
+    IfdBuilder ifd, exif;
+    ifd.longs(256, {w});
+    ifd.longs(257, {h});
+    ifd.shorts(258, {16, 16, 16});
+    ifd.shorts(259, {1});
+    ifd.shorts(262, {34892});   // LinearRaw
+    const size_t offsets = ifd.placeholder(273, strips);
+    ifd.shorts(274, {1});
+    ifd.shorts(277, {3});
+    ifd.longs(278, {rows_per_strip});
+    ifd.longs(279, counts);
+    ifd.rational(282, 72, 1);
+    ifd.rational(283, 72, 1);
+    ifd.shorts(284, {1});
+    ifd.shorts(296, {2});
+    ifd.shorts(339, {1, 1, 1});
+    ifd0_fields(ifd, exif_fields_in);
+    if (!icc.empty()) ifd.undefined(34675, icc);
+
+    // DNG 1.4 baseline tags. ColorMatrix1 is XYZ(D50) -> native RGB; the
+    // illuminant is D50 (23), matching the ICC colorants' Bradford adaptation.
+    ifd.bytes(50706, {1, 4, 0, 0});       // DNGVersion
+    ifd.bytes(50707, {1, 1, 0, 0});       // DNGBackwardVersion
+    ifd.ascii(50708, "Bromoil Linear");   // UniqueCameraModel
+    const std::array<double, 9> xyz_to_rgb = inverse3(colorants);
+    std::vector<std::pair<int32_t, int32_t>> matrix;
+    matrix.reserve(9);
+    for (double v : xyz_to_rgb) {
+        const double scaled = v * 1000000.0;
+        const int32_t num = int32_t(std::lround(std::clamp(scaled, -2147483000.0, 2147483000.0)));
+        matrix.push_back({num, 1000000});
+    }
+    ifd.srationals(50721, matrix);        // ColorMatrix1
+    ifd.rationals(50728, {{1, 1}, {1, 1}, {1, 1}});   // AsShotNeutral
+    ifd.shorts(50778, {23});              // CalibrationIlluminant1: D50
+    ifd.longs(50717, {65535});            // WhiteLevel
+    ifd.longs(50713, {0});                // BlackLevel
+    ifd.shorts(50928, {1});               // ColorSpace: calibrated
+    ifd.longs(50719, {0, 0});             // DefaultCropOrigin
+    ifd.longs(50720, {w, h});             // DefaultCropSize
+    ifd.longs(50829, {0, 0, h, w});       // ActiveArea top/left/bottom/right
+
+    size_t exif_pointer = 0;
+    if (exif_fields_in) {
+        exif_pointer = ifd.placeholder(34665, 1);
+        exif_fields(exif, *exif_fields_in, w, h);
+    }
+    const size_t ifd_at = 8, exif_at = ifd_at + ifd.size();
+    const size_t pixel_at = (exif_at + (exif_fields_in ? exif.size() : 0) + 15) & ~size_t(15);
+    std::vector<uint32_t> offs(strips);
+    for (uint32_t s = 0; s < strips; ++s) offs[s] = uint32_t(pixel_at + uint64_t(s) * rows_per_strip * row_bytes);
+    ifd.patch(offsets, offs);
+    if (exif_fields_in) ifd.patch(exif_pointer, {uint32_t(exif_at)});
+
+    out.assign({'I', 'I', 42, 0, 8, 0, 0, 0});
+    const auto a = ifd.serialize(ifd_at);
+    out.insert(out.end(), a.begin(), a.end());
+    if (exif_fields_in) {
+        const auto b = exif.serialize(exif_at);
+        out.insert(out.end(), b.begin(), b.end());
+    }
+    if (out.size() > pixel_at) { error = "internal DNG layout error"; return false; }
+    out.resize(pixel_at, 0);
+    const size_t start = out.size();
+    out.resize(start + size_t(image_bytes));
+    const uint16_t* src = static_cast<const uint16_t*>(rgb);
+    for (size_t i = 0; i < size_t(image_bytes) / 2; ++i) {
+        out[start + 2 * i] = uint8_t(src[i]);
+        out[start + 2 * i + 1] = uint8_t(src[i] >> 8);
+    }
+    return true;
 }
 
 bool encode_png8(const uint8_t* rgb, uint32_t w, uint32_t h, const std::vector<uint8_t>& icc,
