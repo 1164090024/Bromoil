@@ -961,6 +961,17 @@ ExposureEvs Pipeline::exposure_evs_from(const std::vector<double>& raw, uint32_t
     out.protect_shadows = std::clamp(
         std::log2(kMidgray * std::pow(2.0, -kProtectShadowsStops) / p5),
         out.balanced, out.balanced + kProtectShadowsClampEv);
+    // Highlight-weighted: average luminance weighted by luminance squared;
+    // the weighted mean is sum(y * y^2) / sum(y^2). It pulls exposure down
+    // when a bright region would otherwise clip and leaves deep shadows alone.
+    double wsum = 0.0, ysum = 0.0;
+    for (double v : y) {
+        const double w = v * v;
+        wsum += w;
+        ysum += v * w;
+    }
+    out.highlight_weighted = wsum > 0.0 ? -std::log2((ysum / wsum) / kMidgray) : 0.0;
+    if (!std::isfinite(out.highlight_weighted)) out.highlight_weighted = 0.0;
     return out;
 }
 
@@ -968,8 +979,8 @@ bool Pipeline::measure_exposure_ev(const Image& in, double& ev, std::string& err
     const std::string& method = params_.camera.auto_exposure_method;
     if (!is_known_exposure_method(method)) {
         error = "auto_exposure_method '" + method + "' is not implemented by the native engine "
-                "(balanced, center, protect_highlights, protect_shadows, center_weighted, "
-                "average and median are)";
+                "(balanced, center, highlight_weighted, protect_highlights, protect_shadows, "
+                "center_weighted, average and median are)";
         return false;
     }
 
@@ -979,12 +990,13 @@ bool Pipeline::measure_exposure_ev(const Image& in, double& ev, std::string& err
     if (method == "center_weighted" || method == "average" || method == "median")
         return legacy_exposure_ev(Y, sh, sw, method, ev, error);
 
-    // One sample, four answers. The node only needs the session's own intent,
-    // and computing all four costs one extra log2 and a clamp next to the
-    // readback that produced `Y`.
+    // One sample, all intents. The node only needs the session's own intent,
+    // and computing them costs one extra log2 and a clamp next to the readback
+    // that produced `Y`.
     const ExposureEvs evs = exposure_evs_from(Y, sh, sw);
     if (method == "balanced") ev = evs.balanced;
     else if (method == "center") ev = evs.center;
+    else if (method == "highlight_weighted") ev = evs.highlight_weighted;
     else if (method == "protect_highlights") ev = evs.protect_highlights;
     else ev = evs.protect_shadows;
     return true;
@@ -993,6 +1005,7 @@ bool Pipeline::measure_exposure_ev(const Image& in, double& ev, std::string& err
 double ExposureEvs::of(const std::string& method) const {
     if (method == "balanced") return balanced;
     if (method == "center") return center;
+    if (method == "highlight_weighted") return highlight_weighted;
     if (method == "protect_highlights") return protect_highlights;
     if (method == "protect_shadows") return protect_shadows;
     if (method == "average") return average;

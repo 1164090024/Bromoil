@@ -474,7 +474,7 @@ bool is_known_exposure_method(const std::string& method) {
     // The three legacy meters are the Python reference's own and their
     // arithmetic does not change (RFC-015 §3); the four intents are §2.3.
     return method == "center_weighted" || method == "average" || method == "median" ||
-           method == "balanced" || method == "center" ||
+           method == "balanced" || method == "center" || method == "highlight_weighted" ||
            method == "protect_highlights" || method == "protect_shadows";
 }
 
@@ -587,7 +587,7 @@ bool validate_delta(const Json& delta, std::string& error, std::string& param) {
         }
         if (kv.first == "auto_exposure_method" && !is_known_exposure_method(v.as_string())) {
             error = "'auto_exposure_method' = '" + v.as_string() +
-                    "' is not an exposure method (balanced, center, protect_highlights, "
+                    "' is not an exposure method (balanced, center, highlight_weighted, protect_highlights, "
                     "protect_shadows, center_weighted, average, median)";
             param = kv.first;
             return false;

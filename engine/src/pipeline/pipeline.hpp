@@ -250,6 +250,8 @@ struct ExposureEvs {
     double center_weighted = 0.0;
     double average = 0.0;
     double median = 0.0;
+    /// Luminance-squared weighted mean (highlights dominate the exposure).
+    double highlight_weighted = 0.0;
     /// The EV for a method by its wire name.
     double of(const std::string& method) const;
 };

@@ -2927,6 +2927,7 @@ spk_status spk_solve(spk_session* session, const char* target, char** out_json) 
         solved.set("exposure_compensation_ev", Json(evs.of(session->params.camera.auto_exposure_method)));
         ev_by_method.set("balanced", Json(evs.balanced));
         ev_by_method.set("center", Json(evs.center));
+        ev_by_method.set("highlight_weighted", Json(evs.highlight_weighted));
         ev_by_method.set("protect_highlights", Json(evs.protect_highlights));
         ev_by_method.set("protect_shadows", Json(evs.protect_shadows));
         metered = true;
