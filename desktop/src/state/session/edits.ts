@@ -10,9 +10,10 @@
 import { ADJUSTMENTS_DEFAULT, type Adjustments } from '@shared/adjustments';
 import { GEOMETRY_DEFAULT, type Geometry } from '@shared/geometry';
 import { FILM_FRAME_CUSTOM, clamp, filmFrameNamed, jsonEqual, normalizePositiveFilm, type FilmParams, type FilmSide } from '@shared/params';
-import type { DecodeSettings } from '@shared/sidecar';
+import { decodeSidecar, encodeSidecar, newSidecar, type DecodeSettings } from '@shared/sidecar';
 import { host } from '../../host/client';
 import { tz } from '../../i18n';
+import { platform } from '../../platform';
 import { frameImages } from '../frames';
 import { previewCache, previewCacheKey } from '../previewCache';
 import { settingsStore } from '../settings';
@@ -163,6 +164,28 @@ export function clearHistory() {
     historyIndex: 0,
   });
   resetEditState();
+}
+
+/** A preset applied to the picked frames too: their sidecars get the look, the open frame updates live. */
+export async function applyLookToPicked(label: string, params: FilmParams, adjustments: Adjustments) {
+  const s = get();
+  if (s.batchExporting || !s.selection) return;
+  const others = s.picked.filter((p) => p !== s.selection);
+  let written = 0;
+  for (const path of others) {
+    try {
+      const raw = await platform().sidecarLoad(path).catch(() => null);
+      const loaded = raw ? decodeSidecar(raw) : newSidecar();
+      const normalized = normalizePositiveFilm(params, s.catalog.isPositive(params.filmStock));
+      const next = { ...loaded, params: normalized, adjustments, state: loaded.state === 'processed' ? ('stale' as const) : loaded.state };
+      await platform().sidecarSave(path, encodeSidecar(next));
+      written++;
+    } catch {
+      /* one unwritable sidecar must not hide the others */
+    }
+  }
+  applyLook(label, params, adjustments);
+  if (written) set({ status: tz(`Applied ${label} to ${written} more frames.`, `已将「${label}」套用到另外 ${written} 张照片。`) });
 }
 
 /** A preset or another whole-look change: both layers, one step. */
