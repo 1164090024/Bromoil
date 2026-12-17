@@ -16,6 +16,8 @@ export const runtime = {
   sentParams: null as FilmParams | null,
   /** The newest render generation; a landing render older than this is dropped. */
   wantedGen: 0,
+  /** A gesture ended while the live frame was coarse; the refine render waits here. */
+  refineTimer: null as ReturnType<typeof setTimeout> | null,
   /** The render currently in flight, with the token that lets us cancel it. */
   inFlight: null as ActiveRender | null,
   fullTimer: null as ReturnType<typeof setTimeout> | null,
@@ -34,6 +36,8 @@ export const runtime = {
 
 /** The full-resolution render waits this long after a single settled edit. */
 export const FULL_DELAY_MS = 400;
+/** The refine live frame after a drag lifts; shorter than any full render. */
+export const REFINE_DELAY_MS = 90;
 /** Under a burst of edits (browsing films), wait longer before the native pass. */
 export const FULL_BURST_DELAY_MS = 1200;
 /** How many recent edits make a burst. */

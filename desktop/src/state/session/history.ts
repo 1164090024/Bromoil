@@ -13,6 +13,22 @@ import type { EditSnapshot } from './types';
 let editGroup: { kind: string; label: string; at: number; step: number } | null = null;
 let gestureOpen = false;
 let pendingLabel: string | null = null;
+const gestureEndListeners = new Set<() => void>();
+
+/** Whether a pointer gesture (slider drag, crop handle, mask drag) is open. */
+export function isGestureOpen(): boolean {
+  return gestureOpen;
+}
+
+/** Subscribe to a gesture finishing: the scheduler's release-refine hook. */
+export function onGestureEnd(fn: () => void): () => void {
+  gestureEndListeners.add(fn);
+  return () => gestureEndListeners.delete(fn);
+}
+
+function notifyGestureEnd() {
+  for (const fn of gestureEndListeners) fn();
+}
 
 /** The label the next state change should carry (a control's own caption). */
 export function noteEdit(label: string) {
@@ -72,9 +88,11 @@ export function beginGesture(label?: string) {
 
 /** The change ended (pointer up, commit): the next edit starts a new step. */
 export function endGesture() {
+  const wasOpen = gestureOpen;
   gestureOpen = false;
   editGroup = null;
   pendingLabel = null;
+  if (wasOpen) notifyGestureEnd();
 }
 
 export function takeLabel(fallback: string): string {

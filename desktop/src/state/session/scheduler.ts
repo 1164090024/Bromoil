@@ -12,6 +12,7 @@
 // few pixels does not rebuild the engine's live tier). Full renders still use
 // the file's own resolution.
 
+import { currentCompat } from '@shared/compat';
 import { outputSize } from '@shared/geometry';
 import { delta as paramsDelta, fullDelta, normalizePositiveFilm, type FilmParams } from '@shared/params';
 import { frameImages, makeThumbFromPrint } from '../frames';
@@ -23,11 +24,14 @@ import { settingsStore } from '../settings';
 import { thumbs } from '../thumbs';
 import { noteError } from './errors';
 import { addRenderSample, formatRenderSample, noteCacheHit, noteCancelledRender } from './perf';
+import { isGestureOpen, onGestureEnd } from './history';
+import { PreviewFlow } from './previewFlow';
 import {
   BURST_WINDOW_MS,
   FULL_BURST_DELAY_MS,
   FULL_DELAY_MS,
   LIVE_CANCEL_GAP_MS,
+  REFINE_DELAY_MS,
   VIEWPORT_SETTLE_MS,
   runtime,
 } from './runtime';
@@ -37,6 +41,60 @@ import { scheduleSave } from './persistence';
 
 let renderSeq = 0;
 const nextProgressId = (kind: 'live' | 'full') => `${kind}-${Date.now().toString(36)}-${++renderSeq}`;
+
+/** The drag-resolution controller: measured end-to-end frame cost, not a fixed guess. */
+const previewFlow = new PreviewFlow();
+let flowSession: string | null = null;
+/** The edge the last landed live frame was drawn at; null until one lands. */
+let lastLiveEdge: number | null = null;
+
+/** The current controller state for diagnostics and tests. */
+export function previewFlowSnapshot() {
+  return { level: previewFlow.level(), scale: previewFlow.scale(), emaMs: previewFlow.ema(), clean: previewFlow.interactiveClean() };
+}
+
+/** Reset the controller (tests, or a deliberate restart). */
+export function resetPreviewFlow() {
+  previewFlow.reset();
+  flowSession = null;
+  lastLiveEdge = null;
+  clearRefineTimer();
+}
+
+/** The live preview long edge for the frame about to be requested. */
+export function livePreviewEdge(): number {
+  const base = previewEdge();
+  const compat = currentCompat();
+  if (!compat.enabled('adaptive_preview') || !isGestureOpen()) return base;
+  return previewFlow.interactiveEdge(base, compat.number('graphics.previewMinEdge'));
+}
+
+function clearRefineTimer() {
+  if (!runtime.refineTimer) return;
+  clearTimeout(runtime.refineTimer);
+  runtime.refineTimer = null;
+}
+
+function schedulePreviewRefine() {
+  clearRefineTimer();
+  const s = get();
+  const compat = currentCompat();
+  if (!compat.enabled('preview_refine')) return;
+  if (!s.engineSession || s.batchExporting) return;
+  if (previewFlow.interactiveClean()) return;
+  const base = previewEdge();
+  if (lastLiveEdge === null || lastLiveEdge >= base) return;
+  const delay = compat.number('graphics.previewRefineDelayMs');
+  runtime.refineTimer = setTimeout(() => {
+    runtime.refineTimer = null;
+    if (isGestureOpen()) return;
+    const now = get();
+    if (!now.engineSession || now.batchExporting) return;
+    void requestPrint();
+  }, delay || REFINE_DELAY_MS);
+}
+
+onGestureEnd(() => schedulePreviewRefine());
 
 function cancelled(e: unknown): boolean {
   return e instanceof HostCallError && e.code === 'cancelled';
@@ -144,6 +202,12 @@ export async function requestPrint(): Promise<void> {
   }
   const sid = get().engineSession;
   if (!sid) return;
+  if (flowSession !== sid) {
+    previewFlow.reset();
+    flowSession = sid;
+    lastLiveEdge = null;
+    clearRefineTimer();
+  }
   runtime.editTimes.push(now);
   pruneEditTimes(now);
   const active = runtime.inFlight;
@@ -181,7 +245,8 @@ export async function requestPrint(): Promise<void> {
       const d = runtime.sentParams
         ? paramsDelta(want, runtime.sentParams, s.gate)
         : { delta: wireParams(want), layers: new Set(['shoot']) };
-      const edge = previewEdge();
+      const baseEdge = previewEdge();
+      const edge = livePreviewEdge();
       let edgeChanged = false;
       if (runtime.sentParams && edge !== runtime.sentPreviewEdge) {
         d.delta.preview_long_edge = edge;
@@ -215,10 +280,21 @@ export async function requestPrint(): Promise<void> {
         continue;
       }
       const reprint = !edgeChanged && d.layers.size === 1 && d.layers.has('print');
+      const dragging = isGestureOpen();
+      const startedAt = performance.now();
       const r = await host().render(sid, 'live', { reprint, progressId: op.progressId });
       if (get().engineSession !== sid) {
         superseded = true;
         return;
+      }
+      lastLiveEdge = edge;
+      previewFlow.markClean(edge >= baseEdge);
+      if (dragging && currentCompat().enabled('adaptive_preview')) {
+        const changed = previewFlow.onFrame(performance.now() - startedAt);
+        if (changed) {
+          const f = previewFlowSnapshot();
+          platform().log('info', `session: preview rate ${Math.round(f.scale * 100)}% (ema ${Math.round(f.emaMs)} ms, edge ${edge})`);
+        }
       }
       frameImages.print = r;
       previewCache.set(cacheKey, r);

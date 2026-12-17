@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   log: vi.fn(),
-  setParams: vi.fn(async () => ({})),
+  setParams: vi.fn(async (_sid: string, _delta: Record<string, unknown>) => ({})),
   render: vi.fn(),
   cancel: vi.fn(async () => true),
   close: vi.fn(async () => undefined),
@@ -35,7 +35,16 @@ import { frameImages } from '../frames';
 import { previewCache, previewCacheKey } from '../previewCache';
 import { EMPTY_RENDER_PERF } from './perf';
 import { runtime, VIEWPORT_SETTLE_MS } from './runtime';
-import { adaptivePreviewEdge, cancelActiveRender, noteViewportChanged, requestPrint } from './scheduler';
+import {
+  adaptivePreviewEdge,
+  cancelActiveRender,
+  livePreviewEdge,
+  noteViewportChanged,
+  previewFlowSnapshot,
+  requestPrint,
+  resetPreviewFlow,
+} from './scheduler';
+import { beginGesture, endGesture } from './history';
 import { get, set } from './store';
 
 const reply = (tier: 'live' | 'full') => ({
@@ -55,8 +64,11 @@ const reply = (tier: 'live' | 'full') => ({
 function reset() {
   if (runtime.fullTimer) clearTimeout(runtime.fullTimer);
   if (runtime.decodeTimer) clearTimeout(runtime.decodeTimer);
+  if (runtime.refineTimer) clearTimeout(runtime.refineTimer);
   runtime.fullTimer = null;
   runtime.decodeTimer = null;
+  runtime.refineTimer = null;
+  resetPreviewFlow();
   runtime.inFlight = null;
   runtime.wantedGen = 0;
   runtime.sentParams = null;
@@ -99,8 +111,11 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  endGesture();
   if (runtime.fullTimer) clearTimeout(runtime.fullTimer);
+  if (runtime.refineTimer) clearTimeout(runtime.refineTimer);
   runtime.fullTimer = null;
+  runtime.refineTimer = null;
   runtime.inFlight = null;
   runtime.editTimes = [];
   vi.useRealTimers();
@@ -355,5 +370,37 @@ describe('the render scheduler', () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(get().imageVersion).toBe(1);
     expect(frameImages.print?.width).toBe(5);
+  });
+
+  it('lowers the live edge on a slow drag and refines at full edge when the gesture ends', async () => {
+    vi.useRealTimers();
+    mocks.render.mockImplementation(async (_sid: string, tier: string) => {
+      await new Promise((r) => setTimeout(r, 45));
+      return reply(tier as 'live' | 'full');
+    });
+    beginGesture('Exposure');
+    await requestPrint();
+    await requestPrint();
+    await requestPrint();
+    expect(previewFlowSnapshot().scale).toBeLessThan(1);
+    expect(livePreviewEdge()).toBeLessThan(2560);
+
+    // The next drag frame carries the reduced edge to the engine.
+    mocks.render.mockImplementation(async (_sid: string, tier: string) => reply(tier as 'live' | 'full'));
+    await requestPrint();
+    const deltas = mocks.setParams.mock.calls.map((c) => c[1] as { preview_long_edge?: number });
+    const reduced = deltas.find((d) => typeof d.preview_long_edge === 'number' && d.preview_long_edge < 2560);
+    expect(reduced?.preview_long_edge).toBeDefined();
+    expect((reduced!.preview_long_edge as number) % 120).toBe(0);
+
+    // Releasing the slider schedules a refine frame at the full viewport edge.
+    endGesture();
+    for (let i = 0; i < 40; i++) {
+      const all = mocks.setParams.mock.calls.map((c) => c[1] as { preview_long_edge?: number });
+      if (all.some((d) => d.preview_long_edge === 2560)) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    const after = mocks.setParams.mock.calls.map((c) => c[1] as { preview_long_edge?: number });
+    expect(after.some((d) => d.preview_long_edge === 2560)).toBe(true);
   });
 });
