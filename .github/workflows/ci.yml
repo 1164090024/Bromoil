@@ -44,6 +44,12 @@ jobs:
           python3 engine/tests/host_smoke.py \
             --host build/host-linux-x64/spektralab-host \
             --resources build/host-linux-x64/engine
+      - name: Regression baseline
+        run: |
+          python3 tools/regress.py \
+            --host build/host-linux-x64/spektralab-host \
+            --resources build/host-linux-x64/engine \
+            --expect f8b18883eccf055f
       - name: "Known: negative_hue exceeds its bound on lavapipe"
         continue-on-error: true
         run: ctest --test-dir build/linux --output-on-failure -R 'spk_vulkan_negative_hue'
