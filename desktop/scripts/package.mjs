@@ -22,9 +22,11 @@
 // Env: SPEKTRALAB_HOST_BUILD overrides the repo's build/ directory.
 
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { checkHostDeps } from '../../tools/check-deps.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const desktop = resolve(here, '..');
@@ -85,10 +87,60 @@ function die(msg) {
   process.exit(1);
 }
 
+function sha256File(file) {
+  return createHash('sha256').update(readFileSync(file)).digest('hex');
+}
+
+function treeHash(dir) {
+  const parts = [];
+  const walk = (d) => {
+    for (const name of readdirSync(d).sort()) {
+      const p = join(d, name);
+      if (statSync(p).isDirectory()) walk(p);
+      else parts.push(`${relative(dir, p).replace(/\\/g, '/')}:${sha256File(p)}`);
+    }
+  };
+  walk(dir);
+  return createHash('sha256').update(parts.join('\n')).digest('hex');
+}
+
+function newestSourceMtime() {
+  const roots = ['engine/src', 'engine/host', 'engine/include', 'engine/cmake', 'engine/CMakeLists.txt'].map((p) => join(repo, p));
+  let newest = 0;
+  const visit = (p) => {
+    if (!existsSync(p)) return;
+    const st = statSync(p);
+    if (st.isDirectory()) for (const name of readdirSync(p)) visit(join(p, name));
+    else newest = Math.max(newest, st.mtimeMs);
+  };
+  for (const p of roots) visit(p);
+  return newest;
+}
+
+function gitState() {
+  try {
+    const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim();
+    const dirty = execFileSync('git', ['status', '--porcelain'], { cwd: repo, encoding: 'utf8' }).trim().length > 0;
+    return { commit, dirty };
+  } catch {
+    return { commit: 'unknown', dirty: null };
+  }
+}
+
 function stage(t) {
   const exe = join(t.hostDir, t.exe);
   if (!existsSync(exe)) die(`no engine host at ${exe}. Build it first (engine/host, see engine/WINDOWS.md / the backend's notes); refusing to package an app without its engine.`);
   if (!existsSync(join(t.hostDir, 'engine'))) die(`no engine resources at ${join(t.hostDir, 'engine')}`);
+
+  // Runtime closure: the staged host must need only the system runtime.
+  const deps = checkHostDeps(exe);
+  if (deps.bad.length) die(`host imports unexpected runtime libraries: ${deps.bad.join(', ')}`);
+
+  // Artifact identity: refuse a host older than the engine sources it claims to implement.
+  const newest = newestSourceMtime();
+  if (newest > 0 && statSync(exe).mtimeMs + 2000 < newest && !process.env.SPEKTRALAB_ALLOW_STALE_HOST)
+    die('host binary is older than the engine sources; rebuild the host before packaging (set SPEKTRALAB_ALLOW_STALE_HOST=1 only for diagnostics)');
+
   const bin = join(tauriDir, 'binaries');
   const staging = join(tauriDir, 'host-staging');
   rmSync(bin, { recursive: true, force: true });
@@ -98,10 +150,33 @@ function stage(t) {
   cpSync(exe, join(bin, `spektralab-host-${t.triple}${ext}`));
   cpSync(join(t.hostDir, 'engine'), join(staging, 'engine'), { recursive: true });
   if (existsSync(join(t.hostDir, 'licenses'))) cpSync(join(t.hostDir, 'licenses'), join(staging, 'licenses'), { recursive: true });
+
+  const version = JSON.parse(readFileSync(join(desktop, 'package.json'), 'utf8')).version;
+  const git = gitState();
+  const manifest = {
+    schema: 1,
+    product: 'Bromoil',
+    version,
+    target: t.triple,
+    createdAt: new Date().toISOString(),
+    gitCommit: git.commit,
+    gitDirty: git.dirty,
+    hostFile: t.exe,
+    hostSha256: sha256File(exe),
+    engineTreeSha256: treeHash(join(t.hostDir, 'engine')),
+    dependencies: deps.deps,
+  };
+  writeFileSync(join(staging, 'build-manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
+  console.log(`package: host ${manifest.hostSha256.slice(0, 12)} (${deps.kind}: ${deps.deps.join(', ') || 'none'}) commit ${manifest.gitCommit.slice(0, 10)}${manifest.gitDirty ? ' (dirty tree)' : ''}`);
+
   const conf = {
     bundle: {
       externalBin: ['binaries/spektralab-host'],
-      resources: { 'host-staging/engine': 'host/engine', 'host-staging/licenses': 'host/licenses' },
+      resources: {
+        'host-staging/engine': 'host/engine',
+        'host-staging/licenses': 'host/licenses',
+        'host-staging/build-manifest.json': 'host/build-manifest.json',
+      },
       ...(t.machine ? { windows: { nsis: { installMode: 'perMachine' } } } : {}),
     },
   };
