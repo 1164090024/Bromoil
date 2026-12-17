@@ -8,10 +8,12 @@ import { Button, Dialog, TabStrip } from '../design/primitives';
 import { t, tz } from '../i18n';
 import { host, type GpuDevice } from '../host/client';
 import { platform, type AppPaths } from '../platform';
-import { previewEdge, recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
+import { previewEdge, previewFlowSnapshot, recomputeFilmFormat, requestPrint, setPages, useSession, sessionStore } from '../state/session';
 import { INTERFACE_SCALE_OPTIONS, PREVIEW_EDGES, settingsStore, useSettings, SETTINGS_DEFAULT, type InterfaceScale } from '../state/settings';
 import { useUiScale } from '../state/uiScale';
 import { featureGate } from '@shared/params';
+import { currentCompat } from '@shared/compat';
+import { buildDiag, safe } from '@shared/diag';
 
 export function SettingsDialog() {
   const open = useSession((s) => s.settingsOpen);
@@ -24,6 +26,7 @@ export function SettingsDialog() {
   const gate = useSessionGate();
   const [paths, setPaths] = useState<AppPaths | null>(null);
   const [diag, setDiag] = useState<string>('');
+  const [diagCopied, setDiagCopied] = useState(false);
   const [devices, setDevices] = useState<GpuDevice[] | null>(null);
   useEffect(() => {
     if (open) {
@@ -234,6 +237,60 @@ export function SettingsDialog() {
               </div>
             </div>
             <div className="settings-group">
+              <h3>{tz('Shareable report', '可分享诊断信息')}</h3>
+              <div className="caption">
+                {tz(
+                  'A redacted report with the build, GPU, capabilities and preview plan. It never includes paths or pixels.',
+                  '一份已脱敏的诊断报告，包含版本、显卡、引擎能力与预览档位，不包含路径或像素。',
+                )}
+              </div>
+              <div className="row" style={{ gap: 8 }}>
+                <Button
+                  data-testid="copy-diag"
+                  onClick={() => {
+                    const s = sessionStore.getState();
+                    const flow = previewFlowSnapshot();
+                    const report = buildDiag({
+                      appVersion: paths?.version,
+                      os: paths?.os,
+                      hostPhase: hostState.phase,
+                      hostError: hostState.phase === 'failed' ? hostState.reason + (hostState.detail ? `: ${hostState.detail}` : '') : undefined,
+                      hello,
+                      perf,
+                      settings: {
+                        previewLongEdge: st.previewLongEdge,
+                        renderDevice: st.renderDevice,
+                        interfaceScale: String(st.interfaceScale),
+                        language: st.language,
+                      },
+                      frame: {
+                        kind: s.frameKind ?? undefined,
+                        width: s.nativeSize?.width,
+                        height: s.nativeSize?.height,
+                        previewLongEdge: previewEdge(),
+                        previewLevel: flow.scale,
+                        previewEmaMs: flow.emaMs,
+                        film: s.sidecar.params.filmStock,
+                        paper: s.sidecar.params.printStock,
+                      },
+                      compat: (() => {
+                        const c = currentCompat();
+                        return { rev: c.rev, plan: c.plan, fired: c.fired };
+                      })(),
+                      notes: s.lastError ? [s.lastError] : [],
+                    });
+                    if (!safe(report)) return;
+                    void navigator.clipboard
+                      ?.writeText(report)
+                      .then(() => setDiagCopied(true))
+                      .catch(() => setDiagCopied(false));
+                  }}
+                >
+                  {diagCopied ? tz('Copied', '已复制') : tz('Copy diagnostics', '复制诊断信息')}
+                </Button>
+              </div>
+            </div>
+            <div className="settings-group">
               <h3>{tz('Engine host', '引擎进程')}</h3>
               <div className="mono" style={{ maxHeight: 180, overflow: 'auto' }}>
                 {diag}
@@ -258,7 +315,13 @@ export function AboutDialog() {
     if (!open) return;
     void platform().appPaths().then(setPaths);
     void Promise.all(
-      ['Bromoil-GPL-3.0.txt', 'Profiles-and-LUTs-CC-BY-SA-4.0.txt', 'Yellowtail-APACHE-2.0.txt', 'KaushanScript-OFL-1.1.txt', 'README.txt'].map(async (name) => {
+      [
+        'Bromoil-GPL-3.0.txt',
+        'Profiles-and-LUTs-CC-BY-SA-4.0.txt',
+        'Yellowtail-APACHE-2.0.txt',
+        'KaushanScript-OFL-1.1.txt',
+        'README.txt',
+      ].map(async (name) => {
         try {
           const r = await fetch('assets/licenses/' + name);
           return { name, body: r.ok ? await r.text() : '' };

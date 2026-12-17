@@ -5,6 +5,7 @@
 // second that hangs is that race, not the image.
 
 import type { HostState } from '@shared/protocol';
+import { BUILTIN_COMPAT, installCompat, resetCompat } from '@shared/compat';
 import { featureGate } from '@shared/params';
 import { loadCatalog } from '@shared/stocks';
 import { host } from '../../host/client';
@@ -38,6 +39,11 @@ function takeHostState(st: HostState) {
       unsupported,
       gate: featureGate(unsupported, settingsStore.getState().diBlueCompensation),
     });
+    installCompat(BUILTIN_COMPAT, {
+      gpu: st.hello.backend?.device_name,
+      driver: st.hello.backend?.driver,
+      api: st.hello.backend?.api,
+    });
     // A new host (first start or a restart): re-open the frame from its sidecar.
     if (lastReadyHello !== st.hello) {
       lastReadyHello = st.hello;
@@ -54,6 +60,7 @@ function takeHostState(st: HostState) {
     }
   } else if (st.phase === 'restarting' || st.phase === 'failed') {
     set({ engineSession: null, renderProgress: null, status: st.phase === 'failed' ? st.reason : tz('Restarting the engine…', '正在重启引擎…') });
+    resetCompat();
     runtime.sentParams = null;
     runtime.sentDecode = null;
     runtime.sentPreviewEdge = null;
@@ -64,6 +71,10 @@ function takeHostState(st: HostState) {
     if (runtime.fullTimer) {
       clearTimeout(runtime.fullTimer);
       runtime.fullTimer = null;
+    }
+    if (runtime.refineTimer) {
+      clearTimeout(runtime.refineTimer);
+      runtime.refineTimer = null;
     }
   }
 }
