@@ -76,6 +76,8 @@ uniform vec3 lCbShadows;
 uniform vec3 lCbMidtones;
 uniform vec3 lCbHighlights;
 uniform vec4 lCbLum;
+uniform vec3 lHsl[8];
+uniform bool lHslActive;
 uniform float lVignetteAmount;
 uniform float lVignetteMid;
 uniform float lMidGrey;
@@ -118,6 +120,63 @@ float curve(float x, int row) {
   return texture(uCurves, vec2(u, (float(row) + 0.5) / 5.0)).r;
 }
 
+vec3 rgbToHsl(vec3 c) {
+  float mx = max(max(c.r, c.g), c.b);
+  float mn = min(min(c.r, c.g), c.b);
+  float d = mx - mn;
+  float h = 0.0;
+  if (d > 1e-8) {
+    if (mx == c.r) h = mod((c.g - c.b) / d, 6.0);
+    else if (mx == c.g) h = (c.b - c.r) / d + 2.0;
+    else h = (c.r - c.g) / d + 4.0;
+    h *= 60.0;
+    if (h < 0.0) h += 360.0;
+  }
+  float l = (mx + mn) * 0.5;
+  float s = d > 1e-8 ? d / (1.0 - abs(2.0 * l - 1.0)) : 0.0;
+  return vec3(h, s, l);
+}
+
+vec3 hslToRgb(vec3 hsl) {
+  float h = hsl.x;
+  float s = hsl.y;
+  float l = hsl.z;
+  float c = (1.0 - abs(2.0 * l - 1.0)) * s;
+  float x = c * (1.0 - abs(mod(h / 60.0, 2.0) - 1.0));
+  float m = l - c * 0.5;
+  vec3 rgb;
+  if (h < 60.0) rgb = vec3(c, x, 0.0);
+  else if (h < 120.0) rgb = vec3(x, c, 0.0);
+  else if (h < 180.0) rgb = vec3(0.0, c, x);
+  else if (h < 240.0) rgb = vec3(0.0, x, c);
+  else if (h < 300.0) rgb = vec3(x, 0.0, c);
+  else rgb = vec3(c, 0.0, x);
+  return rgb + m;
+}
+
+vec3 applyHsl(vec3 c) {
+  if (!lHslActive) return c;
+  float centers[8] = float[8](0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 270.0, 300.0);
+  float radii[8] = float[8](30.0, 30.0, 30.0, 60.0, 60.0, 30.0, 30.0, 30.0);
+  vec3 hsl = rgbToHsl(c);
+  float wsum = 0.0;
+  float dh = 0.0, ds = 0.0, dl = 0.0;
+  for (int i = 0; i < 8; i++) {
+    float dist0 = abs(hsl.x - centers[i]);
+    float dist = min(dist0, 360.0 - dist0);
+    float w = max(0.0, 1.0 - dist / radii[i]);
+    wsum += w;
+    dh += w * lHsl[i].x;
+    ds += w * lHsl[i].y;
+    dl += w * lHsl[i].z;
+  }
+  if (wsum <= 0.0) return c;
+  hsl.x = mod(hsl.x + (dh / wsum) * 30.0 + 360.0, 360.0);
+  hsl.y = clamp(hsl.y * (1.0 + ds / wsum), 0.0, 1.0);
+  hsl.z = clamp(hsl.z + (dl / wsum) * 0.25, 0.0, 1.0);
+  return hslToRgb(hsl);
+}
+
 vec3 layer2(vec3 c, vec2 suv) {
   if (!lEnabled) return c;
   c *= lWb;
@@ -136,6 +195,7 @@ vec3 layer2(vec3 c, vec2 suv) {
   float wM = max(1.0 - wS - wH, 0.0);
   c += lCbMaster + lCbShadows * wS + lCbMidtones * wM + lCbHighlights * wH;
   c *= 1.0 + lCbLum.x + lCbLum.y * wS + lCbLum.z * wM + lCbLum.w * wH;
+  c = applyHsl(c);
   if (lCurves) {
     c = clamp(c, 0.0, 1.0);
     float ly = luma(c);
@@ -377,6 +437,8 @@ export class GLRenderer {
     gl.uniform3f(this.u('lCbMidtones'), ...l.cbMidtones);
     gl.uniform3f(this.u('lCbHighlights'), ...l.cbHighlights);
     gl.uniform4f(this.u('lCbLum'), ...l.cbLum);
+    gl.uniform3fv(this.u('lHsl') ?? this.u('lHsl[0]'), new Float32Array(l.hsl));
+    gl.uniform1i(this.u('lHslActive'), l.hslActive ? 1 : 0);
     gl.uniform1f(this.u('lVignetteAmount'), l.vignetteAmount);
     gl.uniform1f(this.u('lVignetteMid'), l.vignetteMidpoint);
     gl.uniform1f(this.u('lMidGrey'), l.midGrey);

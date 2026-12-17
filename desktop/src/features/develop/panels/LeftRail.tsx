@@ -280,6 +280,13 @@ function FilmEdgeSection() {
         ]}
         onChange={(v) => setParams((p) => ({ ...p, filmEdge: { ...p.filmEdge, view: v } }))}
       />
+      <ToggleRow
+        label={tz('Half-frame pair', '半格对')}
+        on={fe.pair}
+        disabled={fe.format !== '135_half'}
+        reason={tz('The half-frame pair is available for 135 half format only.', '半格对仅适用于 135 半格片门。')}
+        onChange={(v) => setParams((p) => ({ ...p, filmEdge: { ...p.filmEdge, pair: v } }))}
+      />
       <ScrubSlider label={t('edgeFog')} value={fe.fog} range={[0, 4]} zero={1} onChange={(v) => setParams((p) => ({ ...p, filmEdge: { ...p.filmEdge, fog: v } }))} />
       <ScrubSlider label={t('edgeLeaks')} value={fe.leaks} range={[0, 4]} onChange={(v) => setParams((p) => ({ ...p, filmEdge: { ...p.filmEdge, leaks: v } }))} />
     </Section>

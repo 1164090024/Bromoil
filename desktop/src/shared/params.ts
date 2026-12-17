@@ -64,7 +64,16 @@ export function filmFormatMM(side: FilmSide, sideLengthMM: number, aspect: numbe
 
 // ----------------------------------------------------------- exposure method
 
-export const EXPOSURE_METHODS = ['balanced', 'center', 'protect_highlights', 'protect_shadows'] as const;
+export const EXPOSURE_METHODS = [
+  'balanced',
+  'center',
+  'highlight_weighted',
+  'center_weighted',
+  'average',
+  'median',
+  'protect_highlights',
+  'protect_shadows',
+] as const;
 export type ExposureMethod = (typeof EXPOSURE_METHODS)[number];
 /** The AE Method pill: `custom` is the meter switched off, not a fifth meter. */
 export type AEMethod = 'custom' | ExposureMethod | 'legacy';
@@ -272,6 +281,9 @@ export interface FilmParams {
   yFilterShift: number;
   mFilterShift: number;
   glareActive: boolean;
+  scannerWhiteCorrection: boolean;
+  scannerBlackCorrection: boolean;
+  scannerLensBlur: number;
   scanFilm: boolean;
   digitalIntermediate: boolean;
   extendedDynamicRange: boolean;
@@ -303,6 +315,9 @@ export const FILM_PARAMS_DEFAULT: FilmParams = {
   yFilterShift: 0,
   mFilterShift: 0,
   glareActive: true,
+  scannerWhiteCorrection: false,
+  scannerBlackCorrection: false,
+  scannerLensBlur: 0,
   scanFilm: false,
   digitalIntermediate: false,
   extendedDynamicRange: false,
@@ -473,6 +488,9 @@ export function wire(p: FilmParams, gate: FeatureGate = ALL_FEATURES): WireField
     { name: 'm_filter_shift', value: clamp(p.mFilterShift, -1, 1), layer: 'print' },
     { name: 'filter_shift_scale', value: FILTER_SHIFT_CC, layer: 'print' },
     { name: 'glare_active', value: p.glareActive && p.printEffects, layer: 'print' },
+    { name: 'scanner_white_correction', value: p.scannerWhiteCorrection, layer: 'print' },
+    { name: 'scanner_black_correction', value: p.scannerBlackCorrection, layer: 'print' },
+    { name: 'scanner_lens_blur', value: clamp(p.scannerLensBlur, 0, 20), layer: 'print' },
     { name: 'scan_film', value: p.scanFilm, layer: 'print' },
     { name: 'extended_dynamic_range', value: effectiveEDR(p), layer: 'print' },
     { name: 'preflash_exposure', value: p.printEffects ? clamp(p.preflashExposure, 0, 1) : 0, layer: 'print' },
@@ -535,6 +553,7 @@ export function wire(p: FilmParams, gate: FeatureGate = ALL_FEATURES): WireField
     if (fe.active) {
       f.push(
         { name: 'overscan_format', value: fe.format, layer: 'shoot' },
+        { name: 'overscan_pair', value: fe.pair && fe.format === '135_half', layer: 'shoot' },
         { name: 'overscan_mode', value: fe.view, layer: 'shoot' },
         { name: 'overscan_gate', value: fe.gate, layer: 'shoot' },
         { name: 'overscan_holes', value: fe.holes, layer: 'shoot' },

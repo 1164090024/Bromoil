@@ -21,7 +21,7 @@ import {
   aeMethodOf,
   applyAEMethod,
 } from '@shared/params';
-import { type ColorZone, type CurveChannel, CURVE_CHANNELS, isNeutral } from '@shared/adjustments';
+import { type ColorZone, type CurveChannel, CURVE_CHANNELS, hslDefault, isNeutral } from '@shared/adjustments';
 import {
   type AsShot,
   TEMPERATURE_RANGE,
@@ -70,6 +70,8 @@ export function RightRail({ collapsed = false }: { collapsed?: boolean }) {
               <ExposureSection />
               <CurveSection />
               <ColorBalanceSection />
+              <HslSection />
+              <ScannerSection />
             </>
           )}
         </div>
@@ -175,6 +177,10 @@ function CameraSection() {
     { value: 'custom', label: t('meteringCustom') },
     { value: 'balanced', label: t('meteringBalanced') },
     { value: 'center', label: t('meteringCenter') },
+    { value: 'highlight_weighted', label: t('meteringHighlightWeighted') },
+    { value: 'center_weighted', label: t('meteringCenterWeighted') },
+    { value: 'average', label: t('meteringAverage') },
+    { value: 'median', label: t('meteringMedian') },
     { value: 'protect_highlights', label: t('meteringProtectHighlights') },
     { value: 'protect_shadows', label: t('meteringProtectShadows') },
   ];
@@ -376,16 +382,137 @@ function FilmFormatSection() {
 function ScenePlacementSection() {
   const gate = useSession((s) => s.gate);
   const sl = useSession((s) => s.sidecar.params.sceneLatitude);
+  const sid = useSession((s) => s.engineSession);
   const reason = unsupportedReason('scene_latitude_mapping', gate.sceneLatitude);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const seq = useRef(0);
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current);
+    },
+    [],
+  );
+  const setPull = (which: 'highlight' | 'shadow', value: number) => {
+    const next = which === 'highlight' ? { ...sl, highlightPullBack: value } : { ...sl, shadowPullBack: value };
+    setParams((q) => ({
+      ...q,
+      sceneLatitude: which === 'highlight' ? { ...q.sceneLatitude, highlightPullBack: value } : { ...q.sceneLatitude, shadowPullBack: value },
+    }));
+    if (!sid) return;
+    if (timer.current) clearTimeout(timer.current);
+    const my = ++seq.current;
+    timer.current = setTimeout(() => {
+      void host()
+        .sceneLatitude(sid, { highlight_pull_back: next.highlightPullBack, shadow_pull_back: next.shadowPullBack })
+        .then((r) => {
+          if (my !== seq.current) return;
+          const fit = (r as { fit?: { valid?: boolean; params_delta?: Record<string, unknown> } }).fit;
+          const d = fit?.params_delta;
+          if (!fit?.valid || !d) return;
+          const num = (k: string, fallback: number) => (typeof d[k] === 'number' ? (d[k] as number) : fallback);
+          const str = (k: string, fallback: string) => (typeof d[k] === 'string' ? (d[k] as string) : fallback);
+          setParams((q) => ({
+            ...q,
+            sceneLatitude: {
+              ...q.sceneLatitude,
+              active: typeof d.scene_latitude_active === 'boolean' ? (d.scene_latitude_active as boolean) : q.sceneLatitude.active,
+              norm: str('scene_latitude_norm', q.sceneLatitude.norm),
+              highlightKnee: num('scene_latitude_highlight_knee', q.sceneLatitude.highlightKnee),
+              highlightRoom: num('scene_latitude_highlight_room', q.sceneLatitude.highlightRoom),
+              shadowKnee: num('scene_latitude_shadow_knee', q.sceneLatitude.shadowKnee),
+              shadowRoom: num('scene_latitude_shadow_room', q.sceneLatitude.shadowRoom),
+              rolloff: num('scene_latitude_rolloff', q.sceneLatitude.rolloff),
+              maxLift: num('scene_latitude_max_lift', q.sceneLatitude.maxLift),
+            },
+          }));
+        })
+        .catch(() => {});
+    }, 140);
+  };
+  const reset = () => {
+    if (timer.current) clearTimeout(timer.current);
+    seq.current++;
+    setParams((q) => ({
+      ...q,
+      sceneLatitude: { ...q.sceneLatitude, active: false, highlightPullBack: 0, shadowPullBack: 0, highlightRoom: 0, shadowRoom: 0 },
+    }));
+  };
   return (
-    <Section id="scenePlacement" title={t('sectionScenePlacement')} unsupported={reason} onReset={() => {}} resetHelp={t('helpResetPlacement')} resetEnabled={sl.active}>
-      <ScrubSlider label={t('placementHighlight')} value={sl.highlightPullBack} range={[0, 8]} snap={0.25} onChange={() => {}} disabled={!!reason} reason={reason ?? undefined} />
-      <ScrubSlider label={t('placementShadow')} value={sl.shadowPullBack} range={[0, 8]} snap={0.25} onChange={() => {}} disabled={!!reason} reason={reason ?? undefined} />
+    <Section
+      id="scenePlacement"
+      title={t('sectionScenePlacement')}
+      unsupported={reason}
+      onReset={reset}
+      resetHelp={t('helpResetPlacement')}
+      resetEnabled={sl.active || sl.highlightPullBack > 0 || sl.shadowPullBack > 0}
+    >
+      <ScrubSlider
+        label={t('placementHighlight')}
+        value={sl.highlightPullBack}
+        range={[0, 8]}
+        snap={0.25}
+        format={signed(2)}
+        onChange={(v) => setPull('highlight', v)}
+        disabled={!!reason}
+        reason={reason ?? undefined}
+        testId="placement-highlight"
+      />
+      <ScrubSlider
+        label={t('placementShadow')}
+        value={sl.shadowPullBack}
+        range={[0, 8]}
+        snap={0.25}
+        format={signed(2)}
+        onChange={(v) => setPull('shadow', v)}
+        disabled={!!reason}
+        reason={reason ?? undefined}
+        testId="placement-shadow"
+      />
     </Section>
   );
 }
 
 // ---------------------------------------------------------------- Post-Dev
+
+function ScannerSection() {
+  const p = useSession((s) => s.sidecar.params);
+  return (
+    <Section
+      id="scanner"
+      title={tz('Scanner', '扫描')}
+      onReset={() =>
+        setParams((q) => ({
+          ...q,
+          scannerWhiteCorrection: false,
+          scannerBlackCorrection: false,
+          scannerLensBlur: 0,
+        }))
+      }
+      resetHelp={tz('Reset the scanner settings', '重置扫描设置')}
+    >
+      <ToggleRow
+        label={tz('White correction', '白场校正')}
+        on={p.scannerWhiteCorrection}
+        onChange={(v) => setParams((q) => ({ ...q, scannerWhiteCorrection: v }))}
+      />
+      <ToggleRow
+        label={tz('Black correction', '黑场校正')}
+        on={p.scannerBlackCorrection}
+        onChange={(v) => setParams((q) => ({ ...q, scannerBlackCorrection: v }))}
+      />
+      <ScrubSlider
+        label={tz('Scan softness', '扫描柔化')}
+        sublabel="px"
+        value={p.scannerLensBlur}
+        range={[0, 20]}
+        snap={0.5}
+        format={(v) => v.toFixed(1)}
+        onChange={(v) => setParams((q) => ({ ...q, scannerLensBlur: v }))}
+        testId="scanner-softness"
+      />
+    </Section>
+  );
+}
 
 function WhiteBalanceSection() {
   const a = useSession((s) => s.sidecar.adjustments);
@@ -484,6 +611,70 @@ function ColorBalanceSection() {
     </Section>
   );
 }
+const HSL_LABELS: (() => string)[] = [
+  () => tz('Reds', '红色'),
+  () => tz('Oranges', '橙色'),
+  () => tz('Yellows', '黄色'),
+  () => tz('Greens', '绿色'),
+  () => tz('Aqua', '青色'),
+  () => tz('Blues', '蓝色'),
+  () => tz('Purples', '紫色'),
+  () => tz('Magentas', '品红'),
+];
+
+function HslSection() {
+  const a = useSession((s) => s.sidecar.adjustments);
+  const [band, setBand] = useState(0);
+  const bands = a.hsl ?? hslDefault();
+  const b = bands[band] ?? { hue: 0, saturation: 0, luminance: 0 };
+  const patch = (p: Partial<typeof b>) =>
+    setAdjustments((q) => ({
+      ...q,
+      hsl: (q.hsl ?? hslDefault()).map((x, i) => (i === band ? { ...x, ...p } : x)),
+    }));
+  return (
+    <Section
+      id="hsl"
+      title={tz('Color mixer', '颜色混合')}
+      onReset={() => setAdjustments((q) => ({ ...q, hsl: hslDefault() }))}
+      resetHelp={tz('Reset the color mixer', '重置颜色混合')}
+    >
+      <div className="row" style={{ gap: 4, flexWrap: 'wrap' }}>
+        {HSL_LABELS.map((label, i) => (
+          <Button key={i} variant={i === band ? 'primary' : 'secondary'} className="compact" onClick={() => setBand(i)}>
+            {label()}
+          </Button>
+        ))}
+      </div>
+      <ScrubSlider
+        label={tz('Hue', '色相')}
+        value={b.hue}
+        range={[-100, 100]}
+        snap={5}
+        format={signed(0)}
+        gradient="var(--grad-hue)"
+        onChange={(v) => patch({ hue: v })}
+      />
+      <ScrubSlider
+        label={tz('Saturation', '饱和度')}
+        value={b.saturation}
+        range={[-100, 100]}
+        snap={5}
+        format={signed(0)}
+        onChange={(v) => patch({ saturation: v })}
+      />
+      <ScrubSlider
+        label={tz('Luminance', '明度')}
+        value={b.luminance}
+        range={[-100, 100]}
+        snap={5}
+        format={signed(0)}
+        onChange={(v) => patch({ luminance: v })}
+      />
+    </Section>
+  );
+}
+
 const zero: ColorZone = { hue: 0, saturation: 0, luminance: 0 };
 
 /** A small hue/saturation disc: drag to set both (the Mac's ColorWheel, simplified). */

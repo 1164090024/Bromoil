@@ -36,6 +36,18 @@ export type CurveChannel = 'rgb' | 'luma' | 'red' | 'green' | 'blue';
 export const CURVE_CHANNELS: CurveChannel[] = ['rgb', 'luma', 'red', 'green', 'blue'];
 export type CurveSet = Record<CurveChannel, Curve>;
 
+export interface HslBand {
+  hue: number;
+  saturation: number;
+  luminance: number;
+}
+export const HSL_BANDS = ['reds', 'oranges', 'yellows', 'greens', 'aqua', 'blues', 'purples', 'magentas'] as const;
+export const HSL_CENTERS = [0, 30, 60, 120, 180, 240, 270, 300] as const;
+/** Per-band support radius (half the gap to the neighbouring bands). */
+export const HSL_RADII = [30, 30, 30, 60, 60, 30, 30, 30] as const;
+export const hslDefault = (): HslBand[] => HSL_BANDS.map(() => ({ hue: 0, saturation: 0, luminance: 0 }));
+export const hslIsNeutral = (bands: HslBand[]) => bands.every((b) => b.hue === 0 && b.saturation === 0 && b.luminance === 0);
+
 export interface Adjustments {
   enabled: boolean;
   temperature: number;
@@ -50,6 +62,7 @@ export interface Adjustments {
   whitePoint: number;
   curves: CurveSet;
   colorBalance: ColorBalance;
+  hsl: HslBand[];
   vignette: Vignette;
 }
 
@@ -81,6 +94,7 @@ export const ADJUSTMENTS_DEFAULT: Adjustments = {
   whitePoint: 0,
   curves: CURVES_IDENTITY,
   colorBalance: { master: ZONE, shadows: ZONE, midtones: ZONE, highlights: ZONE },
+  hsl: hslDefault(),
   vignette: { amount: 0, midpoint: 50 },
 };
 
@@ -106,6 +120,7 @@ export function isNeutral(a: Adjustments): boolean {
     zoneNeutral(a.colorBalance.shadows) &&
     zoneNeutral(a.colorBalance.midtones) &&
     zoneNeutral(a.colorBalance.highlights) &&
+    hslIsNeutral(a.hsl ?? []) &&
     a.vignette.amount === 0
   );
 }
@@ -215,6 +230,9 @@ export interface Layer2Uniforms {
   cbMidtones: [number, number, number];
   cbHighlights: [number, number, number];
   cbLum: [number, number, number, number];
+  /** Eight HslBand triples flattened to 24 floats for the shader. */
+  hsl: number[];
+  hslActive: boolean;
   vignetteAmount: number;
   vignetteMidpoint: number;
   midGrey: number;
@@ -252,6 +270,8 @@ export function layer2Uniforms(a: Adjustments, midGrey = SRGB_MID_GREY): Layer2U
     cbMidtones: zoneOffset(cb.midtones),
     cbHighlights: zoneOffset(cb.highlights),
     cbLum: [cb.master.luminance * 0.25, cb.shadows.luminance * 0.25, cb.midtones.luminance * 0.25, cb.highlights.luminance * 0.25],
+    hsl: (a.hsl ?? hslDefault()).slice(0, HSL_BANDS.length).flatMap((b) => [b.hue / 100, b.saturation / 100, b.luminance / 100]),
+    hslActive: !hslIsNeutral(a.hsl ?? []),
     vignetteAmount: a.vignette.amount / 100,
     vignetteMidpoint: a.vignette.midpoint / 100,
     midGrey,
@@ -378,6 +398,48 @@ export function layer2PixelOut(
   let r = out[0];
   let g = out[1];
   let b = out[2];
+  if (u.hslActive) {
+    const max = Math.max(r, g, b);
+    const min = Math.min(r, g, b);
+    const d = max - min;
+    let h = 0;
+    if (d > 1e-8) {
+      if (max === r) h = ((g - b) / d) % 6;
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h *= 60;
+      if (h < 0) h += 360;
+    }
+    const l0 = (max + min) / 2;
+    const s0 = d > 1e-8 ? d / (1 - Math.abs(2 * l0 - 1)) : 0;
+    let wsum = 0, dh = 0, ds = 0, dl = 0;
+    for (let i = 0; i < HSL_CENTERS.length; i++) {
+      const dist0 = Math.abs(h - HSL_CENTERS[i]!);
+      const dist = Math.min(dist0, 360 - dist0);
+      const w = Math.max(0, 1 - dist / HSL_RADII[i]!);
+      wsum += w;
+      dh += w * (u.hsl[i * 3] ?? 0);
+      ds += w * (u.hsl[i * 3 + 1] ?? 0);
+      dl += w * (u.hsl[i * 3 + 2] ?? 0);
+    }
+    if (wsum > 0) {
+      h = (h + (dh / wsum) * 30 + 360) % 360;
+      const s = clamp(s0 * (1 + ds / wsum), 0, 1);
+      const l = clamp(l0 + (dl / wsum) * 0.25, 0, 1);
+      const c = (1 - Math.abs(2 * l - 1)) * s;
+      const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+      const m = l - c / 2;
+      if (h < 60) [r, g, b] = [c, x, 0];
+      else if (h < 120) [r, g, b] = [x, c, 0];
+      else if (h < 180) [r, g, b] = [0, c, x];
+      else if (h < 240) [r, g, b] = [0, x, c];
+      else if (h < 300) [r, g, b] = [x, 0, c];
+      else [r, g, b] = [c, 0, x];
+      r += m;
+      g += m;
+      b += m;
+    }
+  }
   if (tables) {
     r = sat(r);
     g = sat(g);
@@ -490,6 +552,14 @@ export function decodeAdjustments(raw: unknown): Adjustments {
       midtones: decodeZone(cb.midtones),
       highlights: decodeZone(cb.highlights),
     },
+    hsl: HSL_BANDS.map((_, i) => {
+      const b = obj(Array.isArray(o.hsl) ? o.hsl[i] : undefined);
+      return {
+        hue: clamp(num(b.hue, 0), -100, 100),
+        saturation: clamp(num(b.saturation, 0), -100, 100),
+        luminance: clamp(num(b.luminance, 0), -100, 100),
+      };
+    }),
     vignette: { amount: num(v.amount, 0), midpoint: num(v.midpoint, 50) },
   };
 }
