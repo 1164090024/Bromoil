@@ -293,9 +293,16 @@ export function ExportPage() {
                     { value: 'jpeg', label: 'JPEG' },
                     { value: 'png', label: 'PNG' },
                     { value: 'tiff', label: 'TIFF' },
+                    { value: 'tiff-linear', label: tz('TIFF linear 16', 'TIFF 线性 16 位') },
+                    { value: 'dng', label: tz('DNG linear 16', 'DNG 线性 16 位') },
                     { value: 'di', label: 'Digital Intermediate', disabled: !sessionStore.getState().gate.digitalIntermediate },
                   ]}
-                  onChange={(v) => edit({ format: v, bitDepth: v === 'jpeg' || v === 'png' ? 8 : r.bitDepth })}
+                  onChange={(v) =>
+                    edit({
+                      format: v,
+                      bitDepth: v === 'jpeg' || v === 'png' ? 8 : v === 'tiff-linear' || v === 'dng' ? 16 : r.bitDepth,
+                    })
+                  }
                 />
                 <PillMenu
                   value={r.bitDepth}

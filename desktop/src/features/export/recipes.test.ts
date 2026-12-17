@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RECIPES, decodeRecipes, hostFormat, resolveTarget, stem, stockToken } from './recipes';
+import { DEFAULT_RECIPES, decodeRecipes, extensionOf, hostFormat, resolveTarget, stem, stockToken } from './recipes';
 
 const ctx = { originalName: 'image_1', filmStock: 'Portra_400', printStock: 'Vision_2383', date: new Date(2026, 9, 6) };
 
@@ -29,7 +29,9 @@ describe('export recipes', () => {
   });
 
   it('host formats', () => {
-    expect(DEFAULT_RECIPES.map(hostFormat)).toEqual(['jpeg', 'tiff16', 'png', 'tiff16']);
+    expect(DEFAULT_RECIPES.map(hostFormat)).toEqual(['jpeg', 'tiff16', 'tiff16_linear', 'dng16', 'png', 'tiff16']);
+    expect(DEFAULT_RECIPES.find((rec) => rec.format === 'dng')?.naming.tokens).toBeDefined();
+    expect(extensionOf({ ...DEFAULT_RECIPES[0]!, format: 'dng' })).toBe('dng');
   });
 
   it('reads a hand-edited file leniently', () => {

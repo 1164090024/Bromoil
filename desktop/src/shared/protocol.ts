@@ -173,7 +173,7 @@ export interface RenderResult {
 export interface ExportImageParams {
   session: string;
   path: string;
-  format: 'tiff16' | 'tiff8' | 'jpeg' | 'png';
+  format: 'tiff16' | 'tiff16_linear' | 'tiff8' | 'jpeg' | 'png' | 'dng16';
   quality?: number;
   color_space?: 'sRGB' | 'display-p3' | 'prophoto';
   long_edge?: number;
