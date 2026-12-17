@@ -43,6 +43,11 @@
   --selection-frame: #f3f2ec;
   --knob: #f3f2ec;
 
+  /* Brand: the app icon's warm ink plate and paper-white B. The wordmark in
+     the chrome uses --text for its strokes and --accent for the lamp dot. */
+  --brand-ink: #141311;
+  --brand-paper: #f3efe6;
+
   /* Semantic colours: data, never chrome accents. */
   --latitude-inside: #8b96a1;
   --latitude-inside-edge: #c3cad1;
@@ -126,6 +131,7 @@
   --value-width: calc(72px * var(--ui-scale));
   --control-height: calc(32px * var(--ui-scale));
   --icon-size: calc(18px * var(--ui-scale));
+  --brand-wordmark-height: calc(27px * var(--ui-scale));
 
   /* Inter is bundled (Latin); Chinese falls back to the system CJK face. */
   --font-ui: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', 'Noto Sans', 'Cantarell', 'Ubuntu', 'DejaVu Sans',

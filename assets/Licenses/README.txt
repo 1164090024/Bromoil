@@ -33,3 +33,13 @@ native macOS application and a C++ render engine, and the first link above is
 where its source is. The film simulation, the measured profiles and the
 print+scan model are Andrea Volpato's spektrafilm, and the second link is
 where that lives. SpektraLab is not affiliated with or endorsed by it.
+
+Bromoil identity
+----------------
+  Yellowtail-APACHE-2.0.txt
+      Letter outlines shaped from Yellowtail, (c) 2011 Brian J. Bonislawsky
+      DBA Astigmatic (AOETI), Apache-2.0. Used in the drawn Bromoil wordmark.
+
+  KaushanScript-OFL-1.1.txt
+      The B outline shaped from Kaushan Script, (c) 2011 Pablo Impallari and
+      Igino Marini, SIL OFL 1.1. Used in the Bromoil app icon.

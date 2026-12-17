@@ -344,7 +344,20 @@ pub fn run() {
         )
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            // Decorations are owned by tauri.conf.json (frameless Safelight
+            // chrome). The plugin's default flags restore the old `decorated`
+            // value from disk and would put a native title bar back on top.
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED
+                        | tauri_plugin_window_state::StateFlags::VISIBLE
+                        | tauri_plugin_window_state::StateFlags::FULLSCREEN,
+                )
+                .build(),
+        )
         .setup(|app| {
             let handle = app.handle().clone();
             let app_data = app.path().app_data_dir()?;
@@ -362,6 +375,13 @@ pub fn run() {
                 launch_paths: Mutex::new(file_args(&argv)),
             });
             log::info!("Bromoil {} starting on {}", app.package_info().version, std::env::consts::OS);
+            // The Safelight chrome is frameless; enforce it after plugins have
+            // restored window state so a stale decorated flag cannot win.
+            if let Some(win) = app.get_webview_window("main") {
+                let before = win.is_decorated();
+                let _ = win.set_decorations(false);
+                log::info!("window decorations: configured={before:?} enforced={:?}", win.is_decorated());
+            }
             tauri::async_runtime::spawn(async move { host.start().await });
             Ok(())
         })

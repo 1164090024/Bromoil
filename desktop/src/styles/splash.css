@@ -29,10 +29,19 @@
   }
 }
 .boot-splash-brand {
-  font-size: var(--fs-display);
-  font-weight: 600;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-lg);
+}
+.boot-splash-mark {
+  width: calc(72px * var(--ui-scale));
+  height: calc(72px * var(--ui-scale));
+}
+.boot-splash-wordmark {
+  width: auto;
+  height: calc(66px * var(--ui-scale));
+  color: var(--text);
 }
 .boot-splash-sub {
   font-size: var(--fs-badge);

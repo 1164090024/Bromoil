@@ -385,35 +385,36 @@
 /* Frameless window chrome, living inside the top-bar cards. */
 .app-menu-trigger {
   height: var(--control-height);
-  padding: 0 var(--space-sm) 0 var(--space-md);
+  padding: 0 calc(6px * var(--ui-scale)) 0 calc(8px * var(--ui-scale));
   border-radius: var(--radius-md);
   display: inline-flex;
   align-items: center;
-  gap: var(--space-sm);
+  gap: calc(2px * var(--ui-scale));
   flex: none;
   color: var(--text);
-  font-size: var(--fs-body);
-  font-weight: 600;
-  letter-spacing: -0.01em;
   white-space: nowrap;
 }
 .app-menu-trigger:hover,
 .app-menu-trigger[data-state='open'] {
   background: var(--pill-hover);
 }
-.app-menu-lamp {
-  width: calc(6px * var(--ui-scale));
-  height: calc(6px * var(--ui-scale));
+/* The wordmark is the menu's identity; its amber i-dot replaces the old lamp. */
+.app-menu-wordmark {
+  width: auto;
+  height: var(--brand-wordmark-height);
   flex: none;
-  border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 0 calc(3px * var(--ui-scale)) var(--accent-soft);
 }
-.app-menu-trigger svg {
-  width: calc(11px * var(--ui-scale));
-  height: calc(7px * var(--ui-scale));
+/* Compact chrome keeps the menu recognisable without the script: ink B and lamp dot. */
+.app-menu-mark {
+  display: none;
+  width: calc(24px * var(--ui-scale));
+  height: calc(24px * var(--ui-scale));
+  flex: none;
+}
+.app-menu-chevron {
   color: var(--dim);
   flex: none;
+  margin: 1px 0 0 calc(1px * var(--ui-scale));
 }
 .drag-region {
   align-self: stretch;
@@ -450,12 +451,15 @@
   background: var(--danger-surface);
   color: var(--danger);
 }
-html[data-density='compact'] .app-menu-label {
+html[data-density='compact'] .app-menu-wordmark {
   display: none;
 }
+html[data-density='compact'] .app-menu-mark {
+  display: block;
+}
 html[data-density='compact'] .app-menu-trigger {
-  padding: 0 var(--space-xs);
-  gap: var(--space-xs);
+  padding: 0 calc(5px * var(--ui-scale));
+  gap: calc(3px * var(--ui-scale));
 }
 .topbar-gap {
   flex: 1;

@@ -366,9 +366,8 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
 Before the workspace is usable, a full-screen overlay on `--ground` (z-index
 above everything else) shows the Safelight instrument as the opening screen:
 
-- Centred wordmark `Bromoil` in `--fs-display` 600 with tight Latin tracking
-  (−0.02em), over the Latin eyebrow `FILM & PRINT STUDIO` (`--fs-badge` 600,
-  0.14em, uppercase Latin only).
+- Centred identity: the ink-B mark `BromoilMark` (72 design px, `--brand-ink` plate, `--brand-paper` B, `--accent` lamp dot) above the drawn script wordmark `BromoilWordmark` (66 design px, `--text` strokes, the `i`'s tittle as an `--accent` dot), over the Latin eyebrow `FILM & PRINT STUDIO` (`--fs-badge` 600,
+  0.14em, uppercase Latin only). The mark and wordmark are vector outlines (no font); a visually hidden `Bromoil` keeps the name in the status text tree.
 - A miniature of the signature slider: a 6 px working lamp (2 s linear
   breathing), a 260 design-unit 4 px rail with nine 12.5 % ticks, a 10 × 18
   ivory fader with the `--lamp-glow` ring, and a 72 × 32 mono readout showing
@@ -397,9 +396,12 @@ native title bar and native menu bar no longer break the Safelight card shell:
 
 - Each module's top-bar card carries the chrome: Develop `.topbar`, Library
   `.library-top`, Export's `.topbar` all start with the **Bromoil menu** button
-  (6 px amber dot with `--accent-soft` halo, wordmark, chevron) and end with
-  the window controls. In compact density the wordmark hides and only the lamp
-  mark remains.
+  (the drawn script wordmark at `--brand-wordmark-height`, its amber `i` dot,
+  chevron) and end with the window controls. The standalone amber lamp dot is
+  retired: the accent lives in the wordmark's `i` point. In compact density the
+  wordmark hides and a 24 design px ink-B-and-lamp-dot mark (`BromoilMark`)
+  takes its place. The accessible name stays `Bromoil menu` and a hidden
+  `Bromoil` text node keeps the product name readable to tests.
 - The Bromoil menu opens seven nested groups (File / Edit / View / Frame /
   Crop / Tool / Help) built from `app/menus.ts`; items show their shortcut hint
   right-aligned in mono `--fs-caption` `--dim`. Labels follow the language

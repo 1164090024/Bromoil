@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from 'react';
 import { ChevronDown, WindowClose, WindowMaximize, WindowMinimize, WindowRestore } from '../controls/icons';
+import { BromoilMark, BromoilWordmark } from '../design/brand/BromoilBrand';
 import { Menu } from '../design/primitives';
 import { inTauri } from '../host/transport';
 import { tz } from '../i18n';
@@ -19,9 +20,10 @@ export function AppMenuButton() {
     <Menu.Root>
       <Menu.Trigger asChild>
         <button type="button" className="app-menu-trigger" data-testid="app-menu" aria-label={tz('Bromoil menu', 'Bromoil 菜单')}>
-          <span className="app-menu-lamp" aria-hidden="true" />
-          <span className="app-menu-label">Bromoil</span>
-          <ChevronDown />
+          <BromoilMark className="app-menu-mark" />
+          <BromoilWordmark className="app-menu-wordmark" />
+          <span className="sr-only">Bromoil</span>
+          <ChevronDown size={15} className="app-menu-chevron" />
         </button>
       </Menu.Trigger>
       <Menu.Portal>

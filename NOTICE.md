@@ -19,7 +19,9 @@ in `license/NOTICE.md`.
 
 ## What this repository changes
 
-- Renames the product to Bromoil and changes the application identity.
+- Renames the product to Bromoil and changes the application identity: a drawn
+  script wordmark with an amber lamp dot on the `i` in the top-left menu and
+  splash, and an ink-B-and-lamp-dot app icon.
 - Vendors `engine/`, `desktop/` and `license/` at a pinned commit; adds a sync
   procedure and build/verification notes.
 - Verifies builds and renders on Windows and Linux hardware, and records the
@@ -43,6 +45,8 @@ It does not alter the material model or the profile data.
 | Vulkan-Headers | Apache-2.0 OR MIT | compile time only |
 | Tauri 2 and plugins | MIT / Apache-2.0 | desktop shell |
 | React, Radix UI, d3-zoom, i18next, zustand | MIT / ISC | desktop interface |
+| Yellowtail (font outlines) | Apache-2.0 | Bromoil wordmark, drawn as vectors |
+| Kaushan Script (font outlines) | SIL OFL 1.1 | B in the Bromoil app icon, drawn as vectors |
 
 Full texts ship in `license/` and in each installed package, and the About
 dialog reads them from there.

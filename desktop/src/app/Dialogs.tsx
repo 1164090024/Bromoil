@@ -258,7 +258,7 @@ export function AboutDialog() {
     if (!open) return;
     void platform().appPaths().then(setPaths);
     void Promise.all(
-      ['Bromoil-GPL-3.0.txt', 'Profiles-and-LUTs-CC-BY-SA-4.0.txt', 'README.txt'].map(async (name) => {
+      ['Bromoil-GPL-3.0.txt', 'Profiles-and-LUTs-CC-BY-SA-4.0.txt', 'Yellowtail-APACHE-2.0.txt', 'KaushanScript-OFL-1.1.txt', 'README.txt'].map(async (name) => {
         try {
           const r = await fetch('assets/licenses/' + name);
           return { name, body: r.ok ? await r.text() : '' };

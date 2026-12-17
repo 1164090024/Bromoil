@@ -1,46 +1,124 @@
-// gen-icons.mjs — the app icon from the macOS Icon Composer document
-// (`SpektraLab.icon/Assets/*.svg` + icon.json): a white rounded square with
-// the C, M, Y pills and the dark K pill (资源 1, translated 252 pt down).
-// Rendered with rsvg-convert (librsvg2-bin) and composited with ImageMagick,
-// then handed to `tauri icon`, which writes every size Tauri bundles
-// (PNG, .ico for NSIS/Windows, .icns).
+// gen-icons.mjs — render the Bromoil app icon from its SVG masters into every
+// size Tauri bundles, plus the Windows Store tiles, the multi-size .ico and
+// the macOS .icns.
 //
-//   node scripts/gen-icons.mjs        (writes src-tauri/icons/*)
+//   src/assets/brand/bromoil-icon.svg        >= 48 px (ink plate, grain, sheen)
+//   src/assets/brand/bromoil-icon-small.svg  <= 32 px (flat plate, no grain)
+//
+// Chromium does the rasterising (Playwright is already a dev dependency for
+// the e2e suite); the container formats are written here so no ImageMagick or
+// icon tool is needed. The generated files are committed, so packaging never
+// runs this script.
+//
+//   npm run gen:icons        (writes src-tauri/icons/*)
 
-import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync } from 'node:fs';
+import { chromium } from 'playwright';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { tmpdir } from 'node:os';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const A = resolve(here, '../../modern_UI/Spektrafilm/Spektrafilm/SpektraLab.icon/Assets');
-const work = resolve(tmpdir(), 'spektralab-icon-' + process.pid);
-mkdirSync(work, { recursive: true });
-const S = 1024;
-const svg = (name, out, w = S) => execFileSync('rsvg-convert', ['-w', String(w), resolve(A, name), '-o', resolve(work, out)]);
+const brandDir = resolve(here, '../src/assets/brand');
+const iconsDir = resolve(here, '../src-tauri/icons');
+const fullSvg = readFileSync(resolve(brandDir, 'bromoil-icon.svg'), 'utf8');
+const smallSvg = readFileSync(resolve(brandDir, 'bromoil-icon-small.svg'), 'utf8');
 
-// The shape's own art is a mask; draw the plate ourselves at the same radius
-// as macOS's squircle-ish 22.4 % corner, inset 10 % as Big Sur icons are.
-const inset = Math.round(S * 0.1);
-const radius = Math.round((S - 2 * inset) * 0.224);
-execFileSync('convert', [
-  '-size', `${S}x${S}`, 'xc:none',
-  '-fill', 'white', '-draw', `roundrectangle ${inset},${inset} ${S - inset},${S - inset} ${radius},${radius}`,
-  resolve(work, 'plate.png'),
-]);
-svg('4.1 – layer.svg', 'c.png');
-svg('3.4 – layer.svg', 'm.png');
-svg('2.2 – layer.svg', 'y.png');
-// 资源 1 is 842×328 pt, centred in the 1024 canvas and moved 252 pt down.
-svg('资源 1.svg', 'k.png', Math.round(842 * (S / 1024)));
-execFileSync('convert', [
-  resolve(work, 'plate.png'),
-  resolve(work, 'k.png'), '-gravity', 'center', '-geometry', `+0+${Math.round(252 * (S / 1024))}`, '-composite',
-  resolve(work, 'y.png'), '-gravity', 'center', '-geometry', '+0+0', '-composite',
-  resolve(work, 'm.png'), '-composite',
-  resolve(work, 'c.png'), '-composite',
-  resolve(work, 'icon-1024.png'),
-]);
-execFileSync('npx', ['tauri', 'icon', resolve(work, 'icon-1024.png'), '-o', resolve(here, '../src-tauri/icons')], { stdio: 'inherit' });
-rmSync(work, { recursive: true, force: true });
+mkdirSync(iconsDir, { recursive: true });
+
+const browser = await chromium.launch();
+const cache = new Map();
+
+async function png(size) {
+  if (cache.has(size)) return cache.get(size);
+  const svg = size <= 32 ? smallSvg : fullSvg;
+  const page = await browser.newPage({ viewport: { width: size, height: size }, deviceScaleFactor: 1 });
+  await page.setContent(
+    `<!doctype html><style>html,body{margin:0;background:transparent}svg{display:block;width:${size}px;height:${size}px}</style>${svg}`,
+  );
+  await page.waitForTimeout(50);
+  const bytes = await page.screenshot({ omitBackground: true, clip: { x: 0, y: 0, width: size, height: size } });
+  await page.close();
+  const buf = Buffer.from(bytes);
+  cache.set(size, buf);
+  return buf;
+}
+
+function makeIco(entries) {
+  const header = Buffer.alloc(6 + entries.length * 16);
+  header.writeUInt16LE(0, 0);
+  header.writeUInt16LE(1, 2);
+  header.writeUInt16LE(entries.length, 4);
+  let offset = header.length;
+  entries.forEach(({ size, data }, i) => {
+    const p = 6 + i * 16;
+    header.writeUInt8(size >= 256 ? 0 : size, p);
+    header.writeUInt8(size >= 256 ? 0 : size, p + 1);
+    header.writeUInt8(0, p + 2);
+    header.writeUInt8(0, p + 3);
+    header.writeUInt16LE(1, p + 4);
+    header.writeUInt16LE(32, p + 6);
+    header.writeUInt32LE(data.length, p + 8);
+    header.writeUInt32LE(offset, p + 12);
+    offset += data.length;
+  });
+  return Buffer.concat([header, ...entries.map((e) => e.data)]);
+}
+
+function makeIcns(entries) {
+  const chunks = entries.map(({ type, data }) => {
+    const head = Buffer.alloc(8);
+    head.write(type, 0, 4, 'ascii');
+    head.writeUInt32BE(data.length + 8, 4);
+    return Buffer.concat([head, data]);
+  });
+  const body = Buffer.concat(chunks);
+  const head = Buffer.alloc(8);
+  head.write('icns', 0, 4, 'ascii');
+  head.writeUInt32BE(body.length + 8, 4);
+  return Buffer.concat([head, body]);
+}
+
+const pngFiles = {
+  '32x32.png': 32,
+  '64x64.png': 64,
+  '128x128.png': 128,
+  '128x128@2x.png': 256,
+  'icon.png': 512,
+  'StoreLogo.png': 50,
+  'Square30x30Logo.png': 30,
+  'Square44x44Logo.png': 44,
+  'Square71x71Logo.png': 71,
+  'Square89x89Logo.png': 89,
+  'Square107x107Logo.png': 107,
+  'Square142x142Logo.png': 142,
+  'Square150x150Logo.png': 150,
+  'Square284x284Logo.png': 284,
+  'Square310x310Logo.png': 310,
+};
+
+for (const [name, size] of Object.entries(pngFiles)) {
+  writeFileSync(resolve(iconsDir, name), await png(size));
+  console.log(`${name.padEnd(24)} ${size}px`);
+}
+
+const icoSizes = [16, 24, 32, 48, 64, 128, 256];
+const icoEntries = [];
+for (const size of icoSizes) icoEntries.push({ size, data: await png(size) });
+writeFileSync(resolve(iconsDir, 'icon.ico'), makeIco(icoEntries));
+console.log(`icon.ico                 ${icoSizes.join(', ')}`);
+
+const icnsTypes = [
+  [16, 'icp4'],
+  [32, 'icp5'],
+  [64, 'icp6'],
+  [128, 'ic07'],
+  [256, 'ic08'],
+  [512, 'ic09'],
+  [1024, 'ic10'],
+];
+const icnsEntries = [];
+for (const [size, type] of icnsTypes) icnsEntries.push({ type, data: await png(size) });
+writeFileSync(resolve(iconsDir, 'icon.icns'), makeIcns(icnsEntries));
+console.log(`icon.icns                ${icnsTypes.map(([s]) => s).join(', ')}`);
+
+await browser.close();

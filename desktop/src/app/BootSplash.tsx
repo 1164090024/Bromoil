@@ -1,11 +1,13 @@
 // BootSplash.tsx — the Safelight instrument as the opening screen.
 //
-// A full-screen ground plane with the sign-in wordmark and a miniature of the
-// signature ScrubSlider: the lamp breathes while the app boots, the rail and
-// fader step through four real startup stages (catalog → engine → ready), the
-// readout shows the stage percent, and the overlay fades out when boot is done.
+// A full-screen ground plane with the ink-B mark and script wordmark over a
+// miniature of the signature ScrubSlider: the lamp breathes while the app
+// boots, the rail and fader step through four real startup stages (catalog →
+// engine → ready), the readout shows the stage percent, and the overlay fades
+// out when boot is done.
 
 import { useEffect, useRef, useState } from 'react';
+import { BromoilMark, BromoilWordmark } from '../design/brand/BromoilBrand';
 import { useI18n } from '../i18n';
 import { motionTokens } from '../motion/tokens';
 import { useSession } from '../state/session';
@@ -56,7 +58,11 @@ export function BootSplash() {
       aria-live="polite"
     >
       <div className="boot-splash-inner">
-        <div className="boot-splash-brand">Bromoil</div>
+        <div className="boot-splash-brand">
+          <BromoilMark className="boot-splash-mark" />
+          <BromoilWordmark className="boot-splash-wordmark" />
+          <span className="sr-only">Bromoil</span>
+        </div>
         <div className="boot-splash-sub">Film &amp; print studio</div>
         <div className="boot-splash-instrument" aria-hidden="true">
           <span className="working-lamp boot-splash-lamp" data-motion="essential" />
