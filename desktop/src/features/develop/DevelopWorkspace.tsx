@@ -3,6 +3,7 @@
 // draggable; their widths/heights live in the settings store, so a restart puts
 // the workspace back as it was.
 
+import { useRef } from 'react';
 import { Canvas } from './canvas/Canvas';
 import { tz } from '../../i18n';
 import { LeftRail } from './panels/LeftRail';
@@ -27,10 +28,30 @@ export function DevelopWorkspace() {
   const scale = useUiScale();
   const batch = useSession((s) => s.batchExporting);
   const set = settingsStore.getState().set;
+  const editor = useRef<HTMLDivElement>(null);
+  const paint = (name: string, value: number) => editor.current?.style.setProperty(name, `${value * scale}px`);
 
-  const leftPane = useResizable({ value: leftWidth, min: LEFT_WIDTH[0], max: LEFT_WIDTH[1], onCommit: (v) => set('leftWidth', v) });
-  const rightPane = useResizable({ value: rightWidth, min: RIGHT_WIDTH[0], max: RIGHT_WIDTH[1], onCommit: (v) => set('rightWidth', v) });
-  const stripPane = useResizable({ value: stripHeight, min: FILMSTRIP_HEIGHT[0], max: FILMSTRIP_HEIGHT[1], onCommit: (v) => set('filmstripHeight', v) });
+  const leftPane = useResizable({
+    value: leftWidth,
+    min: LEFT_WIDTH[0],
+    max: LEFT_WIDTH[1],
+    onCommit: (v) => set('leftWidth', v),
+    onPreview: (v) => paint('--left-col', v),
+  });
+  const rightPane = useResizable({
+    value: rightWidth,
+    min: RIGHT_WIDTH[0],
+    max: RIGHT_WIDTH[1],
+    onCommit: (v) => set('rightWidth', v),
+    onPreview: (v) => paint('--right-col', v),
+  });
+  const stripPane = useResizable({
+    value: stripHeight,
+    min: FILMSTRIP_HEIGHT[0],
+    max: FILMSTRIP_HEIGHT[1],
+    onCommit: (v) => set('filmstripHeight', v),
+    onPreview: (v) => paint('--filmstrip-height', v),
+  });
   // While a handle is down the grid follows the pointer; the store is written once on release.
   const resizing = leftPane.dragging || rightPane.dragging || stripPane.dragging;
 
@@ -38,6 +59,7 @@ export function DevelopWorkspace() {
     <>
       <TopBar />
       <div
+        ref={editor}
         className={'editor' + (resizing ? ' resizing' : '')}
         style={
           {

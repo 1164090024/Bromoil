@@ -13,6 +13,7 @@ import { IconButton, Menu } from '../design/primitives';
 import { Collapse, SelectionGroup, SelectionIndicator } from '../motion/primitives';
 import { settingsStore, useSettings } from '../state/settings';
 import { beginGesture, endGesture, noteEdit } from '../state/session';
+import { useFrameQueue } from '../app/useFrameQueue';
 import { Disclosure, Ellipsis, Reset } from './icons';
 
 // ------------------------------------------------------------------ Section
@@ -127,6 +128,12 @@ export function ScrubSlider(p: ScrubSliderProps) {
   const [detent, setDetent] = useState(false);
   const [flashKey, setFlashKey] = useState(0);
   const drag = useRef<{ x: number; v: number; w: number } | null>(null);
+  const latest = useRef({ value, detent: false });
+  // A high-rate mouse delivers several moves per frame; apply only the newest.
+  const updates = useFrameQueue<{ value: number; detent: boolean }>((u) => {
+    setDetent(u.detent);
+    onChange(u.value);
+  });
   const [lo, hi] = range;
   const frac = (v: number) => (clamp(v, lo, hi) - lo) / (hi - lo || 1);
   const hasZero = zero > lo && zero < hi;
@@ -140,6 +147,8 @@ export function ScrubSlider(p: ScrubSliderProps) {
   };
   const resetToZero = () => {
     if (disabled) return;
+    updates.cancel();
+    latest.current = { value: zero, detent: false };
     beginGesture(label);
     onChange(zero);
     onCommit?.(zero);
@@ -160,8 +169,11 @@ export function ScrubSlider(p: ScrubSliderProps) {
     const start = e.detail > 1 ? value : snapTo(raw, e.shiftKey, e.altKey, r.width);
     drag.current = { x: e.clientX, v: start, w: r.width };
     if (e.detail <= 1) {
+      updates.cancel();
+      const d = hasZero && !e.altKey && start === zero && nearZero(raw, r.width, false);
+      latest.current = { value: start, detent: d };
       onChange(start);
-      setDetent(hasZero && !e.altKey && start === zero && nearZero(raw, r.width, false));
+      setDetent(d);
     }
     setDragging(true);
   };
@@ -171,11 +183,14 @@ export function ScrubSlider(p: ScrubSliderProps) {
     const k = e.altKey ? 0.25 : 1;
     const raw = d.v + ((e.clientX - d.x) / d.w) * (hi - lo) * k;
     const v = snapTo(raw, e.shiftKey, e.altKey, d.w);
-    setDetent(hasZero && !e.altKey && v === zero && nearZero(raw, d.w, false));
-    onChange(v);
+    const near = hasZero && !e.altKey && v === zero && nearZero(raw, d.w, false);
+    latest.current = { value: v, detent: near };
+    updates.push({ value: v, detent: near });
   };
   const onPointerUp = () => {
-    if (drag.current) onCommit?.(value);
+    const hadDrag = drag.current !== null;
+    updates.flush();
+    if (hadDrag) onCommit?.(latest.current.value);
     drag.current = null;
     setDragging(false);
     endGesture();

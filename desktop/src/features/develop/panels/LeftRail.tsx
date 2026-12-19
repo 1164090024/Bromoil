@@ -4,10 +4,12 @@
 // draw).
 
 import { useEffect, useRef } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Button, IconButton, TabStrip } from '../../../design/primitives';
 import { ScrubSlider, Section, ToggleRow, PillMenu, Checkbox, signed } from '../../../controls/controls';
 import { FlipH, FlipV, RotateLeft, RotateRight } from '../../../controls/icons';
 import { t, tz } from '../../../i18n';
+import { useFrameQueue } from '../../../app/useFrameQueue';
 import {
   copySettings,
   pasteSettings,
@@ -110,17 +112,26 @@ function NavigatorSection() {
           return { x: clamp(view.cx - w / 2, 0, 1 - w), y: clamp(view.cy - h / 2, 0, 1 - h), w, h };
         })()
       : null;
-  const pan = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!o || !out) return;
-    const r = e.currentTarget.getBoundingClientRect();
-    // The output is letterboxed inside the well (object-fit: contain).
-    const k = Math.min(r.width / out.width, r.height / out.height);
-    const ox = (r.width - out.width * k) / 2;
-    const oy = (r.height - out.height * k) / 2;
-    const u = clamp((e.clientX - r.left - ox) / (out.width * k), 0, 1);
-    const v = clamp((e.clientY - r.top - oy) / (out.height * k), 0, 1);
+  const applyView = (u: number, v: number) => {
     const s = sessionStore.getState().view;
     setView({ fit: false, zoom: s.fit ? Math.max(1, sessionStore.getState().fitZoom * 2) : s.zoom, cx: u, cy: v });
+  };
+  const navMove = useFrameQueue<{ u: number; v: number }>(({ u, v }) => applyView(u, v));
+  const navAt = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    // The output is letterboxed inside the well (object-fit: contain).
+    const k = Math.min(r.width / out!.width, r.height / out!.height);
+    const ox = (r.width - out!.width * k) / 2;
+    const oy = (r.height - out!.height * k) / 2;
+    return {
+      u: clamp((e.clientX - r.left - ox) / (out!.width * k), 0, 1),
+      v: clamp((e.clientY - r.top - oy) / (out!.height * k), 0, 1),
+    };
+  };
+  const pan = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!o || !out) return;
+    const { u, v } = navAt(e);
+    applyView(u, v);
   };
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -137,7 +148,20 @@ function NavigatorSection() {
   }, [out]);
   return (
     <Section id="navigator" title={t('sectionNavigator')}>
-      <div className="navigator" data-testid="navigator" onPointerDown={pan} onPointerMove={(e) => e.buttons === 1 && pan(e)}>
+      <div
+        className="navigator"
+        data-testid="navigator"
+        onPointerDown={(e) => {
+          navMove.cancel();
+          pan(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons !== 1 || !o || !out) return;
+          navMove.push(navAt(e));
+        }}
+        onPointerUp={() => navMove.flush()}
+        onPointerCancel={() => navMove.cancel()}
+      >
         <canvas ref={ref} />
         {vis && out && <NavigatorBox vis={vis} aspect={out.width / out.height} />}
         <button className="navigator-fit" onClick={zoomToFit} title={tz('Fit (,)', '适合窗口（,）')}>
@@ -190,12 +214,27 @@ function ClipboardSection() {
     setPages({ clipboardGroups: groups.includes(g) ? groups.filter((x) => x !== g) : CLIPBOARD_GROUPS.filter((x) => x === g || groups.includes(x)) });
   return (
     <Section id="clipboard" title={t('sectionClipboard')}>
-      {CLIPBOARD_GROUPS.map((g) => (
-        <div className="row toggle-row" key={g}>
-          <span className="row-label">{GROUP_LABEL[g]()}</span>
-          <Checkbox on={groups.includes(g)} onChange={() => toggle(g)} label={GROUP_LABEL[g]()} />
-        </div>
-      ))}
+      <div className="clipboard-groups" role="group" aria-label={t('sectionClipboard')}>
+        {CLIPBOARD_GROUPS.map((g) => {
+          const on = groups.includes(g);
+          const label = GROUP_LABEL[g]();
+          return (
+            <button
+              key={g}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              aria-label={label}
+              title={label}
+              className={'clipboard-group' + (on ? ' on' : '')}
+              onClick={() => toggle(g)}
+            >
+              <span className={'checkbox' + (on ? ' on' : '')} aria-hidden />
+              <span className="clipboard-group-label">{label}</span>
+            </button>
+          );
+        })}
+      </div>
       <div className="row" style={{ gap: 8 }}>
         <Button disabled={!selection || !groups.length} onClick={copySettings} title={t('clipCopyHelp')}>
           {t('clipCopy')}
@@ -330,7 +369,16 @@ const DIGITAL_ID = '__digital';
 
 function PrintSection() {
   const catalog = useSession((s) => s.catalog);
-  const p = useSession((s) => s.sidecar.params);
+  const p = useSession(
+    useShallow((s) => ({
+      filmStock: s.sidecar.params.filmStock,
+      printStock: s.sidecar.params.printStock,
+      printEffects: s.sidecar.params.printEffects,
+      extendedDynamicRange: s.sidecar.params.extendedDynamicRange,
+      scanFilm: s.sidecar.params.scanFilm,
+      digitalIntermediate: s.sidecar.params.digitalIntermediate,
+    })),
+  );
   const gate = useSession((s) => s.gate);
   const positive = catalog.isPositive(p.filmStock);
   const unfiltered = useSession((s) => s.sidecar.state === 'unprocessed');
@@ -479,7 +527,15 @@ function CropSection() {
 // ----------------------------------------------------------------- Enlarger
 
 function EnlargerSection() {
-  const p = useSession((s) => s.sidecar.params);
+  const p = useSession(
+    useShallow((s) => ({
+      printBrightnessStops: s.sidecar.params.printBrightnessStops,
+      yFilterShift: s.sidecar.params.yFilterShift,
+      mFilterShift: s.sidecar.params.mFilterShift,
+      preflashExposure: s.sidecar.params.preflashExposure,
+      printEffects: s.sidecar.params.printEffects,
+    })),
+  );
   return (
     <Section
       id="enlarger"

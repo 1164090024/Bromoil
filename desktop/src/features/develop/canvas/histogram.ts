@@ -62,11 +62,15 @@ export function HistogramOverlay({ h, width = 150, height = 44 }: { h: Histogram
   const all = [...h.r, ...h.g, ...h.b].sort((a, b) => a - b);
   const peak = Math.max(1, all[Math.floor(all.length * 0.995)] ?? 1);
   return createElement(
-    'svg',
-    { className: 'histogram', width, height, viewBox: `0 0 ${width} ${height}`, 'data-testid': 'histogram' },
-    createElement('path', { d: path(h.y, peak, width, height), fill: 'var(--hist-y)', fillOpacity: 0.25 }),
-    createElement('path', { d: path(h.r, peak, width, height), fill: 'none', stroke: 'var(--hist-r)', strokeWidth: 1 }),
-    createElement('path', { d: path(h.g, peak, width, height), fill: 'none', stroke: 'var(--hist-g)', strokeWidth: 1 }),
-    createElement('path', { d: path(h.b, peak, width, height), fill: 'none', stroke: 'var(--hist-b)', strokeWidth: 1 }),
+    'div',
+    { className: 'histogram-card' },
+    createElement(
+      'svg',
+      { className: 'histogram', width, height, viewBox: `0 0 ${width} ${height}`, 'data-testid': 'histogram', 'aria-hidden': 'true' },
+      createElement('path', { d: path(h.y, peak, width, height), fill: 'var(--hist-y)', fillOpacity: 0.25 }),
+      createElement('path', { d: path(h.r, peak, width, height), fill: 'none', stroke: 'var(--hist-r)', strokeWidth: 1 }),
+      createElement('path', { d: path(h.g, peak, width, height), fill: 'none', stroke: 'var(--hist-g)', strokeWidth: 1 }),
+      createElement('path', { d: path(h.b, peak, width, height), fill: 'none', stroke: 'var(--hist-b)', strokeWidth: 1 }),
+    ),
   );
 }

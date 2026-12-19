@@ -4,6 +4,7 @@
 // working over the canvas).
 
 import { useRef } from 'react';
+import { useFrameQueue } from '../../app/useFrameQueue';
 
 export interface ResizerProps {
   orientation: 'vertical' | 'horizontal';
@@ -24,7 +25,8 @@ export interface ResizerProps {
 }
 
 export function Resizer({ orientation, value, min, max, reset, label, inverted = false, collapsed = false, scale = 1, onPreview, onCommit }: ResizerProps) {
-  const drag = useRef<{ at: number; base: number } | null>(null);
+  const drag = useRef<{ at: number; base: number; last: number } | null>(null);
+  const preview = useFrameQueue<number>(onPreview);
   const clamp = (v: number) => Math.min(max, Math.max(min, Math.round(v)));
   const axis = (e: { clientX: number; clientY: number }) => (orientation === 'vertical' ? e.clientX : e.clientY);
   const grow = orientation === 'vertical' ? (inverted ? 'ArrowLeft' : 'ArrowRight') : inverted ? 'ArrowUp' : 'ArrowDown';
@@ -44,16 +46,20 @@ export function Resizer({ orientation, value, min, max, reset, label, inverted =
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         e.currentTarget.setPointerCapture(e.pointerId);
-        drag.current = { at: axis(e), base: value };
+        preview.cancel();
+        drag.current = { at: axis(e), base: value, last: value };
         e.preventDefault();
       }}
       onPointerMove={(e) => {
         if (!drag.current) return;
         const delta = (axis(e) - drag.current.at) / scale;
-        onPreview(clamp(drag.current.base + (inverted ? -delta : delta)));
+        const next = clamp(drag.current.base + (inverted ? -delta : delta));
+        drag.current.last = next;
+        preview.push(next);
       }}
       onPointerUp={(e) => {
         if (!drag.current) return;
+        preview.cancel();
         const total = (axis(e) - drag.current.at) / scale;
         const base = drag.current.base;
         drag.current = null;
@@ -61,7 +67,10 @@ export function Resizer({ orientation, value, min, max, reset, label, inverted =
         onCommit(clamp(base + (inverted ? -total : total)));
       }}
       onPointerCancel={() => {
+        const d = drag.current;
+        preview.cancel();
         drag.current = null;
+        if (d) onCommit(d.last);
       }}
       onDoubleClick={() => onCommit(clamp(reset))}
       onKeyDown={(e) => {

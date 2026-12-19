@@ -189,6 +189,9 @@
 /* Every control acknowledges a state change, but only with colour and a press
    of 3 %. Menus, dialogs and panels are animated at their own rules below. */
 button,
+.toggle-row,
+.grid-cell,
+.thumb,
 .menu-item,
 .rail-input,
 .library-search,
@@ -215,8 +218,21 @@ button,
 .top-action:active:not(:disabled),
 .app-menu-trigger:active:not(:disabled),
 .window-control:active:not(:disabled),
-.btn:active:not(:disabled),
-.checkbox:active:not(:disabled) {
+.checkbox:active:not(:disabled),
+.toggle-row:active:not(.disabled),
+.status-marks .star:active:not(:disabled),
+.status-marks .mark-flag:active:not(:disabled),
+.inspector-stars .star:active:not(:disabled),
+.history-row:active:not(:disabled),
+.preset-apply:active:not(:disabled),
+.root-name:active:not(:disabled),
+.root-remove:active:not(:disabled),
+.mask-delete:active:not(:disabled),
+.strip-chevron:active:not(:disabled),
+.clipboard-group:active:not(:disabled),
+.chip:active:not(:disabled),
+.grid-cell:active,
+.thumb:active {
   transform: scale(0.98);
 }
 

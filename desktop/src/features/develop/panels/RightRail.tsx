@@ -3,12 +3,14 @@
 //   Post-Dev: White Balance · Exposure · Curve · Color Balance (Layer 2)
 
 import { useEffect, useRef, useState } from 'react';
+import { useShallow } from 'zustand/react/shallow';
 import { Checkbox, NumberField, PillMenu, ScrubSlider, Section, SegmentedSwitch, ToggleRow, signed } from '../../../controls/controls';
 import { Button } from '../../../design/primitives';
 import { Eyedropper } from '../../../controls/icons';
 import { t, tz } from '../../../i18n';
 import { hostRedecodes, setAdjustments, setDecode, setFilmFrame, setFilmSide, setParams, setPickingWB, setSideLengthMM, useSession } from '../../../state/session';
 import { settingsStore, useSettings } from '../../../state/settings';
+import { useFrameQueue } from '../../../app/useFrameQueue';
 import {
   type AEMethod,
   EFFECTS_DEFAULT,
@@ -96,7 +98,13 @@ function LatitudeSection() {
   const [reply, setReply] = useState<LatitudeReply | null>(null);
   const [why, setWhy] = useState<string | null>(null);
   useEffect(() => {
-    if (!sid || badge !== 'full') return;
+    // Only a full render measures the scene; the unfiltered original or a live
+    // preview clears any reading from the previous frame state.
+    if (!sid || badge !== 'full') {
+      setReply(null);
+      setWhy(null);
+      return;
+    }
     let live = true;
     const t0 = setTimeout(() => {
       host()
@@ -129,7 +137,13 @@ function LatitudeSection() {
 function LatitudePlot({ reply }: { reply: LatitudeReply | null }) {
   const W = 240;
   const H = 60;
-  if (!reply) return <svg className="plot" viewBox={`0 0 ${W} ${H}`} height={H} />;
+  if (!reply) {
+    return (
+      <div className="plot plot-empty" data-testid="latitude-empty">
+        {t('latitudeEmpty')}
+      </div>
+    );
+  }
   const h = reply.scene.histogram;
   const f = h.placed_fractions ?? h.fractions;
   const peak = Math.max(...f, 1e-9);
@@ -163,11 +177,19 @@ function LatitudePlot({ reply }: { reply: LatitudeReply | null }) {
 // -------------------------------------------------------------------- Camera
 
 function CameraSection() {
-  const p = useSession((s) => s.sidecar.params);
+  // Select only the fields this section reads: a film/paper pick or a
+  // Post-Dev slider must not re-render all of Camera's controls.
+  const p = useSession(
+    useShallow((s) => ({
+      ae: aeMethodOf(s.sidecar.params),
+      exposureCompensationEV: s.sidecar.params.exposureCompensationEV,
+      autoExposure: s.sidecar.params.autoExposure,
+    })),
+  );
   const selection = useSession((s) => s.selection);
   const picking = useSession((s) => s.pickingWB);
   const vignette = useSession((s) => s.sidecar.adjustments.vignette.amount);
-  const ae = aeMethodOf(p);
+  const ae = p.ae;
   const lensReason = tz(
     'Lens correction is not available on Linux and Windows: the RAW decoder carries no lens profiles.',
     'Linux 与 Windows 版不提供镜头校正：RAW 解码器不含镜头配置文件。',
@@ -298,7 +320,18 @@ function useWhiteBalance() {
 // --------------------------------------------------------------- Film Format
 
 function FilmFormatSection() {
-  const p = useSession((s) => s.sidecar.params);
+  const p = useSession(
+    useShallow((s) => ({
+      filmFrame: s.sidecar.params.filmFrame,
+      filmSide: s.sidecar.params.filmSide,
+      sideLengthMM: s.sidecar.params.sideLengthMM,
+      grainActive: s.sidecar.params.grainActive,
+      halationActive: s.sidecar.params.halationActive,
+      glareActive: s.sidecar.params.glareActive,
+      printEffects: s.sidecar.params.printEffects,
+      effects: s.sidecar.params.effects,
+    })),
+  );
   const unit = useSettings((s) => s.sideUnit);
   const decouple = useSettings((s) => s.decoupleEffects);
   const isCustom = p.filmFrame === FILM_FRAME_CUSTOM.id;
@@ -475,7 +508,13 @@ function ScenePlacementSection() {
 // ---------------------------------------------------------------- Post-Dev
 
 function ScannerSection() {
-  const p = useSession((s) => s.sidecar.params);
+  const p = useSession(
+    useShallow((s) => ({
+      scannerWhiteCorrection: s.sidecar.params.scannerWhiteCorrection,
+      scannerBlackCorrection: s.sidecar.params.scannerBlackCorrection,
+      scannerLensBlur: s.sidecar.params.scannerLensBlur,
+    })),
+  );
   return (
     <Section
       id="scanner"
@@ -515,7 +554,12 @@ function ScannerSection() {
 }
 
 function WhiteBalanceSection() {
-  const a = useSession((s) => s.sidecar.adjustments);
+  const a = useSession(
+    useShallow((s) => ({
+      temperature: s.sidecar.adjustments.temperature,
+      tint: s.sidecar.adjustments.tint,
+    })),
+  );
   return (
     <Section id="wb2" title={t('sectionWhiteBalance')} trailing={t('statusRightRailWBScope')} onReset={() => setAdjustments((q) => ({ ...q, temperature: 0, tint: 0 }))} resetHelp={t('helpReset')}>
       <ScrubSlider label={t('cameraTemperature')} value={a.temperature} range={[-100, 100]} snap={5} format={signed(0)} gradient="var(--grad-camera-temperature)" onChange={(v) => setAdjustments((q) => ({ ...q, temperature: v }))} />
@@ -525,7 +569,18 @@ function WhiteBalanceSection() {
 }
 
 function ExposureSection() {
-  const a = useSession((s) => s.sidecar.adjustments);
+  const a = useSession(
+    useShallow((s) => ({
+      exposure: s.sidecar.adjustments.exposure,
+      contrast: s.sidecar.adjustments.contrast,
+      brightness: s.sidecar.adjustments.brightness,
+      saturation: s.sidecar.adjustments.saturation,
+      highlights: s.sidecar.adjustments.highlights,
+      shadows: s.sidecar.adjustments.shadows,
+      blackPoint: s.sidecar.adjustments.blackPoint,
+      whitePoint: s.sidecar.adjustments.whitePoint,
+    })),
+  );
   const row = (label: string, key: 'exposure' | 'contrast' | 'brightness' | 'saturation' | 'highlights' | 'shadows' | 'blackPoint' | 'whitePoint', range: [number, number], digits: number, snap: number) => (
     <ScrubSlider key={key} label={label} value={a[key]} range={range} snap={snap} format={signed(digits)} onChange={(v) => setAdjustments((q) => ({ ...q, [key]: v }))} testId={'adj-' + key} />
   );
@@ -623,9 +678,9 @@ const HSL_LABELS: (() => string)[] = [
 ];
 
 function HslSection() {
-  const a = useSession((s) => s.sidecar.adjustments);
+  const hsl = useSession((s) => s.sidecar.adjustments.hsl);
   const [band, setBand] = useState(0);
-  const bands = a.hsl ?? hslDefault();
+  const bands = hsl ?? hslDefault();
   const b = bands[band] ?? { hue: 0, saturation: 0, luminance: 0 };
   const patch = (p: Partial<typeof b>) =>
     setAdjustments((q) => ({
@@ -681,14 +736,16 @@ const zero: ColorZone = { hue: 0, saturation: 0, luminance: 0 };
 function HueWheel({ zone, onChange }: { zone: ColorZone; onChange: (z: Partial<ColorZone>) => void }) {
   const ref = useRef<SVGSVGElement>(null);
   const R = 46;
-  const set = (e: React.PointerEvent) => {
+  const move = useFrameQueue<Partial<ColorZone>>((z) => onChange(z));
+  const at = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
     const dx = e.clientX - (r.left + r.width / 2);
     const dy = e.clientY - (r.top + r.height / 2);
     const sat = Math.min(1, Math.hypot(dx, dy) / R);
     const hue = ((Math.atan2(-dy, dx) * 180) / Math.PI + 360) % 360;
-    onChange({ hue, saturation: sat });
+    return { hue, saturation: sat };
   };
+  const set = (e: React.PointerEvent) => move.push(at(e));
   const a = (zone.hue * Math.PI) / 180;
   return (
     <div className="row" style={{ justifyContent: 'center' }}>
@@ -699,9 +756,12 @@ function HueWheel({ zone, onChange }: { zone: ColorZone; onChange: (z: Partial<C
         viewBox={`${-R - 3} ${-R - 3} ${R * 2 + 6} ${R * 2 + 6}`}
         onPointerDown={(e) => {
           (e.target as Element).setPointerCapture(e.pointerId);
-          set(e);
+          move.cancel();
+          move.push(at(e));
         }}
         onPointerMove={(e) => e.buttons && set(e)}
+        onPointerUp={() => move.flush()}
+        onPointerCancel={() => move.cancel()}
         style={{ cursor: 'crosshair' }}
       >
         <defs>

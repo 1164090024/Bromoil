@@ -138,6 +138,17 @@
   gap: var(--space-md);
   height: calc(32px * var(--ui-scale));
 }
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+.history-actions .icon-btn {
+  color: var(--secondary-text);
+}
+.history-actions .icon-btn:hover:not(:disabled) {
+  color: var(--text);
+}
 .panel-title {
   flex: 1;
   font-size: var(--fs-section);
@@ -675,6 +686,46 @@ html:lang(en) .history-now {
 .toggle-row.disabled .checkbox {
   cursor: default;
 }
+/* The clipboard groups are inclusion checkboxes, not feature switches: two
+   compact columns read as "these groups are in the copy" and leave the film
+   and print selection below in view. */
+.clipboard-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2xs) var(--space-sm);
+}
+.clipboard-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-width: 0;
+  min-height: calc(32px * var(--ui-scale));
+  padding: 0 var(--space-xs);
+  border-radius: var(--radius-sm);
+  color: var(--secondary-text);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  text-align: left;
+}
+.clipboard-group:hover {
+  background: var(--pill-hover);
+  color: var(--text);
+}
+.clipboard-group .checkbox {
+  pointer-events: none;
+  flex: none;
+  width: calc(18px * var(--ui-scale));
+  height: calc(18px * var(--ui-scale));
+}
+.clipboard-group.on {
+  color: var(--text);
+}
+.clipboard-group-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .unit-field {
   width: calc(64px * var(--ui-scale));
   height: var(--control-height);
@@ -972,6 +1023,19 @@ html:lang(en) .history-now {
   display: block;
   width: 100%;
 }
+.plot-empty {
+  min-height: calc(60px * var(--ui-scale));
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--rule-region);
+  color: var(--dim);
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  box-sizing: border-box;
+}
 
 /* dialogs */
 .dialog-overlay {
@@ -1176,6 +1240,9 @@ html:lang(en) .history-now {
   border: 1px solid var(--rule);
   border-radius: var(--radius-lg);
 }
+.export-page .rail-scroll {
+  padding-bottom: var(--space-lg);
+}
 .bar-status {
   font-size: var(--fs-meta);
   color: var(--dim);
@@ -1245,6 +1312,37 @@ html:lang(en) .history-now {
   display: flex;
   flex-direction: column;
   gap: calc(14px * var(--ui-scale));
+}
+.export-strip-head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  padding-bottom: var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+}
+.export-strip-title {
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  color: var(--dim);
+}
+html:lang(en) .export-strip-title {
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+.export-strip-recipe {
+  color: var(--text);
+  font-size: var(--fs-body);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.export-strip-specs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  flex-wrap: wrap;
 }
 .export-summary {
   display: flex;
@@ -1316,6 +1414,10 @@ html:lang(en) .history-now {
   display: flex;
   flex-direction: column;
   gap: var(--space-2xs);
+}
+.recipe-list .stock-row {
+  width: 100%;
+  text-align: left;
 }
 .chip {
   height: calc(28px * var(--ui-scale));

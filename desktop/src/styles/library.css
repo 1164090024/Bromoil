@@ -122,7 +122,7 @@ html[data-density='compact'] .topbar-sep {
   border: 1px solid var(--rule);
   border-radius: var(--radius-lg);
   overflow-y: auto;
-  padding: var(--space-lg);
+  padding: var(--space-lg) var(--space-lg) var(--space-2xl);
   min-height: 0;
 }
 .library-side h3,
@@ -226,6 +226,11 @@ html[data-density='compact'] .topbar-sep {
   height: 100%;
   object-fit: contain;
   display: block;
+  opacity: 0;
+  transition: opacity var(--motion-duration-fast) var(--motion-ease-enter);
+}
+.grid-thumb img.shown {
+  opacity: 1;
 }
 .grid-cell:hover .grid-thumb {
   outline-color: var(--rule-strong);
@@ -337,6 +342,34 @@ html[data-density='compact'] .topbar-sep {
   line-height: 1.25;
   color: var(--text);
 }
+/* A quiet contact-sheet placeholder while the catalog page is read; the
+   status bar carries the moving signal, so the cells stay still. */
+.library-skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(calc(160px * var(--ui-scale)), 1fr));
+  gap: calc(18px * var(--ui-scale)) var(--space-lg);
+  padding: var(--space-md) calc(6px * var(--ui-scale)) var(--space-2xl);
+  animation: content-in var(--motion-duration-standard) var(--motion-ease-enter);
+}
+.skeleton-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+.skeleton-thumb {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: calc(160px * var(--ui-scale));
+  border: 1px solid var(--rule-region);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+.skeleton-line {
+  width: 62%;
+  height: calc(10px * var(--ui-scale));
+  border-radius: var(--radius-pill);
+  background: var(--pill);
+}
 .library-inspector {
   background: var(--card);
   border: 1px solid var(--rule);
@@ -344,6 +377,21 @@ html[data-density='compact'] .topbar-sep {
   overflow-y: auto;
   padding: calc(14px * var(--ui-scale));
   min-height: 0;
+}
+.library-inspector-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-sm);
+  min-height: 100%;
+  padding: var(--space-2xl) var(--space-lg);
+  text-align: center;
+}
+.library-inspector-empty .rail-empty {
+  margin: 0;
+  font-size: var(--fs-body);
+  color: var(--secondary-text);
 }
 .inspector {
   display: grid;

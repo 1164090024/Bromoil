@@ -66,6 +66,32 @@ input[type='date'] {
   outline-offset: 2px;
 }
 
+/* Scrollbars stay out of the way until a region overflows, then read as a
+   quiet thumb in the same rail colour as the sliders. A transparent border
+   with content-box clipping gives the thumb air on either side. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule-strong) transparent;
+}
+::-webkit-scrollbar {
+  width: calc(10px * var(--ui-scale));
+  height: calc(10px * var(--ui-scale));
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: calc(3px * var(--ui-scale)) solid transparent;
+  border-radius: var(--radius-pill);
+  background: var(--rule-strong);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--dim);
+  background-clip: content-box;
+}
+
 /* Keeps the product name in the text tree for tests and assistive tech while
    the visible brand is drawn as outlines. */
 .sr-only {

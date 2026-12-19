@@ -6,6 +6,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { PillMenu } from '../../controls/controls';
+import { useFrameQueue } from '../../app/useFrameQueue';
 import { Button } from '../../design/primitives';
 import { tz } from '../../i18n';
 import {
@@ -48,6 +49,8 @@ function useCatalogThumb(photo: CatalogPhoto): string | null {
 
 function GridThumb({ photo }: { photo: CatalogPhoto }) {
   const url = useCatalogThumb(photo);
+  const [shown, setShown] = useState(false);
+  useEffect(() => setShown(false), [url]);
   if (photo.missing) {
     return (
       <div className="grid-thumb">
@@ -57,7 +60,11 @@ function GridThumb({ photo }: { photo: CatalogPhoto }) {
   }
   return (
     <div className="grid-thumb">
-      {url ? <img src={url} alt="" draggable={false} /> : <span className="grid-missing">{tz('Preview…', '预览…')}</span>}
+      {url ? (
+        <img className={shown ? 'shown' : undefined} src={url} alt="" draggable={false} onLoad={() => setShown(true)} />
+      ) : (
+        <span className="grid-missing">{tz('Preview…', '预览…')}</span>
+      )}
     </div>
   );
 }
@@ -98,6 +105,7 @@ export function LibraryPage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [viewport, setViewport] = useState({ width: 800, height: 600 });
   const [scrollTop, setScrollTop] = useState(0);
+  const scrollFrame = useFrameQueue<number>(setScrollTop);
   const main = useRef<HTMLDivElement>(null);
   /** Invalidates responses from a filter/selection the user has already moved past. */
   const querySeq = useRef(0);
@@ -705,7 +713,7 @@ export function LibraryPage() {
           </div>
         </aside>
 
-        <main className="library-main" ref={main} onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}>
+        <main className="library-main" ref={main} aria-busy={loading || busy || undefined} onScroll={(e) => scrollFrame.push(e.currentTarget.scrollTop)}>
           {!roots.length && !missingCount ? (
             <div className="library-empty">
               <p>{tz('The library is empty.', '图库还是空的。')}</p>
@@ -713,7 +721,16 @@ export function LibraryPage() {
                 {tz('Add photographs', '添加照片文件夹')}
               </Button>
             </div>
-          ) : photos.length === 0 && !loading ? (
+          ) : loading && photos.length === 0 ? (
+            <div className="library-skeleton" data-testid="library-loading" aria-hidden="true">
+              {Array.from({ length: 12 }, (_, i) => (
+                <div className="skeleton-cell" key={i}>
+                  <div className="skeleton-thumb" />
+                  <div className="skeleton-line" />
+                </div>
+              ))}
+            </div>
+          ) : photos.length === 0 ? (
             <div className="library-empty">
               {missingOnly
                 ? activeFilters || search
@@ -722,6 +739,16 @@ export function LibraryPage() {
                 : total === 0 && missingCount > 0
                   ? tz('Every photograph here is missing; open Missing to relink them.', '这里的照片都已缺失，请打开“缺失”重新定位。')
                   : tz('No photograph matches this filter.', '没有符合筛选的照片。')}
+              {!missingOnly && (search || activeFilters > 0) && (
+                <Button
+                  onClick={() => {
+                    setSearch('');
+                    clearFilters();
+                  }}
+                >
+                  {tz('Clear search and filters', '清除搜索与筛选')}
+                </Button>
+              )}
             </div>
           ) : (
             <div className="library-grid" style={{ height: totalHeight, position: 'relative' }}>
@@ -819,12 +846,16 @@ export function LibraryPage() {
               )}
             </>
           ) : (
-            <p className="rail-empty">{tz('Select a photograph to see its facts.', '选择一张照片查看信息。')}</p>
+            <div className="library-inspector-empty">
+              <p className="rail-empty">{tz('Select a photograph to see its facts.', '选择一张照片查看信息。')}</p>
+              <span className="caption">{tz('Camera, lens, exposure and the file’s path appear here.', '相机、镜头、曝光参数与文件路径会显示在这里。')}</span>
+            </div>
           )}
         </aside>
       </div>
 
       <div className="library-status" data-testid="library-status">
+        {(busy || loading) && <span className="working-lamp" data-motion="essential" aria-hidden />}
         <span>{status}</span>
         {collectionName && (
           <span className="caption">

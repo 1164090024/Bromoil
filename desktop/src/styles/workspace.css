@@ -77,6 +77,7 @@
   scrollbar-color: var(--rule-strong) transparent;
 }
 .rail-content {
+  padding-bottom: var(--space-lg);
   animation: content-in var(--motion-duration-standard) var(--motion-ease-enter);
 }
 
@@ -625,23 +626,39 @@ html[data-density='compact'] .app-menu-trigger {
 }
 .canvas-corner {
   position: absolute;
-  top: var(--space-md);
-  right: calc(10px * var(--ui-scale));
+  top: var(--space-lg);
+  right: var(--space-lg);
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: var(--space-2xs);
+  gap: var(--space-sm);
   pointer-events: none;
 }
-.histogram {
-  background: var(--scrim-well);
+/* The corner instruments are cards over the print, like the progress card:
+   the same border, corner and shadow, so they read as one overlay family. */
+.histogram-card {
+  display: flex;
+  padding: var(--space-xs) var(--space-sm) var(--space-2xs);
+  background: var(--scrim-floating);
+  border: 1px solid var(--rule);
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-menu);
+}
+.histogram {
+  display: block;
+  border-radius: var(--radius-xs);
 }
 .tier-badge {
+  display: inline-flex;
+  align-items: center;
+  height: calc(22px * var(--ui-scale));
+  padding: 0 var(--space-sm);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--scrim-floating);
   font-size: var(--fs-caption);
   font-weight: 500;
-  color: var(--text);
-  text-shadow: var(--text-shadow-soft);
+  color: var(--secondary-text);
   font-variant-numeric: tabular-nums;
 }
 .tier-badge.preview {

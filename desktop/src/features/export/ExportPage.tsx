@@ -28,6 +28,21 @@ const TOKEN_LABEL: Record<NameToken, () => string> = {
   date: () => tz('Date', '日期'),
 };
 
+const FORMAT_LABEL: Record<ExportRecipe['format'], string> = {
+  jpeg: 'JPEG',
+  png: 'PNG',
+  tiff: 'TIFF',
+  'tiff-linear': 'TIFF linear',
+  dng: 'DNG linear',
+  di: 'Digital Intermediate',
+};
+
+const SPACE_LABEL: Record<ExportRecipe['colorSpace'], string> = {
+  sRGB: 'sRGB',
+  'display-p3': 'Display P3',
+  prophoto: 'ProPhoto RGB',
+};
+
 async function loadRecipes(): Promise<ExportRecipe[]> {
   try {
     return decodeRecipes(await platform().storeRead('Export', 'recipes.json'));
@@ -201,9 +216,9 @@ export function ExportPage() {
             >
               <div className="recipe-list">
                 {recipes.map((x, i) => (
-                  <div key={x.id} className={'stock-row' + (i === current ? ' selected' : '')} onClick={() => setCurrent(i)}>
+                  <button key={x.id} type="button" className={'stock-row' + (i === current ? ' selected' : '')} title={x.name} onClick={() => setCurrent(i)}>
                     <span className="name">{x.name}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
               <div className="row" style={{ justifyContent: 'flex-end', gap: 6 }}>
@@ -364,6 +379,22 @@ export function ExportPage() {
           <canvas ref={proof} data-testid="export-proof" />
         </main>
         <aside className="export-strip">
+          <div className="export-strip-head">
+            <span className="export-strip-title">{tz('Output', '输出')}</span>
+            <span className="caption export-strip-recipe" title={r.name}>
+              {r.name}
+            </span>
+            <div className="export-strip-specs">
+              <span className="caption">
+                {FORMAT_LABEL[r.format]} · {r.bitDepth} bit · {SPACE_LABEL[r.colorSpace]}
+              </span>
+              {size && (
+                <span className="caption num">
+                  {size.width} × {size.height}
+                </span>
+              )}
+            </div>
+          </div>
           {!batch && progress && log.length > 0 && (
             <div className="export-summary" data-testid="export-summary">
               <div className="export-summary-readout num">

@@ -8,6 +8,7 @@ import { beginGesture, endGesture, setAdjustments, useSession } from '../../../s
 import { useOutput } from '../canvas/output';
 import { computeHistogram } from '../canvas/histogram';
 import { t } from '../../../i18n';
+import { useFrameQueue } from '../../../app/useFrameQueue';
 
 const S = 200;
 const STROKE: Record<CurveChannel, string> = {
@@ -24,6 +25,7 @@ export function CurveEditor({ channel }: { channel: CurveChannel }) {
   const ref = useRef<SVGSVGElement>(null);
   const drag = useRef<number | null>(null);
   const [readout, setReadout] = useState<string>('');
+  const move = useFrameQueue<() => void>((fn) => fn());
 
   const at = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect();
@@ -67,6 +69,7 @@ export function CurveEditor({ channel }: { channel: CurveChannel }) {
         onPointerDown={(e) => {
           (e.target as Element).setPointerCapture(e.pointerId);
           const p = at(e);
+          move.cancel();
           beginGesture();
           let i = near(p);
           if (i < 0) {
@@ -78,15 +81,19 @@ export function CurveEditor({ channel }: { channel: CurveChannel }) {
         }}
         onPointerMove={(e) => {
           const p = at(e);
-          setReadout(`${t('curveInput')}: ${Math.round(Math.min(Math.max(p.x, 0), 1) * 255)}  ${t('curveOutput')}: ${Math.round(evaluateCurve(curve, Math.min(Math.max(p.x, 0), 1)) * 255)}`);
+          const x = Math.min(Math.max(p.x, 0), 1);
+          const text = `${t('curveInput')}: ${Math.round(x * 255)}  ${t('curveOutput')}: ${Math.round(evaluateCurve(curve, x) * 255)}`;
           const i = drag.current;
-          if (i == null) return;
-          set((c) => movePoint(c, i, p.x, p.y));
+          move.push(() => {
+            setReadout(text);
+            if (i != null) set((c) => movePoint(c, i, p.x, p.y));
+          });
         }}
         onPointerUp={(e) => {
           const p = at(e);
           const i = drag.current;
           drag.current = null;
+          move.flush();
           // Dragged well off the plot: the point goes.
           if (i != null && (p.y < -0.1 || p.y > 1.1)) set((c) => removePoint(c, i));
           endGesture();
