@@ -14,10 +14,19 @@ export function tauriPlatform(): Platform {
     listImages: (dir) => invoke<FileEntry[]>('list_images', { dir }),
     expandPaths: (paths) => invoke<FileEntry[]>('expand_paths', { paths }),
     sidecarLoad: (image) => invoke<unknown | null>('sidecar_load', { image }),
-    sidecarSave: (image, sidecar) => invoke<string>('sidecar_save', { image, sidecar }),
+    sidecarLoadMany: (paths) => invoke<Record<string, unknown>>('sidecar_load_many', { paths }),
+    sidecarSave: (image, sidecar, stamp) =>
+      invoke<string>('sidecar_save', { image, sidecar, size: stamp?.size ?? null }),
     sidecarPath: (image) => invoke<string>('sidecar_path', { image }),
-    thumbCacheRead: (path) => invoke<ArrayBuffer>('thumb_cache_read', { path }),
-    thumbCacheWrite: (path, data_b64) => invoke<void>('thumb_cache_write', { path, dataB64: data_b64 }),
+    thumbCacheRead: (path, stamp) =>
+      invoke<ArrayBuffer>('thumb_cache_read', { path, size: stamp?.size ?? null, mtimeNs: stamp?.mtime_ns ?? null }),
+    thumbCacheWrite: (path, data_b64, stamp) =>
+      invoke<void>('thumb_cache_write', {
+        path,
+        dataB64: data_b64,
+        size: stamp?.size ?? null,
+        mtimeNs: stamp?.mtime_ns ?? null,
+      }),
     storeRead: (area, name) => invoke<unknown | null>('store_read', { area, name }),
   catalogRoots: () => invoke<CatalogRoot[]>('catalog_roots'),
   catalogFacets: () => invoke<{ makes: string[]; lenses: string[] }>('catalog_facets'),

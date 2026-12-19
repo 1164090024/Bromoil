@@ -4,7 +4,7 @@
 // on purpose (ARCHITECTURE §7.7): each surface applies geometry.
 
 import { host } from '../host/client';
-import { platform } from '../platform';
+import { platform, type FileEntry, type FileStamp } from '../platform';
 import { THUMB_EDGE, blobToBase64, rgbaToBlob } from './frames';
 
 interface Entry {
@@ -21,8 +21,15 @@ class ThumbCache {
   private running = 0;
   private listeners = new Set<() => void>();
   private failed = new Set<string>();
+  /** Folder-listing stamps so cache lookups never stat an SMB photo. */
+  private stamps = new Map<string, FileStamp>();
   /** Bumped on reset so results from the old folder cannot repopulate the map. */
   private generation = 0;
+
+  setStamps(files: readonly FileEntry[]) {
+    this.stamps.clear();
+    for (const f of files) this.stamps.set(f.path, { size: f.size, mtime_ns: f.mtime_ns });
+  }
 
   get(path: string): string | null {
     const e = this.map.get(path);
@@ -49,6 +56,7 @@ class ThumbCache {
     this.queue = [];
     this.pending.clear();
     this.failed.clear();
+    this.stamps.clear();
   }
 
   onChange(cb: () => void) {
@@ -64,11 +72,12 @@ class ThumbCache {
     while (this.running < MAX_CONCURRENT && this.queue.length) {
       const path = this.queue.shift()!;
       const gen = this.generation;
+      const stamp = this.stamps.get(path);
       this.running++;
       void (async () => {
         let url: string | null = null;
         try {
-          const cached = await platform().thumbCacheRead(path).catch(() => new ArrayBuffer(0));
+          const cached = await platform().thumbCacheRead(path, stamp).catch(() => new ArrayBuffer(0));
           if (gen !== this.generation) return;
           const bytes = cached ? new Uint8Array(cached) : null;
           const validJpeg = !!bytes && bytes.byteLength > 2 && bytes[0] === 0xff && bytes[1] === 0xd8;
@@ -82,7 +91,7 @@ class ThumbCache {
             if (blob) {
               url = URL.createObjectURL(blob);
               void blobToBase64(blob)
-                .then((b64) => platform().thumbCacheWrite(path, b64))
+                .then((b64) => platform().thumbCacheWrite(path, b64, stamp))
                 .catch(() => {});
             }
           }

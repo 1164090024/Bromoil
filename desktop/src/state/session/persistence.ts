@@ -45,8 +45,10 @@ function drain(): Promise<void> {
         const selection = s.selection;
         if (!selection) continue;
         const geometry = s.sidecar.geometry;
+        const frame = s.frames.find((f) => f.path === selection);
+        const stamp = frame ? { size: frame.size, mtime_ns: frame.mtime_ns } : undefined;
         try {
-          await platform().sidecarSave(selection, encodeSidecar(s.sidecar));
+          await platform().sidecarSave(selection, encodeSidecar(s.sidecar), stamp);
           set({ savedGeometry: { ...get().savedGeometry, [selection]: geometry } });
         } catch (e) {
           noteError(tz('Saving settings', '保存设置'), e);

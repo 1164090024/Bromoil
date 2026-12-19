@@ -11,6 +11,14 @@ export interface FileEntry {
   name: string;
   size: number;
   mtime_ms: number;
+  /** Exact mtime in ns as a decimal string, to key local caches without a remote stat. */
+  mtime_ns?: string;
+}
+
+/** Folder-listing stamp passed to cache/save commands to avoid SMB metadata calls. */
+export interface FileStamp {
+  size: number;
+  mtime_ns?: string;
 }
 
 export interface CatalogRoot {
@@ -105,11 +113,13 @@ export interface Platform {
   listImages(dir: string): Promise<FileEntry[]>;
   expandPaths(paths: string[]): Promise<FileEntry[]>;
   sidecarLoad(image: string): Promise<unknown | null>;
-  sidecarSave(image: string, sidecar: unknown): Promise<string>;
+  /** Local sidecars for a folder batch (no remote recovery probes). */
+  sidecarLoadMany(paths: string[]): Promise<Record<string, unknown>>;
+  sidecarSave(image: string, sidecar: unknown, stamp?: FileStamp): Promise<string>;
   sidecarPath(image: string): Promise<string>;
   /** The develop filmstrip's cached JPEG for a frame path + file identity. */
-  thumbCacheRead(path: string): Promise<ArrayBuffer>;
-  thumbCacheWrite(path: string, dataB64: string): Promise<void>;
+  thumbCacheRead(path: string, stamp?: FileStamp): Promise<ArrayBuffer>;
+  thumbCacheWrite(path: string, dataB64: string, stamp?: FileStamp): Promise<void>;
   storeRead(area: string, name: string): Promise<unknown | null>;
   storeWrite(area: string, name: string, value: unknown): Promise<void>;
   catalogRoots(): Promise<CatalogRoot[]>;

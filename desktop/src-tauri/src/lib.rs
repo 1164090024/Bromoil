@@ -7,7 +7,7 @@ pub mod files;
 pub mod framing;
 pub mod host;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -200,23 +200,56 @@ fn catalog_marks(state: State<'_, AppState>, paths: Vec<String>) -> Result<Value
 }
 
 #[tauri::command]
-fn list_images(dir: String) -> Result<Vec<files::Entry>, String> {
-    files::list_images(&PathBuf::from(dir))
+async fn list_images(dir: String) -> Result<Vec<files::Entry>, String> {
+    tauri::async_runtime::spawn_blocking(move || files::list_images(&PathBuf::from(dir)))
+        .await
+        .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn expand_paths(paths: Vec<String>) -> Vec<files::Entry> {
-    files::expand(&paths)
+async fn expand_paths(paths: Vec<String>) -> Vec<files::Entry> {
+    tauri::async_runtime::spawn_blocking(move || files::expand(&paths))
+        .await
+        .unwrap_or_default()
 }
 
 #[tauri::command]
-fn sidecar_load(state: State<'_, AppState>, image: String) -> Option<Value> {
-    state.sidecars.load(&PathBuf::from(image))
+async fn sidecar_load(state: State<'_, AppState>, image: String) -> Result<Option<Value>, String> {
+    let dir = state.sidecars.dir.clone();
+    Ok(tauri::async_runtime::spawn_blocking(move || {
+        files::SidecarStore { dir }.load_fast(&PathBuf::from(image))
+    })
+    .await
+    .map_err(|e| e.to_string())?)
 }
 
 #[tauri::command]
-fn sidecar_save(state: State<'_, AppState>, image: String, sidecar: Value) -> Result<String, String> {
-    state.sidecars.save(&PathBuf::from(image), &sidecar).map(|p| p.display().to_string())
+async fn sidecar_load_many(state: State<'_, AppState>, paths: Vec<String>) -> Result<Value, String> {
+    let dir = state.sidecars.dir.clone();
+    let value = tauri::async_runtime::spawn_blocking(move || {
+        let store = files::SidecarStore { dir };
+        let mut out = serde_json::Map::new();
+        for path in paths {
+            if let Some(v) = store.load_own(Path::new(&path)) {
+                out.insert(path, v);
+            }
+        }
+        Value::Object(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(value)
+}
+
+#[tauri::command]
+async fn sidecar_save(state: State<'_, AppState>, image: String, sidecar: Value, size: Option<u64>) -> Result<String, String> {
+    let dir = state.sidecars.dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let store = files::SidecarStore { dir };
+        store.save_with_size(&PathBuf::from(image), &sidecar, size).map(|p| p.display().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -225,37 +258,62 @@ fn sidecar_path(state: State<'_, AppState>, image: String) -> String {
 }
 
 #[tauri::command]
-fn sidecar_remove(state: State<'_, AppState>, image: String) -> Result<(), String> {
-    state.sidecars.remove(&PathBuf::from(image))
+async fn sidecar_remove(state: State<'_, AppState>, image: String) -> Result<(), String> {
+    let dir = state.sidecars.dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        files::SidecarStore { dir }.remove(&PathBuf::from(image))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn thumb_cache_read(state: State<'_, AppState>, path: String) -> tauri::ipc::Response {
-    let bytes = state.thumbs.load(&PathBuf::from(path)).unwrap_or_default();
-    tauri::ipc::Response::new(bytes)
+async fn thumb_cache_read(state: State<'_, AppState>, path: String, size: Option<u64>, mtime_ns: Option<String>) -> Result<tauri::ipc::Response, String> {
+    let dir = state.thumbs.dir.clone();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let stamp = files::FileStamp { size, mtime_ns };
+        files::ThumbCache { dir }.load_stamped(&PathBuf::from(path), Some(&stamp)).unwrap_or_default()
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 #[tauri::command]
-fn thumb_cache_write(state: State<'_, AppState>, path: String, data_b64: String) -> Result<(), String> {
-    use base64::Engine;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(data_b64.as_bytes())
-        .map_err(|e| format!("thumbnail cache: {e}"))?;
-    state.thumbs.store(&PathBuf::from(path), &bytes).map(|_| ())
+async fn thumb_cache_write(state: State<'_, AppState>, path: String, data_b64: String, size: Option<u64>, mtime_ns: Option<String>) -> Result<(), String> {
+    let dir = state.thumbs.dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(data_b64.as_bytes())
+            .map_err(|e| format!("thumbnail cache: {e}"))?;
+        let stamp = files::FileStamp { size, mtime_ns };
+        files::ThumbCache { dir }.store_stamped(&PathBuf::from(path), &bytes, Some(&stamp)).map(|_| ())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Small JSON documents the app keeps beside its sidecars (export recipes, a
 /// folder's order). `name` is a bare file name inside `<app data>/<area>/`.
 #[tauri::command]
-fn store_read(app: AppHandle, area: String, name: String) -> Result<Option<Value>, String> {
+async fn store_read(app: AppHandle, area: String, name: String) -> Result<Option<Value>, String> {
     let p = store_path(&app, &area, &name)?;
-    Ok(std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()))
+    tauri::async_runtime::spawn_blocking(move || {
+        Ok(std::fs::read(&p).ok().and_then(|b| serde_json::from_slice(&b).ok()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn store_write(app: AppHandle, area: String, name: String, value: Value) -> Result<(), String> {
+async fn store_write(app: AppHandle, area: String, name: String, value: Value) -> Result<(), String> {
     let p = store_path(&app, &area, &name)?;
-    files::write_atomic(&p, &serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?)
+    tauri::async_runtime::spawn_blocking(move || {
+        files::write_atomic(&p, &serde_json::to_vec_pretty(&value).map_err(|e| e.to_string())?)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn store_path(app: &AppHandle, area: &str, name: &str) -> Result<PathBuf, String> {
@@ -267,18 +325,24 @@ fn store_path(app: &AppHandle, area: &str, name: &str) -> Result<PathBuf, String
 }
 
 #[tauri::command]
-fn path_exists(path: String) -> bool {
-    PathBuf::from(path).exists()
+async fn path_exists(path: String) -> bool {
+    tauri::async_runtime::spawn_blocking(move || PathBuf::from(path).exists())
+        .await
+        .unwrap_or(false)
 }
 
 /// Make an export folder (and its parents). Only absolute paths.
 #[tauri::command]
-fn ensure_dir(path: String) -> Result<(), String> {
+async fn ensure_dir(path: String) -> Result<(), String> {
     let p = PathBuf::from(&path);
     if !p.is_absolute() {
         return Err(format!("{path} is not absolute"));
     }
-    std::fs::create_dir_all(&p).map_err(|e| format!("{path}: {e}"))
+    tauri::async_runtime::spawn_blocking(move || {
+        std::fs::create_dir_all(&p).map_err(|e| format!("{}: {e}", p.display()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -420,6 +484,7 @@ pub fn run() {
             list_images,
             expand_paths,
             sidecar_load,
+            sidecar_load_many,
             sidecar_save,
             sidecar_path,
             sidecar_remove,

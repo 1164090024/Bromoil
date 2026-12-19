@@ -31,6 +31,14 @@ export function browserPlatform(): Platform {
       const v = ls()?.getItem('sidecar:' + image);
       return v ? JSON.parse(v) : null;
     },
+    async sidecarLoadMany(paths) {
+      const out: Record<string, unknown> = {};
+      for (const path of paths) {
+        const v = ls()?.getItem('sidecar:' + path);
+        if (v) out[path] = JSON.parse(v);
+      }
+      return out;
+    },
     async sidecarSave(image, sidecar) {
       ls()?.setItem('sidecar:' + image, JSON.stringify(sidecar));
       return 'localStorage:sidecar:' + image;

@@ -32,7 +32,9 @@ async function pasteOffline(clip: SettingsClip, path: string): Promise<boolean> 
   const applied = applyClip(clip, target);
   const params = normalizePositiveFilm(applied.params, catalog.isPositive(applied.params.filmStock));
   const next = params === applied.params ? applied : { ...applied, params };
-  await platform().sidecarSave(path, encodeSidecar({ ...next, state: next.state === 'processed' ? 'stale' : next.state }));
+  const frame = get().frames.find((f) => f.path === path);
+  const stamp = frame ? { size: frame.size, mtime_ns: frame.mtime_ns } : undefined;
+  await platform().sidecarSave(path, encodeSidecar({ ...next, state: next.state === 'processed' ? 'stale' : next.state }), stamp);
   return true;
 }
 
