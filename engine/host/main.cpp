@@ -176,12 +176,99 @@ struct Session {
         };
         std::vector<Layer> layers;
     } scene;
+    // A retained, display-encoded native frame (delivery:"tiles"). The pixels
+    // stay in the host; the interface fetches only the visible tile rectangles.
+    struct TileCache {
+        std::vector<uint8_t> pixels;
+        uint32_t width = 0, height = 0, size = 0;
+        std::string color_space, token;
+        uint64_t seq = 0;
+    } tiles;
+    void clear_tiles() {
+        std::vector<uint8_t>().swap(tiles.pixels);
+        tiles.width = tiles.height = tiles.size = 0;
+        tiles.color_space.clear();
+        tiles.token.clear();
+    }
     // The progress channel of the render currently running on the worker
     // thread. The engine callback runs on that same thread.
     std::string active_progress_id;
     double last_progress_fraction = -1.0;
     std::string last_progress_stage;
     Clock::time_point last_progress_at{};
+    /** A full-refine pass runs in the background without starving the UI. */
+    bool background_render = false;
+    Clock::time_point last_background_pace{};
+};
+
+// A bounded in-memory cache of source files. Opening a remote (SMB) photo
+// reads it once; the open decode, full-size refine, white-balance redecode
+// and same-frame previews then decode from these bytes instead of going back
+// over the network. Filmstrip thumbnails never populate it (that would pull
+// whole folders over the share).
+struct SourceCache {
+    struct Entry {
+        std::string path;
+        uint64_t size = 0, mtime_ns = 0;
+        Clock::time_point validated{};
+        std::shared_ptr<std::vector<uint8_t>> bytes;
+    };
+    static constexpr size_t kLimit = 256ull << 20;
+    std::vector<Entry> entries;   // LRU: oldest first
+
+    std::shared_ptr<std::vector<uint8_t>> peek(const fs::path& path) {
+        const std::string key = path_utf8(path);
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (entries[i].path != key) continue;
+            Entry e = std::move(entries[i]);
+            entries.erase(entries.begin() + long(i));
+            auto bytes = e.bytes;
+            entries.push_back(std::move(e));
+            return bytes;
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<std::vector<uint8_t>> find(const fs::path& path, bool validate) {
+        const std::string key = path_utf8(path);
+        for (size_t i = 0; i < entries.size(); ++i) {
+            if (entries[i].path != key) continue;
+            if (validate) {
+                const auto now = Clock::now();
+                if (now - entries[i].validated >= std::chrono::milliseconds(1000)) {
+                    uint64_t sz = 0, mt = 0;
+                    if (!file_stamp(path, sz, mt) || sz != entries[i].size || mt != entries[i].mtime_ns) {
+                        entries.erase(entries.begin() + long(i));
+                        return nullptr;
+                    }
+                    entries[i].validated = now;
+                }
+            }
+            Entry e = std::move(entries[i]);
+            entries.erase(entries.begin() + long(i));
+            auto bytes = e.bytes;
+            entries.push_back(std::move(e));
+            return bytes;
+        }
+        return nullptr;
+    }
+
+    std::shared_ptr<std::vector<uint8_t>> load(const fs::path& path, bool validate, std::string& error) {
+        if (auto hit = find(path, validate)) return hit;
+        auto bytes = std::make_shared<std::vector<uint8_t>>();
+        if (!read_file(path, *bytes, error)) return nullptr;
+        uint64_t sz = 0, mt = 0;
+        if (!file_stamp(path, sz, mt)) { sz = bytes->size(); mt = 0; }
+        size_t total = bytes->size();
+        for (const auto& e : entries) total += e.bytes->size();
+        while (!entries.empty() && total > kLimit) {
+            total -= entries.front().bytes->size();
+            entries.erase(entries.begin());
+        }
+        if (bytes->size() <= kLimit)
+            entries.push_back(Entry{path_utf8(path), sz, mt, Clock::now(), bytes});
+        return bytes;
+    }
 };
 
 struct State {
@@ -192,6 +279,7 @@ struct State {
     std::mutex sessions_mutex;   // the reader thread reads `sessions` for cancel
     uint64_t next_session = 1;
     std::map<std::string, OutputTransform> transforms;
+    SourceCache sources;
 
     // cancellation
     std::mutex cancel_mutex;
@@ -384,6 +472,15 @@ void progress_event(const Session& s, const std::string& progress_id, double fra
 void host_progress_callback(double fraction, const char* stage, void* user) {
     auto* s = static_cast<Session*>(user);
     if (!s || s->active_progress_id.empty()) return;
+    if (s->background_render) {
+        // A 1 ms gap roughly every 16 ms between engine nodes gives the
+        // compositor/UI thread a chance to submit work while a full pass runs.
+        const auto now = Clock::now();
+        if (now - s->last_background_pace >= std::chrono::milliseconds(16)) {
+            spkhost::background_yield();
+            s->last_background_pace = Clock::now();
+        }
+    }
     const std::string stage_name = stage ? stage : "";
     const double scaled = std::max(0.0, std::min(0.85, fraction * 0.85));
     if (scaled + 1e-9 < s->last_progress_fraction) return;
@@ -415,6 +512,35 @@ struct ActiveProgress {
         s.last_progress_at = Clock::time_point{};
     }
     ~ActiveProgress() { s.active_progress_id = std::move(previous); }
+};
+
+// A full-resolution refine runs as background work: lower process priority,
+// a halved output-transform pool, and brief yields between engine nodes.
+struct BackgroundRenderScope {
+    Session& s;
+    bool previous;
+    bool changed;
+    BackgroundRenderScope(Session& session, bool background)
+        : s(session), previous(session.background_render), changed(previous != background) {
+        s.background_render = background;
+        if (background) {
+            s.last_background_pace = Clock::now();
+            if (changed) {
+                set_background_priority(true);
+                set_output_background_mode(true);
+            }
+        } else if (changed) {
+            set_output_background_mode(false);
+            set_background_priority(false);
+        }
+    }
+    ~BackgroundRenderScope() {
+        s.background_render = previous;
+        if (changed) {
+            set_output_background_mode(previous);
+            set_background_priority(previous);
+        }
+    }
 };
 
 // Marks the session/progress pair as the one in flight; throws if it was
@@ -504,7 +630,7 @@ Json m_hello(const Request&) {
     r.set("capabilities", std::move(caps));
     Json methods = Json::array();
     for (const char* m : {"hello", "ping", "shutdown", "params_schema", "print_lut_catalog", "memory_report",
-                          "devices", "probe", "thumbnail", "lenses", "scene_layers", "open", "redecode", "wb_pick", "close", "set_params", "get_params", "solve", "render",
+                          "devices", "probe", "thumbnail", "lenses", "scene_layers", "open", "redecode", "wb_pick", "close", "set_params", "get_params", "solve", "render", "tile",
                           "scene_latitude", "overscan_geometry", "preview_stock_lut", "cancel", "progress",
                           "export_image", "export_cube", "export_di", "write_image"})
         methods.push(str(m));
@@ -571,11 +697,33 @@ Json m_lenses(const Request& q) {
 Json m_thumbnail(const Request& q, std::vector<uint8_t>& payload) {
     const fs::path path = utf8_path(require_string(q.params, "path"));
     const uint32_t long_edge = uint32_t(std::max(1, q.params.at("long_edge").as_int(256)));
+    const bool cache_source = q.params.at("cache_source").as_bool(false);
     Rgba8 t;
     std::string source, error;
     std::error_code ec;
-    if (!fs::exists(path, ec)) throw HostError{"not_found", "not found: " + path_utf8(path)};
-    if (!thumbnail(path, long_edge, t, source, error)) throw HostError{"decode_failed", error};
+    if (cache_source) {
+        // The selected frame is about to be opened: pay one sequential source
+        // read here and let both the preview and the open decode share it.
+        std::string load_error;
+        auto bytes = g.sources.load(path, true, load_error);
+        if (!bytes) {
+            if (!fs::exists(path, ec)) throw HostError{"not_found", "not found: " + path_utf8(path)};
+            throw HostError{"decode_failed", load_error};
+        }
+        if (!thumbnail_bytes(path, bytes->data(), bytes->size(), long_edge, t, source, error))
+            throw HostError{"decode_failed", error};
+    } else {
+        // An already-open frame's preview can come straight from the cached
+        // bytes; otherwise extract the embedded preview without reading the
+        // whole remote file.
+        if (auto bytes = g.sources.peek(path)) {
+            if (!thumbnail_bytes(path, bytes->data(), bytes->size(), long_edge, t, source, error))
+                throw HostError{"decode_failed", error};
+        } else {
+            if (!fs::exists(path, ec)) throw HostError{"not_found", "not found: " + path_utf8(path)};
+            if (!thumbnail(path, long_edge, t, source, error)) throw HostError{"decode_failed", error};
+        }
+    }
     Json image = Json::object();
     image.set("width", number(t.width));
     image.set("height", number(t.height));
@@ -769,13 +917,26 @@ struct Decoded {
     Json pair = Json();   // a half-frame pair's piece (null: not a pair)
 };
 
+static bool decode_linear_prophoto_cached(const fs::path& path, const DecodeOptions& options, FloatImage& out,
+                                          Probe& probe, std::string& error) {
+    std::string load_error;
+    auto bytes = g.sources.load(path, true, load_error);
+    if (!bytes) { error = load_error; return false; }
+    return decode_linear_prophoto_bytes(path, bytes->data(), bytes->size(), options, out, probe, error);
+}
+
 Decoded decode_frame(const fs::path& path, const HostDecode& options) {
-    std::error_code ec;
-    if (!fs::exists(path, ec)) throw HostError{"not_found", "not found: " + path_utf8(path)};
     const auto t0 = Clock::now();
     Decoded d;
     std::string error;
-    if (!decode_linear_prophoto(path, options, d.frame, d.probe, error)) {
+    std::string load_error;
+    auto bytes = g.sources.load(path, true, load_error);
+    if (!bytes) {
+        std::error_code ec;
+        if (!fs::exists(path, ec)) throw HostError{"not_found", "not found: " + path_utf8(path)};
+        throw HostError{"decode_failed", load_error};
+    }
+    if (!decode_linear_prophoto_bytes(path, bytes->data(), bytes->size(), options, d.frame, d.probe, error)) {
         const std::string prefix = kUnsupportedPrefix;
         if (error.rfind(prefix, 0) == 0) throw HostError{"unsupported", error.substr(prefix.size())};
         throw HostError{"decode_failed", error};
@@ -816,7 +977,7 @@ Decoded decode_frame(const fs::path& path, const HostDecode& options) {
                           second_kind.kind == FileKind::Raw;
         FloatImage b;
         Probe pb;
-        if (!decode_linear_prophoto(second, plain, b, pb, error)) throw HostError{"decode_failed", "the double exposure's second picture: " + error};
+        if (!decode_linear_prophoto_cached(second, plain, b, pb, error)) throw HostError{"decode_failed", "the double exposure's second picture: " + error};
         d.frame = pairing::added(std::move(d.frame), std::move(b), options.double_balance);
         Json dbl = Json::object();
         dbl.set("second", str(options.double_second));
@@ -837,7 +998,7 @@ Decoded decode_frame(const fs::path& path, const HostDecode& options) {
                           second_kind.kind == FileKind::Raw;
         FloatImage b;
         Probe pb;
-        if (!decode_linear_prophoto(second, plain, b, pb, error)) throw HostError{"decode_failed", "the pair's second picture: " + error};
+        if (!decode_linear_prophoto_cached(second, plain, b, pb, error)) throw HostError{"decode_failed", "the pair's second picture: " + error};
         d.frame = options.pair_swap ? pairing::piece(std::move(b), std::move(d.frame))
                                     : pairing::piece(std::move(d.frame), std::move(b));
         Json pair = Json::object();
@@ -1001,6 +1162,7 @@ Json m_redecode(const Request& q) {
     s->metadata = d.probe.metadata;
     s->output_space = output_space_of(opened.at("params"));
     s->decode = options;
+    s->clear_tiles();
     return open_reply(*s, d, opened, open_ms);
 }
 
@@ -1016,7 +1178,11 @@ Json m_wb_pick(const Request& q) {
     if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) throw HostError{"bad_request", "x and y must be between 0 and 1"};
     double temperature = 0, tint = 0;
     std::string error;
-    if (!pick_white_balance(utf8_path(s->path), s->decode, x, y, temperature, tint, error)) {
+    const fs::path path = utf8_path(s->path);
+    std::string load_error;
+    auto bytes = g.sources.load(path, true, load_error);
+    if (!bytes) throw HostError{"decode_failed", load_error};
+    if (!pick_white_balance_bytes(path, bytes->data(), bytes->size(), s->decode, x, y, temperature, tint, error)) {
         const std::string prefix = kUnsupportedPrefix;
         if (error.rfind(prefix, 0) == 0) throw HostError{"unsupported", error.substr(prefix.size())};
         throw HostError{"decode_failed", error};
@@ -1052,6 +1218,7 @@ Json m_set_params(const Request& q) {
     if (st != SPK_OK) { if (reply) spk_string_free(reply); engine_fail(st, "set_params"); }
     Json out = take_json(reply);
     s->output_space = output_space_of(out.at("params"));
+    s->clear_tiles();
     Json r = Json::object();
     r.set("params", out.at("params"));
     if (out.has("invalidated")) r.set("invalidated", out.at("invalidated"));
@@ -1113,6 +1280,7 @@ Json m_scene_layers(const Request& q) {
                           reinterpret_cast<const uint16_t*>(l.plane) + size_t(l.width) * l.height);
         s->scene.layers.push_back(std::move(copy));
     }
+    s->clear_tiles();
     return take_json(reply);
 }
 
@@ -1168,19 +1336,30 @@ void ensure_full_size(Session& s) {
     s.height = d.frame.height;
     s.metadata = d.probe.metadata;
     s.output_space = output_space_of(opened.at("params"));
+    s.clear_tiles();
     log_line(1, "full-size " + s.id + " " + std::to_string(s.width) + "x" + std::to_string(s.height) +
                     " decode " + std::to_string(int(d.decode_ms)) + " ms, open " +
                     std::to_string(int(open_ms)) + " ms");
 }
 
+constexpr uint32_t kTileSize = 1024;
+
 Json m_render(const Request& q, std::vector<uint8_t>& payload) {
     auto s = find_session(q.params);
     const std::string tier = tier_of(q.params, "preview");
+    const std::string delivery = optional_string(q.params, "delivery");
+    if (!delivery.empty() && delivery != "tiles") throw HostError{"bad_request", "delivery must be 'tiles' when present"};
+    if (delivery == "tiles") {
+        if (tier != "full") throw HostError{"bad_request", "tile delivery needs tier full"};
+        if (optional_string(q.params, "format", "rgba8") != "rgba8") throw HostError{"bad_request", "tile delivery needs format rgba8"};
+    }
     if (tier == "full") ensure_full_size(*s);
     const bool want_reprint = q.params.at("reprint").as_bool(false);
     const std::string progress_id = optional_string(q.params, "progress_id");
     Running running(s->id, progress_id);
     ActiveProgress active(*s, progress_id);
+    const bool background = q.params.at("background").as_bool(false);
+    BackgroundRenderScope background_scope(*s, background);
     progress_event(*s, progress_id, 0.0, "render");
     const auto t0 = Clock::now();
     Result result;
@@ -1202,6 +1381,21 @@ Json m_render(const Request& q, std::vector<uint8_t>& payload) {
     Json image;
     package_pixels(result.r, s->output_space, q.params, image, payload);
     Json r = Json::object();
+    if (delivery == "tiles") {
+        // Keep the encoded frame in the host. Moving the payload leaves the
+        // wire frame empty, so the full image never crosses IPC in one piece.
+        s->tiles.pixels = std::move(payload);
+        payload = std::vector<uint8_t>{};
+        s->tiles.width = result.r.width;
+        s->tiles.height = result.r.height;
+        s->tiles.size = kTileSize;
+        s->tiles.color_space = image.at("color_space").as_string();
+        s->tiles.token = "t" + std::to_string(++s->tiles.seq);
+        Json tiles = Json::object();
+        tiles.set("token", str(s->tiles.token));
+        tiles.set("size", number(double(kTileSize)));
+        r.set("tiles", std::move(tiles));
+    }
     r.set("image", std::move(image));
     r.set("tier", str(tier));
     r.set("reprinted", Json(reprinted));
@@ -1213,6 +1407,37 @@ Json m_render(const Request& q, std::vector<uint8_t>& payload) {
     timings.set("transform", number(ms_since(t1)));
     r.set("timings_ms", std::move(timings));
     progress_event(*s, progress_id, 1.0, "done");
+    return r;
+}
+
+Json m_tile(const Request& q, std::vector<uint8_t>& payload) {
+    auto s = find_session(q.params);
+    const std::string token = require_string(q.params, "token");
+    if (s->tiles.token.empty() || token != s->tiles.token)
+        throw HostError{"not_found", "no retained full image for tile token '" + token + "'"};
+    const int64_t x = q.params.at("x").as_int(-1);
+    const int64_t y = q.params.at("y").as_int(-1);
+    const int64_t w = q.params.at("width").as_int(0);
+    const int64_t h = q.params.at("height").as_int(0);
+    if (x < 0 || y < 0 || w <= 0 || h <= 0 || uint64_t(x + w) > s->tiles.width || uint64_t(y + h) > s->tiles.height)
+        throw HostError{"bad_request", "tile rectangle is outside the retained image"};
+    payload.resize(size_t(w) * size_t(h) * 4);
+    const size_t row = size_t(w) * 4;
+    for (int64_t rowIndex = 0; rowIndex < h; ++rowIndex) {
+        const uint8_t* src = s->tiles.pixels.data() + (size_t(y + rowIndex) * s->tiles.width + size_t(x)) * 4;
+        std::memcpy(payload.data() + size_t(rowIndex) * row, src, row);
+    }
+    Json image = Json::object();
+    image.set("width", number(double(w)));
+    image.set("height", number(double(h)));
+    image.set("format", str("rgba8"));
+    image.set("color_space", str(s->tiles.color_space));
+    image.set("row_bytes", number(double(row)));
+    Json r = Json::object();
+    r.set("image", std::move(image));
+    r.set("token", str(token));
+    r.set("x", number(double(x)));
+    r.set("y", number(double(y)));
     return r;
 }
 
@@ -1535,6 +1760,7 @@ void dispatch(const Request& q) {
     else if (m == "get_params") result = m_get_params(q);
     else if (m == "solve") result = m_solve(q);
     else if (m == "render") result = m_render(q, payload);
+    else if (m == "tile") result = m_tile(q, payload);
     else if (m == "scene_latitude") result = m_scene_latitude(q);
     else if (m == "overscan_geometry") result = m_overscan_geometry(q);
     else if (m == "preview_stock_lut") result = m_preview_stock_lut(q, payload);
@@ -1552,6 +1778,10 @@ void dispatch(const Request& q) {
 std::mutex g_queue_mutex;
 std::condition_variable g_queue_cv;
 std::deque<Request> g_queue;
+// Filmstrip thumbnails (no cache_source) yield to an interactive open,
+// preview or render so a selected photo never waits behind background thumb
+// fetches from a slow share.
+std::deque<Request> g_background_queue;
 bool g_queue_closed = false;
 
 void worker() {
@@ -1559,10 +1789,15 @@ void worker() {
         Request q;
         {
             std::unique_lock<std::mutex> lock(g_queue_mutex);
-            g_queue_cv.wait(lock, [] { return g_queue_closed || !g_queue.empty(); });
-            if (g_queue.empty()) return;
-            q = std::move(g_queue.front());
-            g_queue.pop_front();
+            g_queue_cv.wait(lock, [] { return g_queue_closed || !g_queue.empty() || !g_background_queue.empty(); });
+            if (g_queue.empty() && g_background_queue.empty()) return;
+            if (!g_queue.empty()) {
+                q = std::move(g_queue.front());
+                g_queue.pop_front();
+            } else {
+                q = std::move(g_background_queue.front());
+                g_background_queue.pop_front();
+            }
         }
         const auto t0 = Clock::now();
         try {
@@ -1639,9 +1874,12 @@ void reader() {
             log_line(1, "shutdown requested");
             quit(0);
         }
+        const bool background_thumb =
+            q.method == "thumbnail" && !q.params.at("cache_source").as_bool(false);
         {
             std::lock_guard<std::mutex> lock(g_queue_mutex);
-            g_queue.push_back(std::move(q));
+            if (background_thumb) g_background_queue.push_back(std::move(q));
+            else g_queue.push_back(std::move(q));
         }
         g_queue_cv.notify_one();
     }

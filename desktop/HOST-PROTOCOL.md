@@ -40,7 +40,10 @@ u8[payload_len] binary payload
 
 Requests are processed **in order on one worker thread**, except `cancel`,
 `ping` and `shutdown`, which are handled immediately by the reader thread.
-A response may carry a binary payload (pixels, encoded thumbnail).
+Filmstrip `thumbnail` requests without `cache_source` are queued behind
+interactive requests so a selected frame's `open`/preview never waits behind
+background thumbnails. A response may carry a binary payload (pixels, encoded
+thumbnail).
 
 Error codes: `bad_request`, `not_found`, `decode_failed`, `engine_error`,
 `unsupported`, `cancelled`, `io_error`, `internal`.
@@ -63,6 +66,23 @@ A result that carries pixels has `result.image`:
 Display surfaces ask for `rgba8` with `display: "srgb"` (or `"display-p3"`); the
 host performs the output transform so the renderer never does colour maths on
 the frame. `rgba8` without `display` means `"srgb"`.
+
+**Native detail as tiles.** A `render` with `tier: "full"`, `format: "rgba8"`
+and `delivery: "tiles"` keeps the transformed native frame in the host and
+returns **no binary payload**; its result carries
+`tiles: {token, size}` (currently 1024 px cells). The host retains that frame
+until the next parameter, layer, redecode or tile-delivery change, and the
+client fetches only the visible source rectangles with `tile` (below). An
+expired token is refused with `not_found`. Ordinary renders (no `delivery`) are
+unchanged and still return the full pixel payload.
+
+The host keeps an in-memory LRU (256 MB) of recently opened source files
+keyed by path + size + mtime. The first `open`/`thumbnail {cache_source:true}`
+reads the file once in 1 MB sequential chunks; `open`, `redecode`, `wb_pick`,
+full-size `render` upgrades and previews for that frame decode from those bytes
+(LibRaw `open_buffer`) until the file changes or the entry ages out. Thumbnails
+without `cache_source` extract the embedded preview from a single LibRaw open
+and never populate the source cache.
 
 The output transform is the macOS canvas's (`Canvas/Shaders.metal`
 `outputTransform`, RFC-018 §5.4) with every number from `spk_output_transform`:
@@ -87,7 +107,7 @@ working space the pixels pass through (the engine already compressed into it).
 | method | params | result |
 |---|---|---|
 | `probe` | `{path}` | `{kind: "raw"\|"tiff"\|"jpeg"\|"png", width, height, metadata}` (no full decode) |
-| `thumbnail` | `{path, long_edge}` | `{image, source: "embedded"\|"half-size decode"\|"decode", orientation_applied: true}` + rgba8 sRGB payload, **already turned to the camera's orientation** (embedded RAW preview when present, else a fast decode) |
+| `thumbnail` | `{path, long_edge, cache_source?: bool}` | `{image, source: "embedded"\|"half-size decode"\|"decode", orientation_applied: true}` + rgba8 sRGB payload, **already turned to the camera's orientation** (embedded RAW preview when present, else a fast decode). `cache_source: true` reads the source once into the host's bounded 256 MB source LRU so the following `open`/full/redecode/preview for the selected frame decode from memory; filmstrip previews leave it false and never pull whole files into the cache |
 
 `metadata`: `{make?, model?, lens?, iso?, shutter_s?, aperture?, focal_mm?, datetime_original?, orientation, as_shot?: {temperature_k, tint}}` — feeds the date back and the info readouts. `datetime_original` is ISO-8601 local time without a zone (`2026-09-14T17:03:22`), from EXIF `DateTimeOriginal`. `orientation` is the EXIF value (1–8) of the file as stored; `probe`'s `width`/`height` are **as displayed** (orientation applied), and so is every frame the host hands the engine.
 
@@ -127,7 +147,8 @@ What a file is decoded *to* (the engine develops linear ProPhoto RGB, top row fi
 | `set_params` | `{session, delta: {...}}` | `{params}` (the delta is applied transactionally: on error the session is unchanged) |
 | `get_params` | `{session}` | `{params}` |
 | `solve` | `{session, target}` | `<spk_solve JSON>` |
-| `render` | `{session, tier: "live"\|"preview"\|"full", reprint?: bool, format: "rgba8"\|"rgba16", display?: "srgb"\|"display-p3"\|"prophoto", progress_id?}` | `{image, tier, reprinted: bool, negative_was_cached: bool, engine_progress_id, timings_ms: {engine, render, transform}}` + pixels |
+| `render` | `{session, tier: "live"\|"preview"\|"full", reprint?: bool, format: "rgba8"\|"rgba16", display?: "srgb"\|"display-p3"\|"prophoto", delivery?: "tiles", progress_id?, background?: bool}` | `{image, tier, reprinted: bool, negative_was_cached: bool, engine_progress_id, timings_ms: {engine, render, transform}, tiles?: {token, size}}` + pixels (`background: true` lowers host priority, halves the output-transform pool and yields 1 ms between engine nodes ~every 16 ms for the UI compositor) (none with `delivery: "tiles"`; see §2) |
+| `tile` | `{session, token, x, y, width, height}` | `{image, token, x, y}` + rgba8 sRGB payload for that rectangle of the retained native frame; `bad_request` outside the image, `not_found` for an expired token |
 | `scene_latitude` | `{session, request: {...}}` | `<spk_scene_latitude JSON>` |
 | `overscan_geometry` | `{session}` | `<spk_overscan_geometry JSON>` |
 | `preview_stock_lut` | `{session, print_stock, tier?: "preview", format, display?}` | `{image, lut: <spk_preview_stock_lut JSON>}` + pixels; the LUT's own output space (catalog `output_color_space`) is the source of the transform |

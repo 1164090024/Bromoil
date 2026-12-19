@@ -135,12 +135,13 @@ interface Session {
   height: number;
   params: Record<string, Value>;
   seed: number;
+  tile?: { token: string; data: Uint8Array; width: number; height: number; size: number; colorSpace: string };
 }
 
 /** What `hello.methods` lists: every method `dispatch` answers. */
 const METHODS = [
   'hello', 'ping', 'shutdown', 'cancel', 'params_schema', 'print_lut_catalog', 'memory_report', 'probe', 'thumbnail',
-  'open', 'redecode', 'close', 'set_params', 'get_params', 'solve', 'render', 'scene_latitude', 'overscan_geometry',
+  'open', 'redecode', 'close', 'set_params', 'get_params', 'solve', 'render', 'tile', 'scene_latitude', 'overscan_geometry',
   'preview_stock_lut', 'progress', 'export_image', 'export_cube', 'export_di',
 ];
 
@@ -155,6 +156,7 @@ class HostError extends Error {
 export class MockHost {
   private sessions = new Map<string, Session>();
   private next = 1;
+  private tileSeq = 0;
   private opts: Required<Omit<MockOptions, 'missing'>> & { missing?: (p: string) => boolean };
 
   constructor(opts: MockOptions = {}) {
@@ -328,6 +330,7 @@ export class MockHost {
         const delta = (p.delta ?? {}) as Record<string, unknown>;
         this.validate(delta);
         Object.assign(s.params, delta);
+        s.tile = undefined;
         return { result: { params: s.params } };
       }
       case 'get_params':
@@ -359,20 +362,56 @@ export class MockHost {
           const dv = new DataView(payload.buffer);
           for (let i = 0; i < w * h * 4; i++) dv.setUint16(i * 2, rgba8[i]! * 257, true);
         }
+        const tileDelivery = p.delivery === 'tiles';
+        if (tileDelivery) {
+          if (tier !== 'full') throw new HostError('bad_request', 'tile delivery needs tier full');
+          if (format !== 'rgba8') throw new HostError('bad_request', 'tile delivery needs format rgba8');
+        }
+        const colorSpace = format === 'rgba8' ? (p.display === 'display-p3' ? 'Display P3' : 'sRGB') : 'ProPhoto RGB';
+        let tiles: { token: string; size: number } | undefined;
+        if (tileDelivery) {
+          const token = `t${++this.tileSeq}`;
+          s.tile = { token, data: rgba8, width: w, height: h, size: 1024, colorSpace };
+          tiles = { token, size: 1024 };
+          payload = new Uint8Array(0);
+        }
         return {
           result: {
             image: {
               width: w,
               height: h,
               format,
-              color_space: format === 'rgba8' ? (p.display === 'display-p3' ? 'Display P3' : 'sRGB') : 'ProPhoto RGB',
+              color_space: colorSpace,
               row_bytes: w * (format === 'rgba8' ? 4 : 8),
             },
             tier,
             reprinted: Boolean(p.reprint),
             timings_ms: { render: 5 },
+            ...(tiles ? { tiles } : {}),
           },
           payload,
+        };
+      }
+      case 'tile': {
+        const s = this.session(p);
+        const t = s.tile;
+        if (!t || String(p.token ?? '') !== t.token) throw new HostError('not_found', 'no retained full image for that tile token');
+        const x = Number(p.x), y = Number(p.y), width = Number(p.width), height = Number(p.height);
+        if (![x, y, width, height].every(Number.isInteger) || x < 0 || y < 0 || width <= 0 || height <= 0 || x + width > t.width || y + height > t.height)
+          throw new HostError('bad_request', 'tile rectangle is outside the retained image');
+        const data = new Uint8Array(width * height * 4);
+        for (let row = 0; row < height; row++) {
+          const src = ((y + row) * t.width + x) * 4;
+          data.set(t.data.subarray(src, src + width * 4), row * width * 4);
+        }
+        return {
+          result: {
+            image: { width, height, format: 'rgba8', color_space: t.colorSpace, row_bytes: width * 4 },
+            token: t.token,
+            x,
+            y,
+          },
+          payload: data,
         };
       }
       case 'scene_latitude':

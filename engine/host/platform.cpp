@@ -12,6 +12,9 @@
 #include <shellapi.h>
 #else
 #include <cerrno>
+#include <sys/resource.h>
+#include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #endif
 
@@ -47,13 +50,33 @@ bool read_file(const std::filesystem::path& path, std::vector<uint8_t>& out, std
     std::FILE* f = open_file(path, "rb");
     if (!f) { error = "cannot open " + path_utf8(path); return false; }
     out.clear();
-    uint8_t chunk[1 << 16];
+    // Large sequential reads keep SMB round trips (not the per-chunk size)
+    // from dominating a multi-megabyte source file.
+    constexpr size_t kChunk = 1 << 20;
+    out.reserve(4 << 20);
+    std::vector<uint8_t> chunk(kChunk);
     size_t n;
-    while ((n = std::fread(chunk, 1, sizeof chunk, f)) > 0) out.insert(out.end(), chunk, chunk + n);
+    while ((n = std::fread(chunk.data(), 1, chunk.size(), f)) > 0) out.insert(out.end(), chunk.data(), chunk.data() + n);
     const bool bad = std::ferror(f) != 0;
     std::fclose(f);
     if (bad) { error = "read failed: " + path_utf8(path); return false; }
     return true;
+}
+
+bool file_stamp(const std::filesystem::path& path, uint64_t& size, uint64_t& mtime_ns) {
+#ifdef _WIN32
+    WIN32_FILE_ATTRIBUTE_DATA data{};
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return false;
+    size = (uint64_t(data.nFileSizeHigh) << 32) | uint64_t(data.nFileSizeLow);
+    mtime_ns = ((uint64_t(data.ftLastWriteTime.dwHighDateTime) << 32) | uint64_t(data.ftLastWriteTime.dwLowDateTime)) * 100ull;
+    return true;
+#else
+    struct stat st{};
+    if (::stat(path.c_str(), &st) != 0) return false;
+    size = uint64_t(st.st_size);
+    mtime_ns = uint64_t(st.st_mtim.tv_sec) * 1000000000ull + uint64_t(st.st_mtim.tv_nsec);
+    return true;
+#endif
 }
 
 static int process_id() {
@@ -133,6 +156,23 @@ bool write_file_atomic(const std::filesystem::path& path, const std::vector<uint
 unsigned hardware_threads() {
     const unsigned n = std::thread::hardware_concurrency();
     return n ? n : 4;
+}
+
+void set_background_priority(bool background) {
+#ifdef _WIN32
+    SetPriorityClass(GetCurrentProcess(), background ? BELOW_NORMAL_PRIORITY_CLASS : NORMAL_PRIORITY_CLASS);
+#else
+    setpriority(PRIO_PROCESS, 0, background ? 10 : 0);
+#endif
+}
+
+void background_yield() {
+#ifdef _WIN32
+    Sleep(1);
+#else
+    const struct timespec ts{0, 1000000};
+    nanosleep(&ts, nullptr);
+#endif
 }
 
 std::vector<std::string> utf8_args(int argc, char** argv) {

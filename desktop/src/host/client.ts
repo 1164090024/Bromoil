@@ -42,6 +42,17 @@ export interface RenderReply extends RgbaImage {
   transformMs: number;
 }
 
+export interface TileImage extends RgbaImage {
+  x: number;
+  y: number;
+}
+
+export interface TiledRenderReply extends Omit<RenderReply, 'data'> {
+  data: null;
+  tileToken: string;
+  tileSize: number;
+}
+
 export interface GpuDevice {
   index: number;
   name: string;
@@ -106,8 +117,12 @@ export class Host {
   async probe(path: string): Promise<ProbeResult> {
     return (await this.call<ProbeResult>('probe', { path })).result;
   }
-  async thumbnail(path: string, longEdge: number): Promise<RgbaImage> {
-    const r = await this.call<{ image: ImageInfo; orientation?: number }>('thumbnail', { path, long_edge: longEdge }, 60_000);
+  async thumbnail(path: string, longEdge: number, opts: { cacheSource?: boolean } = {}): Promise<RgbaImage> {
+    const r = await this.call<{ image: ImageInfo; orientation?: number }>(
+      'thumbnail',
+      { path, long_edge: longEdge, cache_source: opts.cacheSource ? true : undefined },
+      60_000,
+    );
     return rgba8(r.result.image, r.payload);
   }
   async open(path: string, params: WireParams, decode?: object | null): Promise<OpenResult> {
@@ -173,6 +188,53 @@ export class Host {
       transformMs: Number(timings.transform ?? 0),
     };
   }
+  /**
+   * A full render whose pixels stay in the host. The reply carries no image
+   * payload; `tile()` fetches the visible source rectangles afterwards.
+   */
+  async renderTiles(session: string, opts: { progressId?: string } = {}): Promise<TiledRenderReply> {
+    const t0 = performance.now();
+    const r = await this.call<{
+      image: ImageInfo;
+      tier: Tier;
+      reprinted: boolean;
+      negative_was_cached?: boolean;
+      timings_ms?: { engine?: number; render?: number; transform?: number };
+      tiles?: { token?: string; size?: number };
+    }>(
+      'render',
+      { session, tier: 'full', format: 'rgba8', display: 'srgb', delivery: 'tiles', progress_id: opts.progressId, background: true },
+      900_000,
+    );
+    const timings = r.result.timings_ms ?? {};
+    const token = r.result.tiles?.token;
+    if (!token) throw new HostCallError('render', 'internal', 'the host returned no tile token for the full render');
+    return {
+      data: null,
+      width: r.result.image.width,
+      height: r.result.image.height,
+      colorSpace: r.result.image.color_space,
+      tier: r.result.tier ?? 'full',
+      reprinted: !!r.result.reprinted,
+      negativeWasCached: !!r.result.negative_was_cached,
+      ms: performance.now() - t0,
+      engineMs: Number(timings.engine ?? 0),
+      renderMs: Number(timings.render ?? 0),
+      transformMs: Number(timings.transform ?? 0),
+      tileToken: token,
+      tileSize: Number(r.result.tiles?.size ?? 1024),
+    };
+  }
+
+  async tile(session: string, token: string, x: number, y: number, width: number, height: number): Promise<TileImage> {
+    const r = await this.call<{ image: ImageInfo; token: string; x: number; y: number }>(
+      'tile',
+      { session, token, x, y, width, height },
+      60_000,
+    );
+    return { ...rgba8(r.result.image, r.payload), x: Number(r.result.x), y: Number(r.result.y) };
+  }
+
   async sceneLatitude(session: string, request: Record<string, unknown>): Promise<Record<string, unknown>> {
     return (await this.call<Record<string, unknown>>('scene_latitude', { session, request })).result;
   }

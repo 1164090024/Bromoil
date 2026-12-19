@@ -61,6 +61,10 @@ private:
 float cctf_decode_mode(float v, uint32_t mode);
 float cctf_encode_mode(float v, uint32_t mode);
 
+// Background full-refine renders halve the transform pool so the UI compositor
+// keeps CPU cores; ordinary renders and exports use the whole machine.
+void set_output_background_mode(bool background);
+
 // --- files -----------------------------------------------------------------
 
 // An ICC profile describing `space` ("sRGB" uses the bundled resource).

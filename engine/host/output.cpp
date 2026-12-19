@@ -21,6 +21,14 @@ extern "C" unsigned char* stbi_zlib_compress(unsigned char* data, int data_len, 
 
 namespace spkhost {
 
+namespace {
+std::atomic<bool> g_output_background{false};
+}
+
+void set_output_background_mode(bool background) {
+    g_output_background.store(background, std::memory_order_relaxed);
+}
+
 std::string engine_space_name(const std::string& wire) {
     std::string w;
     for (char c : wire) w.push_back(char(std::tolower(static_cast<unsigned char>(c))));
@@ -275,8 +283,11 @@ public:
     }
 
     void run(uint32_t rows, const std::function<void(uint32_t, uint32_t)>& body) {
+        unsigned threads = hardware_threads();
+        if (g_output_background.load(std::memory_order_relaxed))
+            threads = std::max<unsigned>(1u, threads / 2u);
         const unsigned workers = std::min<unsigned>(
-            hardware_threads(), std::max<uint32_t>(1, rows / 8));
+            threads, std::max<uint32_t>(1, rows / 8));
         if (workers <= 1) { body(0u, rows); return; }
         std::lock_guard<std::mutex> serial(run_lock_);
         Job job;

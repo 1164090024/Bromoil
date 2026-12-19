@@ -193,20 +193,14 @@ protected:
 
 }  // namespace
 
-bool decode_raw_compatible(const std::filesystem::path& source,
-                           DecodedRaw& out, std::string& error) {
-    return decode_raw_compatible(source, nullptr, out, error);
-}
+namespace {
 
-bool decode_raw_compatible(const std::filesystem::path& source, const std::array<float, 4>* user_mul,
-                           DecodedRaw& out, std::string& error, bool half_size) {
+template <typename OpenRaw>
+bool decode_raw_compatible_impl(OpenRaw&& open_raw, const std::array<float, 4>* user_mul,
+                                DecodedRaw& out, std::string& error, bool half_size) {
     error.clear();
     const auto total_start = Clock::now();
     try {
-        if (source.empty()) {
-            error = "RAW open: source path is empty";
-            return false;
-        }
         // LibRaw carries substantial metadata; keep it off the Windows stack.
         auto raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
         configure_compatible(raw->imgdata.params, half_size);
@@ -226,8 +220,9 @@ bool decode_raw_compatible(const std::filesystem::path& source, const std::array
         DecodedRaw decoded;
         auto start = Clock::now();
         // filesystem::path::value_type is wchar_t on Windows, selecting
-        // LibRaw's Unicode filename overload without an ANSI conversion.
-        const int open_status = raw->open_file(source.c_str());
+        // LibRaw's Unicode filename overload without an ANSI conversion; the
+        // buffer variant reads the same bytes through open_buffer.
+        const int open_status = open_raw(*raw);
         decoded.timings.open_ms = elapsed_ms(start);
         if (!libraw_ok(open_status, "RAW open", error)) return false;
 
@@ -312,15 +307,43 @@ bool decode_raw_compatible(const std::filesystem::path& source, const std::array
     }
 }
 
-bool decode_raw_headroom(const std::filesystem::path& source,
-                         DecodedRaw& out, std::string& error) {
+}  // namespace
+
+bool decode_raw_compatible(const std::filesystem::path& source,
+                           DecodedRaw& out, std::string& error) {
+    return decode_raw_compatible(source, nullptr, out, error, false);
+}
+
+bool decode_raw_compatible(const std::filesystem::path& source, const std::array<float, 4>* user_mul,
+                           DecodedRaw& out, std::string& error, bool half_size) {
+    if (source.empty()) {
+        error = "RAW open: source path is empty";
+        return false;
+    }
+    return decode_raw_compatible_impl(
+        [&](LibRaw& raw) { return raw.open_file(source.c_str()); },
+        user_mul, out, error, half_size);
+}
+
+bool decode_raw_compatible_buffer(const std::uint8_t* data, std::size_t size,
+                                  const std::array<float, 4>* user_mul,
+                                  DecodedRaw& out, std::string& error, bool half_size) {
+    if (!data || size == 0) {
+        error = "RAW open: source buffer is empty";
+        return false;
+    }
+    return decode_raw_compatible_impl(
+        [&](LibRaw& raw) { return raw.open_buffer(const_cast<std::uint8_t*>(data), size); },
+        user_mul, out, error, half_size);
+}
+
+namespace {
+
+template <typename OpenRaw>
+bool decode_raw_headroom_impl(OpenRaw&& open_raw, DecodedRaw& out, std::string& error) {
     error.clear();
     const auto total_start = Clock::now();
     try {
-        if (source.empty()) {
-            error = "RAW open: source path is empty";
-            return false;
-        }
         auto raw = std::make_unique<HeadroomLibRaw>();
         configure_compatible(raw->imgdata.params);
         // LibRaw's Ignore mode prevents WB multipliers above one, but does not
@@ -328,7 +351,7 @@ bool decode_raw_headroom(const std::filesystem::path& source,
         raw->imgdata.params.highlight = 1;
         DecodedRaw decoded;
         auto start = Clock::now();
-        const int open_status = raw->open_file(source.c_str());
+        const int open_status = open_raw(*raw);
         decoded.timings.open_ms = elapsed_ms(start);
         if (!libraw_ok(open_status, "RAW open", error)) return false;
 
@@ -388,6 +411,28 @@ bool decode_raw_headroom(const std::filesystem::path& source,
         error = "RAW headroom decode: unknown decoder exception";
         return false;
     }
+}
+
+}  // namespace
+
+bool decode_raw_headroom(const std::filesystem::path& source,
+                         DecodedRaw& out, std::string& error) {
+    if (source.empty()) {
+        error = "RAW open: source path is empty";
+        return false;
+    }
+    return decode_raw_headroom_impl(
+        [&](LibRaw& raw) { return raw.open_file(source.c_str()); }, out, error);
+}
+
+bool decode_raw_headroom_buffer(const std::uint8_t* data, std::size_t size,
+                                DecodedRaw& out, std::string& error) {
+    if (!data || size == 0) {
+        error = "RAW open: source buffer is empty";
+        return false;
+    }
+    return decode_raw_headroom_impl(
+        [&](LibRaw& raw) { return raw.open_buffer(const_cast<std::uint8_t*>(data), size); }, out, error);
 }
 
 }  // namespace spk::io

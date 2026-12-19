@@ -148,6 +148,13 @@ def exercise(host, path, tmp, label, raw):
         check((im["width"] >= im["height"]) == (r["width"] >= r["height"]),
               f"{label}: thumbnail orientation matches probe")
 
+    # A selected frame asks for the preview with source caching enabled: the
+    # host reads the file once, and the following open and preview requests
+    # decode from those bytes.
+    hc, cpx = host.call("thumbnail", {"path": path, "long_edge": 320, "cache_source": True})
+    check(hc["ok"] and cpx == px, f"{label}: cached-source thumbnail matches",
+          hc.get("error") or f"{len(cpx)} vs {len(px)} B")
+
     t0 = time.time()
     h, _ = host.call("open", {"path": path})
     if not check(h["ok"], f"{label}: open", h.get("error")):
@@ -156,6 +163,9 @@ def exercise(host, path, tmp, label, raw):
     sid = o["session"]
     check(o["width"] == r["width"] and o["height"] == r["height"], f"{label}: open size matches probe",
           f'{o["width"]}x{o["height"]}, {time.time() - t0:.1f} s, timings {o["timings_ms"]}')
+    hs, spx = host.call("thumbnail", {"path": path, "long_edge": 320})
+    check(hs["ok"] and spx == px, f"{label}: thumbnail reuses opened source bytes",
+          hs.get("error") or f"{len(spx)} vs {len(px)} B")
 
     h, px = host.call("render", {"session": sid, "tier": "preview", "format": "rgba8", "display": "srgb",
                                  "progress_id": "smoke-1"})
@@ -171,11 +181,45 @@ def exercise(host, path, tmp, label, raw):
         check(any(s and s not in ("render", "transform", "done") for s in stages),
               f"{label}: engine stage progress", f"{len(stages)} events")
 
+    # Background priority/threads/yields must not change the computed frame.
+    # Film grain is seeded per render, so repeated renders differ by a couple
+    # of 8-bit steps; a parity check allows that sampling noise but nothing
+    # structural.
+    hb, bpx = host.call("render", {"session": sid, "tier": "preview", "format": "rgba8", "display": "srgb",
+                                   "background": True})
+    if check(hb["ok"] and len(bpx) == len(px), f"{label}: background render returns preview",
+             hb.get("error") or f"{len(bpx)} vs {len(px)} B"):
+        diffs = [abs(a - b) for a, b in zip(px, bpx)]
+        mean_diff = sum(diffs) / max(1, len(diffs))
+        peak = max(diffs, default=0)
+        check(mean_diff < 0.5 and peak <= 8, f"{label}: background render matches foreground pixels",
+              f"mean diff {mean_diff:.3f}, peak {peak}")
+
     h, px = host.call("render", {"session": sid, "tier": "live", "format": "rgba16"})
     if check(h["ok"], f"{label}: render live rgba16", h.get("error")):
         im = h["result"]["image"]
         check(len(px) == im["width"] * im["height"] * 8 and im["color_space"] == "ProPhoto RGB",
               f"{label}: rgba16 payload names the working space", im["color_space"])
+
+    # A native render can stay in the host and be fetched as visible tiles.
+    h, px = host.call("render", {"session": sid, "tier": "full", "format": "rgba8", "display": "srgb",
+                                 "delivery": "tiles", "background": True})
+    if check(h["ok"], f"{label}: full render for tiles", h.get("error")):
+        im = h["result"]["image"]
+        tiles = h["result"].get("tiles") or {}
+        token = tiles.get("token", "")
+        size = int(tiles.get("size", 0))
+        check(len(px) == 0 and token and size > 0 and im["color_space"] == "sRGB",
+              f"{label}: tile delivery sends no full-frame payload", f'{len(px)} B, token {token}, size {size}')
+        tw, th = min(size, im["width"]), min(size, im["height"])
+        h2, tile_px = host.call("tile", {"session": sid, "token": token, "x": 0, "y": 0, "width": tw, "height": th})
+        if check(h2["ok"], f"{label}: tile fetch", h2.get("error")):
+            tim = h2["result"]["image"]
+            check(len(tile_px) == tw * th * 4 and tim["width"] == tw and tim["height"] == th and
+                  set(tile_px[3::4][:4000]) == {255},
+                  f"{label}: tile pixels", f'{tim["width"]}x{tim["height"]}, {len(tile_px)} B')
+        h3, _ = host.call("tile", {"session": sid, "token": "expired", "x": 0, "y": 0, "width": 8, "height": 8})
+        check(not h3["ok"] and h3["error"]["code"] == "not_found", f"{label}: stale tile token refused", h3.get("error"))
 
     h, _ = host.call("set_params", {"session": sid, "delta": {"print_exposure": 1.2}})
     if not h["ok"]:
@@ -365,6 +409,35 @@ def extras(host, sid, path, tmp, label, raw, probe):
         check(not h["ok"] and h["error"]["code"] == "unsupported", f"{label}: white balance on a raster unsupported")
 
 
+def stock_switch_resets_neutral_filters(host, png):
+    """A stock change rebuilds the profile-derived neutral filter pack.
+
+    Carrying the old session's pack onto a stock the resource table does not
+    name (colour -> B&W, colour paper -> B&W paper) left the previous film's
+    colour cast in place; the switched frame must equal a fresh open of the
+    same film and paper.
+    """
+    h, _ = host.call("open", {"path": png})
+    if not check(h["ok"], "stock switch: open", h.get("error")):
+        return
+    sid = h["result"]["session"]
+    h1, _ = host.call("set_params", {"session": sid, "delta": {"film_stock": "fujifilm_neopan_acros_100_ii"}})
+    h2, _ = host.call("set_params", {"session": sid, "delta": {"print_stock": "ilford_multigrade_iv_rc"}})
+    switched = h2["result"]["params"] if h2["ok"] else {}
+    host.call("close", {"session": sid})
+    h3, _ = host.call("open", {"path": png, "params": {"film_stock": "fujifilm_neopan_acros_100_ii",
+                                                       "print_stock": "ilford_multigrade_iv_rc"}})
+    fresh = h3["result"]["params"] if h3["ok"] else {}
+    keys = ("c_filter_neutral", "m_filter_neutral", "y_filter_neutral")
+    same = bool(h1["ok"] and h2["ok"] and h3["ok"]) and all(
+        abs(float(switched.get(k, 0)) - float(fresh.get(k, 0))) < 1e-9 for k in keys)
+    check(same, "stock switch resets the neutral filter pack",
+          "switched " + ", ".join(f"{k}={switched.get(k)}" for k in keys) +
+          " | fresh " + ", ".join(f"{k}={fresh.get(k)}" for k in keys))
+    if h3["ok"]:
+        host.call("close", {"session": h3["result"]["session"]})
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--host", required=True)
@@ -428,6 +501,7 @@ def main():
     png = os.path.join(tmp, "ramp.png")
     write_png(png, 96, 64)
     exercise(host, png, tmp, "png", False)
+    stock_switch_resets_neutral_filters(host, png)
     # A folder and file named outside ASCII: the wire is UTF-8, Windows needs
     # wide APIs underneath (platform.cpp), and a regression there is silent.
     uni = os.path.join(tmp, "相片 Ünïcode")

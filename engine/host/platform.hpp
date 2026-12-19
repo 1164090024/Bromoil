@@ -26,6 +26,10 @@ std::FILE* open_file(const std::filesystem::path& path, const char* mode);
 
 bool read_file(const std::filesystem::path& path, std::vector<uint8_t>& out, std::string& error);
 
+/// Size + last-write time (ns) from one handle-less query; used to validate
+/// the host's in-memory source cache without reading a remote file again.
+bool file_stamp(const std::filesystem::path& path, uint64_t& size, uint64_t& mtime_ns);
+
 // Writes `bytes` to a hidden sibling `.<name>.partial-<pid>-<n>` and renames
 // it into place, so a file lands whole or not at all (ARCHITECTURE §7.8).
 // Refuses an existing destination unless `overwrite`.
@@ -33,6 +37,11 @@ bool write_file_atomic(const std::filesystem::path& path, const std::vector<uint
                        bool overwrite, std::string& error);
 
 unsigned hardware_threads();
+
+// Background (full-refine) renders run at below-normal priority and yield
+// briefly between engine nodes so the window/compositor keeps GPU/CPU slices.
+void set_background_priority(bool background);
+void background_yield();
 
 // The command line as UTF-8 (on Windows from GetCommandLineW, since argv is
 // in the ANSI code page there).

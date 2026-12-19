@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <string>
@@ -86,6 +87,13 @@ bool decode_raw_compatible(const std::filesystem::path& source,
 bool decode_raw_compatible(const std::filesystem::path& source, const std::array<float, 4>* user_mul,
                            DecodedRaw& out, std::string& error, bool half_size = false);
 
+// Same policies when the encoded file is already in memory (the host caches
+// one source read per open frame so full-size/redecode/WB passes do not touch
+// a remote share again). `data` must stay alive for the call only.
+bool decode_raw_compatible_buffer(const std::uint8_t* data, std::size_t size,
+                                  const std::array<float, 4>* user_mul,
+                                  DecodedRaw& out, std::string& error, bool half_size = false);
+
 // Experimental expanded-output policy for conventional three-colour Bayer
 // RAW only. As-shot WB is normalised by its largest multiplier (highlight=1)
 // before uint16 AHD demosaicing. LibRaw's actual ProPhoto matrix is evaluated
@@ -96,5 +104,7 @@ bool decode_raw_compatible(const std::filesystem::path& source, const std::array
 // substituted. On failure, out is unchanged.
 bool decode_raw_headroom(const std::filesystem::path& source,
                          DecodedRaw& out, std::string& error);
+bool decode_raw_headroom_buffer(const std::uint8_t* data, std::size_t size,
+                                DecodedRaw& out, std::string& error);
 
 }  // namespace spk::io

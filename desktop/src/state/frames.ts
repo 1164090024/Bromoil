@@ -3,12 +3,27 @@
 
 import type { RgbaImage } from '../host/client';
 
+/**
+ * A native render held by the host. No pixels live on the JS heap: the canvas
+ * asks the tile module for the source cells it actually displays.
+ */
+export interface FullFrameTiles {
+  session: string;
+  width: number;
+  height: number;
+  tileSize: number;
+  token: string;
+  colorSpace: string;
+}
+
 export const frameImages: {
-  /** The engine's print at the tier it was rendered, or a cached preview (sRGB-encoded rgba8). */
+  /** The latest rendered or cached preview (sRGB-encoded rgba8). */
   print: RgbaImage | null;
+  /** The retained native frame, fetched as visible tiles when 1:1 detail is needed. */
+  full: FullFrameTiles | null;
   /** The decode as the camera's embedded preview shows it (Original, Before). */
   original: RgbaImage | null;
-} = { print: null, original: null };
+} = { print: null, full: null, original: null };
 
 export const THUMB_EDGE = 320;
 

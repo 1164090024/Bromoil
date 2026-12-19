@@ -18,6 +18,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -71,6 +72,10 @@ struct DecodeOptions {
 constexpr const char* kUnsupportedPrefix = "unsupported: ";
 bool decode_linear_prophoto(const std::filesystem::path& path, const DecodeOptions& options,
                             FloatImage& out, Probe& probe, std::string& error);
+// The same decode from bytes already read by the host source cache. `path`
+// only supplies the extension/identification for the bytes.
+bool decode_linear_prophoto_bytes(const std::filesystem::path& path, const std::uint8_t* data, std::size_t size,
+                                  const DecodeOptions& options, FloatImage& out, Probe& probe, std::string& error);
 
 // The camera white balance that makes the source at (x, y) — normalised,
 // top-left origin, in the display frame — neutral. Decodes with `options`
@@ -78,11 +83,16 @@ bool decode_linear_prophoto(const std::filesystem::path& path, const DecodeOptio
 // `unsupported:` when the file is not a RAW or the spot carries no colour.
 bool pick_white_balance(const std::filesystem::path& path, const DecodeOptions& options, double x, double y,
                         double& temperature_k, double& tint, std::string& error);
+bool pick_white_balance_bytes(const std::filesystem::path& path, const std::uint8_t* data, std::size_t size,
+                              const DecodeOptions& options, double x, double y,
+                              double& temperature_k, double& tint, std::string& error);
 
 // A display thumbnail, sRGB 8-bit, orientation applied, long edge <= long_edge.
 // RAW: the embedded preview when there is one, else a half-size decode.
 bool thumbnail(const std::filesystem::path& path, uint32_t long_edge, Rgba8& out,
                std::string& source, std::string& error);
+bool thumbnail_bytes(const std::filesystem::path& path, const std::uint8_t* data, std::size_t size,
+                     uint32_t long_edge, Rgba8& out, std::string& source, std::string& error);
 
 // --- helpers shared with the writers ---------------------------------------
 

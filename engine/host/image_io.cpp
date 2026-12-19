@@ -55,24 +55,38 @@ static std::string lower_ext(const fs::path& path) {
     return e;
 }
 
-FileKind sniff_kind(const fs::path& path) {
+static bool is_raw_extension(const fs::path& path) {
     static const char* raw_exts[] = {".arw", ".nef", ".nrw", ".cr2", ".cr3", ".crw", ".raf", ".dng",
                                      ".orf", ".rw2", ".pef", ".srw", ".3fr", ".iiq", ".erf", ".mos",
                                      ".mrw", ".x3f", ".raw", ".rwl", ".srf", ".sr2", ".kdc", ".dcr",
                                      ".mef", ".fff", ".gpr"};
     const std::string ext = lower_ext(path);
-    for (const char* r : raw_exts) if (ext == r) return FileKind::Raw;
-    std::FILE* f = open_file(path, "rb");
-    if (!f) return FileKind::Unknown;
-    uint8_t m[8] = {};
-    const size_t n = std::fread(m, 1, 8, f);
-    std::fclose(f);
+    for (const char* r : raw_exts) if (ext == r) return true;
+    return false;
+}
+
+static FileKind sniff_magic(const uint8_t* m, size_t n) {
     if (n >= 3 && m[0] == 0xFF && m[1] == 0xD8 && m[2] == 0xFF) return FileKind::Jpeg;
     if (n >= 8 && std::memcmp(m, "\x89PNG\r\n\x1a\n", 8) == 0) return FileKind::Png;
     if (n >= 4 && ((m[0] == 'I' && m[1] == 'I' && m[2] == 42 && m[3] == 0) ||
                    (m[0] == 'M' && m[1] == 'M' && m[2] == 0 && m[3] == 42)))
         return FileKind::Tiff;
     return FileKind::Unknown;
+}
+
+FileKind sniff_kind(const fs::path& path) {
+    if (is_raw_extension(path)) return FileKind::Raw;
+    std::FILE* f = open_file(path, "rb");
+    if (!f) return FileKind::Unknown;
+    uint8_t m[8] = {};
+    const size_t n = std::fread(m, 1, 8, f);
+    std::fclose(f);
+    return sniff_magic(m, n);
+}
+
+static FileKind sniff_bytes(const fs::path& path, const uint8_t* data, size_t size) {
+    if (is_raw_extension(path)) return FileKind::Raw;
+    return data ? sniff_magic(data, size) : FileKind::Unknown;
 }
 
 template <typename T>
@@ -441,8 +455,8 @@ static bool packbits_decode(const uint8_t* src, size_t n, std::vector<uint8_t>& 
     return true;
 }
 
-static bool decode_tiff(const std::vector<uint8_t>& file, Raster& out, bool header_only, std::string& error) {
-    TiffBytes t(file.data(), file.size());
+static bool decode_tiff(const uint8_t* file, size_t file_size, Raster& out, bool header_only, std::string& error) {
+    TiffBytes t(file, file_size);
     uint32_t ifd0;
     if (!t.header(ifd0)) { error = "not a classic TIFF (BigTIFF is not supported)"; return false; }
     TiffBytes::Ifd ifd;
@@ -517,7 +531,7 @@ static bool decode_tiff(const std::vector<uint8_t>& file, Raster& out, bool head
                 if (!t.in_range(off, cnt)) { error = "TIFF strip outside file"; return false; }
                 const uint32_t rows = tiled ? bh : std::min(bh, h - by * bh);
                 const size_t expect = row_bytes * rows;
-                const uint8_t* src = file.data() + off;
+                const uint8_t* src = file + off;
                 bool ok = true;
                 switch (compression) {
                     case 1: block.assign(src, src + std::min(cnt, expect)); break;
@@ -586,16 +600,16 @@ static bool decode_tiff(const std::vector<uint8_t>& file, Raster& out, bool head
 
 // ---- JPEG and PNG
 
-static void jpeg_segments(const std::vector<uint8_t>& f, std::vector<uint8_t>& icc, Metadata& meta) {
+static void jpeg_segments(const uint8_t* f, size_t fsize, std::vector<uint8_t>& icc, Metadata& meta) {
     std::vector<std::pair<int, std::vector<uint8_t>>> icc_parts;
     size_t i = 2;
-    while (i + 4 <= f.size()) {
+    while (i + 4 <= fsize) {
         if (f[i] != 0xFF) break;
         const uint8_t marker = f[i + 1];
         if (marker == 0xD8 || (marker >= 0xD0 && marker <= 0xD7) || marker == 0x01) { i += 2; continue; }
         if (marker == 0xDA || marker == 0xD9) break;
         const size_t len = (size_t(f[i + 2]) << 8) | f[i + 3];
-        if (len < 2 || i + 2 + len > f.size()) break;
+        if (len < 2 || i + 2 + len > fsize) break;
         const uint8_t* body = &f[i + 4];
         const size_t blen = len - 2;
         if (marker == 0xE1 && blen > 6 && std::memcmp(body, "Exif\0\0", 6) == 0) {
@@ -612,11 +626,11 @@ static void jpeg_segments(const std::vector<uint8_t>& f, std::vector<uint8_t>& i
     for (auto& p : icc_parts) icc.insert(icc.end(), p.second.begin(), p.second.end());
 }
 
-static void png_chunks(const std::vector<uint8_t>& f, std::vector<uint8_t>& icc, Metadata& meta) {
+static void png_chunks(const uint8_t* f, size_t fsize, std::vector<uint8_t>& icc, Metadata& meta) {
     size_t i = 8;
-    while (i + 12 <= f.size()) {
+    while (i + 12 <= fsize) {
         const uint32_t len = be32(&f[i]);
-        if (i + 12 + size_t(len) > f.size()) break;
+        if (i + 12 + size_t(len) > fsize) break;
         const uint8_t* type = &f[i + 4];
         const uint8_t* body = &f[i + 8];
         if (std::memcmp(type, "iCCP", 4) == 0) {
@@ -638,26 +652,26 @@ static void png_chunks(const std::vector<uint8_t>& f, std::vector<uint8_t>& icc,
     }
 }
 
-static bool decode_stb(const std::vector<uint8_t>& f, FileKind kind, Raster& out, bool header_only, std::string& error) {
-    if (kind == FileKind::Jpeg) jpeg_segments(f, out.icc, out.meta);
-    else png_chunks(f, out.icc, out.meta);
+static bool decode_stb(const uint8_t* f, size_t fsize, FileKind kind, Raster& out, bool header_only, std::string& error) {
+    if (kind == FileKind::Jpeg) jpeg_segments(f, fsize, out.icc, out.meta);
+    else png_chunks(f, fsize, out.icc, out.meta);
     int w = 0, h = 0, comp = 0;
-    if (!stbi_info_from_memory(f.data(), int(f.size()), &w, &h, &comp)) {
+    if (!stbi_info_from_memory(f, int(fsize), &w, &h, &comp)) {
         error = std::string("image header unreadable: ") + stbi_failure_reason();
         return false;
     }
     out.width = uint32_t(w);
     out.height = uint32_t(h);
     if (header_only) return true;
-    const bool deep = stbi_is_16_bit_from_memory(f.data(), int(f.size()));
+    const bool deep = stbi_is_16_bit_from_memory(f, int(fsize));
     out.rgb.resize(size_t(w) * h * 3);
     if (deep) {
-        std::unique_ptr<stbi_us, void (*)(void*)> px(stbi_load_16_from_memory(f.data(), int(f.size()), &w, &h, &comp, 3), stbi_image_free);
+        std::unique_ptr<stbi_us, void (*)(void*)> px(stbi_load_16_from_memory(f, int(fsize), &w, &h, &comp, 3), stbi_image_free);
         if (!px) { error = std::string("decode failed: ") + stbi_failure_reason(); return false; }
         for (size_t i = 0; i < out.rgb.size(); ++i) out.rgb[i] = px.get()[i];
         out.codes = 65536;
     } else {
-        std::unique_ptr<stbi_uc, void (*)(void*)> px(stbi_load_from_memory(f.data(), int(f.size()), &w, &h, &comp, 3), stbi_image_free);
+        std::unique_ptr<stbi_uc, void (*)(void*)> px(stbi_load_from_memory(f, int(fsize), &w, &h, &comp, 3), stbi_image_free);
         if (!px) { error = std::string("decode failed: ") + stbi_failure_reason(); return false; }
         for (size_t i = 0; i < out.rgb.size(); ++i) out.rgb[i] = px.get()[i];
         out.codes = 256;
@@ -665,11 +679,18 @@ static bool decode_stb(const std::vector<uint8_t>& f, FileKind kind, Raster& out
     return true;
 }
 
+static bool decode_raster_bytes(FileKind kind, const uint8_t* data, size_t size, Raster& out, bool header_only, std::string& error) {
+    if (!data || size == 0) { error = "image file is empty"; return false; }
+    if (kind == FileKind::Tiff) return decode_tiff(data, size, out, header_only, error);
+    if (kind == FileKind::Jpeg || kind == FileKind::Png) return decode_stb(data, size, kind, out, header_only, error);
+    error = "unrecognised image type";
+    return false;
+}
+
 static bool read_raster(const fs::path& path, FileKind kind, Raster& out, bool header_only, std::string& error) {
     std::vector<uint8_t> file;
     if (!read_file(path, file, error)) return false;
-    if (kind == FileKind::Tiff) return decode_tiff(file, out, header_only, error);
-    return decode_stb(file, kind, out, header_only, error);
+    return decode_raster_bytes(kind, file.data(), file.size(), out, header_only, error);
 }
 
 static RgbSpace raster_space(const Raster& r, std::string* note) {
@@ -744,11 +765,31 @@ static bool raw_open(LibRaw& raw, const fs::path& path, std::string& error) {
     return true;
 }
 
+static bool raw_open_buffer(LibRaw& raw, const uint8_t* data, size_t size, std::string& error) {
+    const int status = raw.open_buffer(const_cast<uint8_t*>(data), size);
+    if (status != LIBRAW_SUCCESS) {
+        error = std::string("RAW open: ") + LibRaw::strerror(status);
+        return false;
+    }
+    return true;
+}
+
 // ---------------------------------------------------------------------------
 // public entry points
 
 static void oriented_size(uint32_t& w, uint32_t& h, int orientation) {
     if (orientation >= 5) std::swap(w, h);
+}
+
+static bool probe_raw_bytes(const uint8_t* data, size_t size, Probe& out, std::string& error) {
+    auto raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+    if (!raw_open_buffer(*raw, data, size, error)) return false;
+    raw_metadata(*raw, out.metadata);
+    out.kind = FileKind::Raw;
+    out.width = raw->imgdata.sizes.width;
+    out.height = raw->imgdata.sizes.height;
+    oriented_size(out.width, out.height, out.metadata.orientation);
+    return true;
 }
 
 bool probe_file(const fs::path& path, Probe& out, std::string& error) {
@@ -829,30 +870,75 @@ bool decode_linear_prophoto(const fs::path& path, const DecodeOptions& options, 
     return true;
 }
 
-bool pick_white_balance(const fs::path& path, const DecodeOptions& options, double x, double y,
-                        double& temperature_k, double& tint, std::string& error) {
-    Probe probe;
-    if (!probe_file(path, probe, error)) return false;
-    if (probe.kind != FileKind::Raw) {
-        error = std::string(kUnsupportedPrefix) + "a white-balance pick applies to RAW files only";
+bool decode_linear_prophoto_bytes(const fs::path& path, const uint8_t* data, size_t size,
+                                  const DecodeOptions& options, FloatImage& out, Probe& probe, std::string& error) {
+    out = FloatImage{};
+    probe = Probe{};
+    if (!data || size == 0) { error = "image file is empty"; return false; }
+    const FileKind kind = sniff_bytes(path, data, size);
+    if (kind == FileKind::Unknown) {
+        error = "unrecognised file type: " + path_utf8(path);
         return false;
     }
-    if (options.raw_mode == "headroom") {
-        error = std::string(kUnsupportedPrefix) + "a white-balance pick is not available in headroom mode";
+    probe.kind = kind;
+    const bool custom_wb = options.temperature_k.has_value();
+    if (custom_wb && kind != FileKind::Raw) {
+        error = std::string(kUnsupportedPrefix) + "white balance at decode applies to RAW files only";
         return false;
     }
-    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
-        error = "the picked point is outside the photograph";
+    if (options.half_size && kind != FileKind::Raw) {
+        error = std::string(kUnsupportedPrefix) + "a half-size decode applies to RAW files only";
         return false;
     }
-    auto meta = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
-    if (!raw_open(*meta, path, error)) return false;
-    std::array<float, 4> mul{};
-    const bool custom = options.temperature_k.has_value();
-    if (custom && !multipliers_for(*meta, *options.temperature_k, options.tint.value_or(0.0), mul, error)) return false;
+    if (kind == FileKind::Raw) {
+        if (!probe_raw_bytes(data, size, probe, error)) return false;
+        if (options.half_size && options.raw_mode == "headroom") {
+            error = std::string(kUnsupportedPrefix) + "a half-size decode is not available in headroom mode";
+            return false;
+        }
+        spk::io::DecodedRaw decoded;
+        std::array<float, 4> mul{};
+        if (custom_wb) {
+            if (options.raw_mode == "headroom") {
+                error = std::string(kUnsupportedPrefix) + "a custom white balance is not available in headroom mode";
+                return false;
+            }
+            auto raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+            if (!raw_open_buffer(*raw, data, size, error)) return false;
+            if (!multipliers_for(*raw, *options.temperature_k, options.tint.value_or(0.0), mul, error)) {
+                error = kUnsupportedPrefix + error;
+                return false;
+            }
+        }
+        const bool ok = options.raw_mode == "headroom"
+                            ? spk::io::decode_raw_headroom_buffer(data, size, decoded, error)
+                            : spk::io::decode_raw_compatible_buffer(data, size, custom_wb ? &mul : nullptr, decoded, error,
+                                                                     options.half_size);
+        if (!ok) return false;
+        out.width = decoded.width;
+        out.height = decoded.height;
+        out.rgb = std::move(decoded.rgb);
+        return true;
+    }
+    Raster r;
+    if (!decode_raster_bytes(kind, data, size, r, false, error)) return false;
+    probe.metadata = r.meta;
+    probe.width = r.width;
+    probe.height = r.height;
+    oriented_size(probe.width, probe.height, probe.metadata.orientation);
+    std::string note;
+    const RgbSpace space = raster_space(r, &note);
+    encoded_to_linear_prophoto(space, r.rgb, r.codes);
+    uint32_t w = r.width, h = r.height;
+    apply_orientation(r.rgb, w, h, 3, r.meta.orientation);
+    out.width = w;
+    out.height = h;
+    out.rgb = std::move(r.rgb);
+    return true;
+}
 
-    spk::io::DecodedRaw decoded;
-    if (!spk::io::decode_raw_compatible(path, custom ? &mul : nullptr, decoded, error, options.half_size)) return false;
+static bool solve_picked_white_balance(LibRaw& meta, const spk::io::DecodedRaw& decoded, double x, double y,
+                                       double& temperature_k, double& tint, std::string& error) {
     const uint32_t w = decoded.width, h = decoded.height;
     if (w == 0 || h == 0) {
         error = "the decoded frame is empty";
@@ -898,13 +984,68 @@ bool pick_white_balance(const fs::path& path, const DecodeOptions& options, doub
     }
     for (double& v : target) v /= g;
 
-    if (!spkhost::temperature_tint_for_multipliers(*meta, target, temperature_k, tint)) {
+    if (!spkhost::temperature_tint_for_multipliers(meta, target, temperature_k, tint)) {
         error = "the picked spot is outside what this camera can neutralise";
         return false;
     }
     temperature_k = std::clamp(temperature_k, 2000.0, 50000.0);
     tint = std::clamp(tint, -150.0, 150.0);
     return true;
+}
+
+bool pick_white_balance(const fs::path& path, const DecodeOptions& options, double x, double y,
+                        double& temperature_k, double& tint, std::string& error) {
+    Probe probe;
+    if (!probe_file(path, probe, error)) return false;
+    if (probe.kind != FileKind::Raw) {
+        error = std::string(kUnsupportedPrefix) + "a white-balance pick applies to RAW files only";
+        return false;
+    }
+    if (options.raw_mode == "headroom") {
+        error = std::string(kUnsupportedPrefix) + "a white-balance pick is not available in headroom mode";
+        return false;
+    }
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+        error = "the picked point is outside the photograph";
+        return false;
+    }
+    auto meta = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+    if (!raw_open(*meta, path, error)) return false;
+    std::array<float, 4> mul{};
+    const bool custom = options.temperature_k.has_value();
+    if (custom && !multipliers_for(*meta, *options.temperature_k, options.tint.value_or(0.0), mul, error)) return false;
+
+    spk::io::DecodedRaw decoded;
+    if (!spk::io::decode_raw_compatible(path, custom ? &mul : nullptr, decoded, error, options.half_size)) return false;
+    return solve_picked_white_balance(*meta, decoded, x, y, temperature_k, tint, error);
+}
+
+bool pick_white_balance_bytes(const fs::path& path, const uint8_t* data, size_t size,
+                              const DecodeOptions& options, double x, double y,
+                              double& temperature_k, double& tint, std::string& error) {
+    const FileKind kind = sniff_bytes(path, data, size);
+    if (kind != FileKind::Raw) {
+        error = std::string(kUnsupportedPrefix) + "a white-balance pick applies to RAW files only";
+        return false;
+    }
+    if (options.raw_mode == "headroom") {
+        error = std::string(kUnsupportedPrefix) + "a white-balance pick is not available in headroom mode";
+        return false;
+    }
+    if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
+        error = "the picked point is outside the photograph";
+        return false;
+    }
+    auto meta = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+    if (!raw_open_buffer(*meta, data, size, error)) return false;
+    std::array<float, 4> mul{};
+    const bool custom = options.temperature_k.has_value();
+    if (custom && !multipliers_for(*meta, *options.temperature_k, options.tint.value_or(0.0), mul, error)) return false;
+
+    spk::io::DecodedRaw decoded;
+    if (!spk::io::decode_raw_compatible_buffer(data, size, custom ? &mul : nullptr, decoded, error, options.half_size))
+        return false;
+    return solve_picked_white_balance(*meta, decoded, x, y, temperature_k, tint, error);
 }
 
 static void to_rgba8_srgb(const RgbSpace& space, const std::vector<float>& rgb, uint32_t codes, std::vector<uint8_t>& rgba) {
@@ -948,81 +1089,82 @@ static void shrink_rgb(std::vector<float>& rgb, uint32_t& w, uint32_t& h, uint32
     w = dw; h = dh;
 }
 
-bool thumbnail(const fs::path& path, uint32_t long_edge, Rgba8& out, std::string& source, std::string& error) {
-    Probe probe;
-    if (!probe_file(path, probe, error)) return false;
-    if (probe.kind == FileKind::Raw) {
-        auto raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
-        if (!raw_open(*raw, path, error)) return false;
-        const int orientation = flip_to_orientation(raw->imgdata.sizes.flip);
-        std::vector<float> rgb;
-        uint32_t w = 0, h = 0;
-        if (raw->unpack_thumb() == LIBRAW_SUCCESS) {
-            const auto& th = raw->imgdata.thumbnail;
-            if (th.tformat == LIBRAW_THUMBNAIL_JPEG && th.thumb) {
-                int iw, ih, comp;
-                std::unique_ptr<stbi_uc, void (*)(void*)> px(
-                    stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(th.thumb), int(th.tlength), &iw, &ih, &comp, 3),
-                    stbi_image_free);
-                if (px) {
-                    w = uint32_t(iw); h = uint32_t(ih);
-                    rgb.assign(px.get(), px.get() + size_t(w) * h * 3);
-                }
-            } else if (th.tformat == LIBRAW_THUMBNAIL_BITMAP && th.thumb && th.tcolors == 3 &&
-                       th.tlength >= unsigned(th.twidth) * th.theight * 3) {
-                w = th.twidth; h = th.theight;
-                rgb.assign(reinterpret_cast<const uint8_t*>(th.thumb),
-                           reinterpret_cast<const uint8_t*>(th.thumb) + size_t(w) * h * 3);
+template <typename OpenRaw>
+static bool thumbnail_raw(OpenRaw&& open_raw, uint32_t long_edge, Rgba8& out, std::string& source, std::string& error) {
+    auto raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+    if (!open_raw(*raw, error)) return false;
+    const int orientation = flip_to_orientation(raw->imgdata.sizes.flip);
+    std::vector<float> rgb;
+    uint32_t w = 0, h = 0;
+    if (raw->unpack_thumb() == LIBRAW_SUCCESS) {
+        const auto& th = raw->imgdata.thumbnail;
+        if (th.tformat == LIBRAW_THUMBNAIL_JPEG && th.thumb) {
+            int iw, ih, comp;
+            std::unique_ptr<stbi_uc, void (*)(void*)> px(
+                stbi_load_from_memory(reinterpret_cast<const stbi_uc*>(th.thumb), int(th.tlength), &iw, &ih, &comp, 3),
+                stbi_image_free);
+            if (px) {
+                w = uint32_t(iw); h = uint32_t(ih);
+                rgb.assign(px.get(), px.get() + size_t(w) * h * 3);
             }
+        } else if (th.tformat == LIBRAW_THUMBNAIL_BITMAP && th.thumb && th.tcolors == 3 &&
+                   th.tlength >= unsigned(th.twidth) * th.theight * 3) {
+            w = th.twidth; h = th.theight;
+            rgb.assign(reinterpret_cast<const uint8_t*>(th.thumb),
+                       reinterpret_cast<const uint8_t*>(th.thumb) + size_t(w) * h * 3);
         }
-        if (!rgb.empty()) {
-            source = "embedded";
-            shrink_rgb(rgb, w, h, long_edge);
-            std::vector<uint8_t> rgba(size_t(w) * h * 4);
-            for (size_t p = 0; p < size_t(w) * h; ++p) {
-                for (int c = 0; c < 3; ++c) rgba[p * 4 + c] = uint8_t(std::clamp(std::lround(rgb[p * 3 + c]), 0L, 255L));
-                rgba[p * 4 + 3] = 255;
-            }
-            apply_orientation(rgba, w, h, 4, orientation);
-            out.width = w; out.height = h; out.rgba = std::move(rgba);
-            return true;
-        }
-        // No usable embedded preview: a half-size sRGB decode.
-        raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
-        if (!raw_open(*raw, path, error)) return false;
-        auto& p = raw->imgdata.params;
-        p.half_size = 1;
-        p.output_color = 1;
-        p.output_bps = 8;
-        p.use_camera_wb = 1;
-        p.gamm[0] = 1 / 2.4;
-        p.gamm[1] = 12.92;
-        if (raw->unpack() != LIBRAW_SUCCESS || raw->dcraw_process() != LIBRAW_SUCCESS) {
-            error = "RAW thumbnail: decode failed";
-            return false;
-        }
-        int status = 0;
-        libraw_processed_image_t* img = raw->dcraw_make_mem_image(&status);
-        if (!img || img->bits != 8 || img->colors != 3) {
-            if (img) LibRaw::dcraw_clear_mem(img);
-            error = "RAW thumbnail: unexpected bitmap";
-            return false;
-        }
-        w = img->width; h = img->height;   // already oriented by LibRaw
-        rgb.assign(img->data, img->data + size_t(w) * h * 3);
-        LibRaw::dcraw_clear_mem(img);
-        source = "half-size decode";
+    }
+    if (!rgb.empty()) {
+        source = "embedded";
         shrink_rgb(rgb, w, h, long_edge);
-        out.width = w; out.height = h;
-        out.rgba.resize(size_t(w) * h * 4);
-        for (size_t i = 0; i < size_t(w) * h; ++i) {
-            for (int c = 0; c < 3; ++c) out.rgba[i * 4 + c] = uint8_t(std::clamp(std::lround(rgb[i * 3 + c]), 0L, 255L));
-            out.rgba[i * 4 + 3] = 255;
+        std::vector<uint8_t> rgba(size_t(w) * h * 4);
+        for (size_t p = 0; p < size_t(w) * h; ++p) {
+            for (int c = 0; c < 3; ++c) rgba[p * 4 + c] = uint8_t(std::clamp(std::lround(rgb[p * 3 + c]), 0L, 255L));
+            rgba[p * 4 + 3] = 255;
         }
+        apply_orientation(rgba, w, h, 4, orientation);
+        out.width = w; out.height = h; out.rgba = std::move(rgba);
         return true;
     }
+    // No usable embedded preview: a half-size sRGB decode.
+    raw = std::make_unique<LibRaw>(LIBRAW_OPTIONS_NO_DATAERR_CALLBACK);
+    if (!open_raw(*raw, error)) return false;
+    auto& p = raw->imgdata.params;
+    p.half_size = 1;
+    p.output_color = 1;
+    p.output_bps = 8;
+    p.use_camera_wb = 1;
+    p.gamm[0] = 1 / 2.4;
+    p.gamm[1] = 12.92;
+    if (raw->unpack() != LIBRAW_SUCCESS || raw->dcraw_process() != LIBRAW_SUCCESS) {
+        error = "RAW thumbnail: decode failed";
+        return false;
+    }
+    int status = 0;
+    libraw_processed_image_t* img = raw->dcraw_make_mem_image(&status);
+    if (!img || img->bits != 8 || img->colors != 3) {
+        if (img) LibRaw::dcraw_clear_mem(img);
+        error = "RAW thumbnail: unexpected bitmap";
+        return false;
+    }
+    w = img->width; h = img->height;   // already oriented by LibRaw
+    rgb.assign(img->data, img->data + size_t(w) * h * 3);
+    LibRaw::dcraw_clear_mem(img);
+    source = "half-size decode";
+    shrink_rgb(rgb, w, h, long_edge);
+    out.width = w; out.height = h;
+    out.rgba.resize(size_t(w) * h * 4);
+    for (size_t i = 0; i < size_t(w) * h; ++i) {
+        for (int c = 0; c < 3; ++c) out.rgba[i * 4 + c] = uint8_t(std::clamp(std::lround(rgb[i * 3 + c]), 0L, 255L));
+        out.rgba[i * 4 + 3] = 255;
+    }
+    return true;
+}
+
+static bool thumbnail_raster(FileKind kind, const uint8_t* data, size_t size, uint32_t long_edge,
+                             Rgba8& out, std::string& source, std::string& error) {
     Raster r;
-    if (!read_raster(path, probe.kind, r, false, error)) return false;
+    if (!decode_raster_bytes(kind, data, size, r, false, error)) return false;
     const RgbSpace space = raster_space(r, nullptr);
     uint32_t w = r.width, h = r.height;
     shrink_rgb(r.rgb, w, h, long_edge);
@@ -1032,6 +1174,43 @@ bool thumbnail(const fs::path& path, uint32_t long_edge, Rgba8& out, std::string
     out.width = w; out.height = h; out.rgba = std::move(rgba);
     source = "decode";
     return true;
+}
+
+bool thumbnail(const fs::path& path, uint32_t long_edge, Rgba8& out, std::string& source, std::string& error) {
+    out = Rgba8{};
+    source.clear();
+    error.clear();
+    if (is_raw_extension(path))
+        return thumbnail_raw([&](LibRaw& raw, std::string& e) { return raw_open(raw, path, e); }, long_edge, out, source, error);
+    // Read a raster source once: its kind, metadata and pixels all come from
+    // the same bytes instead of sniffing the file and reading it again.
+    std::vector<uint8_t> file;
+    if (!read_file(path, file, error)) return false;
+    const FileKind kind = sniff_bytes(path, file.data(), file.size());
+    if (kind == FileKind::Raw)
+        return thumbnail_raw([&](LibRaw& raw, std::string& e) { return raw_open(raw, path, e); }, long_edge, out, source, error);
+    if (kind == FileKind::Unknown) {
+        error = "unrecognised file type: " + path_utf8(path);
+        return false;
+    }
+    return thumbnail_raster(kind, file.data(), file.size(), long_edge, out, source, error);
+}
+
+bool thumbnail_bytes(const fs::path& path, const std::uint8_t* data, std::size_t size,
+                     uint32_t long_edge, Rgba8& out, std::string& source, std::string& error) {
+    out = Rgba8{};
+    source.clear();
+    error.clear();
+    if (!data || size == 0) { error = "image file is empty"; return false; }
+    const FileKind kind = sniff_bytes(path, data, size);
+    if (kind == FileKind::Unknown) {
+        error = "unrecognised file type: " + path_utf8(path);
+        return false;
+    }
+    if (kind == FileKind::Raw)
+        return thumbnail_raw([&](LibRaw& raw, std::string& e) { return raw_open_buffer(raw, data, size, e); },
+                             long_edge, out, source, error);
+    return thumbnail_raster(kind, data, size, long_edge, out, source, error);
 }
 
 }  // namespace spkhost
