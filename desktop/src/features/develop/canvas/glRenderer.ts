@@ -14,6 +14,26 @@
 
 import { type Adjustments, CURVE_TABLE_SIZE, SRGB_MID_GREY, curveTables, layer2Uniforms } from '@shared/adjustments';
 import { type Geometry, type GeometryUniform, GEOMETRY_DEFAULT, uniform } from '@shared/geometry';
+import { recordSpan } from '@shared/perfTrace';
+import { TILE_SLOTS } from '@shared/tiles';
+
+export interface TileUpload {
+  layer: number;
+  /** Identifies the source cell; a changed key re-uploads the layer. */
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  data: Uint8Array;
+}
+
+export interface TileSetInfo {
+  token: string;
+  width: number;
+  height: number;
+  tileSize: number;
+}
 
 const VERT = `#version 300 es
 in vec2 aPos;
@@ -25,6 +45,8 @@ void main() {
 
 const FRAG = `#version 300 es
 precision highp float;
+precision highp int;
+precision highp sampler2DArray;
 in vec2 vUv;
 out vec4 outColor;
 
@@ -33,6 +55,13 @@ uniform sampler2D uOriginal;
 uniform sampler2D uCurves;
 uniform bool uHasImage;
 uniform bool uHasOriginal;
+
+// native-detail tiles (host-retained; only visible cells are fetched)
+uniform sampler2DArray uTiles;
+uniform sampler2D uTileMap;
+uniform bool uHasTiles;
+uniform vec2 uFullSize;
+uniform float uTileSize;
 
 // viewport: output uv = (fragPx - offset) / size
 uniform vec2 uViewport;      // device px
@@ -214,6 +243,21 @@ vec3 layer2(vec3 c, vec2 suv) {
   return clamp(c, 0.0, 1.0);
 }
 
+vec3 printAt(vec2 suv) {
+  if (!uHasTiles) return texture(uImage, suv).rgb;
+  vec2 pix = suv * uFullSize;
+  ivec2 cell = ivec2(floor(pix / uTileSize));
+  ivec2 dims = textureSize(uTileMap, 0);
+  if (cell.x >= 0 && cell.y >= 0 && cell.x < dims.x && cell.y < dims.y) {
+    float n = floor(texelFetch(uTileMap, cell, 0).r * 255.0 + 0.5);
+    if (n > 0.5) {
+      vec2 local = fract(pix / uTileSize);
+      return texture(uTiles, vec3(local, n - 1.0)).rgb;
+    }
+  }
+  return texture(uImage, suv).rgb;
+}
+
 void main() {
   vec2 ouv;
   if (uOffscreen) {
@@ -236,17 +280,30 @@ void main() {
   if (before && uHasOriginal) {
     c = texture(uOriginal, suv).rgb;
   } else if (uHasImage) {
-    c = layer2(texture(uImage, suv).rgb, suv);
+    c = layer2(printAt(suv), suv);
   } else {
     c = vec3(uSurround);
   }
   if (uClipWarn && !before) {
     float hi = max(c.r, max(c.g, c.b));
     float lo = min(c.r, min(c.g, c.b));
-    if (hi >= 0.995) c = vec3(1.0, 0.12, 0.12);
-    else if (lo <= 0.006) c = vec3(0.18, 0.4, 1.0);
+    // A diagonal hatch tinted with the palette's danger and channel blues:
+    // clipped areas stay readable without painting over the picture in a flat
+    // block. Only the on-screen draw enables this; output/histogram stay true.
+    float stripe = step(0.5, fract((gl_FragCoord.x + gl_FragCoord.y) / 8.0));
+    if (hi >= 0.995) {
+      c = mix(c, vec3(0.910, 0.322, 0.306), 0.55 + 0.35 * stripe);
+    } else if (lo <= 0.006) {
+      c = mix(c, vec3(0.365, 0.490, 0.910), 0.55 + 0.35 * stripe);
+    }
   }
   if (uEditingCrop && !insideCrop(suv)) c *= 0.4;
+  if (!uOffscreen && uHasImage) {
+    // Static ordered noise of half an 8-bit step breaks banding in smooth
+    // skies and paper gradients without touching offscreen output.
+    float n = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    c += (n - 0.5) / 255.0;
+  }
   outColor = vec4(c, 1.0);
 }`;
 
@@ -280,14 +337,32 @@ export class GLRenderer {
   private hasImage = false;
   private hasOriginal = false;
   private curvesKey = '';
+  private tiles: WebGLTexture | null = null;
+  private tileMap: WebGLTexture | null = null;
+  private tileWidth = 0;
+  private tileHeight = 0;
+  private tileSize = 0;
+  private tileCols = 0;
+  private tileRows = 0;
+  private tileToken = '';
+  private tileReady = false;
+  private tileUploaded = new Map<number, string>();
+  private tileMapUploaded = new Uint8Array(0);
   private fbo: WebGLFramebuffer | null = null;
   private sampleError = false;
   private fboTex: WebGLTexture | null = null;
   private fboSize = { width: 0, height: 0 };
+  /** Dimensions currently allocated on each uploaded texture (reuse via texSubImage2D). */
+  private uploadDims = new WeakMap<WebGLTexture, { width: number; height: number }>();
+  /** Asynchronous pixel sampling: one pixel read into a PBO behind a fence. */
+  private packBuffer: WebGLBuffer | null = null;
+  private packFence: WebGLSync | null = null;
+  private packPos = { x: 0, y: 0 };
+  private packOut = new Uint8Array(4);
   readonly maxTexture: number;
 
   constructor(canvas: HTMLCanvasElement | OffscreenCanvas) {
-    const gl = canvas.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: true }) as WebGL2RenderingContext | null;
+    const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: true, powerPreference: 'high-performance' }) as WebGL2RenderingContext | null;
     if (!gl) throw new Error('WebGL2 is not available in this webview');
     this.gl = gl;
     this.maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
@@ -343,28 +418,188 @@ export class GLRenderer {
     if (!img) return false;
     if (img.width > this.maxTexture || img.height > this.maxTexture) return false;
     const gl = this.gl;
+    const t0 = performance.now();
+    const prev = this.uploadDims.get(tex);
+    const reused = !!prev && prev.width === img.width && prev.height === img.height;
     gl.bindTexture(gl.TEXTURE_2D, tex);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, img.width, img.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
+    // Reuse the existing GPU allocation for same-sized frames (slider drags
+    // and rapid film switches keep the preview edge): texSubImage2D avoids
+    // tearing down and reallocating the texture storage every frame.
+    if (reused) {
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, img.width, img.height, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, img.width, img.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
+      this.uploadDims.set(tex, { width: img.width, height: img.height });
+    }
+    // A synchronous generateMipmap here stalled every interactive upload;
+    // level 0 with LINEAR is the hot path. Mipmaps were a fit-view nicety, not
+    // worth a driver sync per slider frame.
+    recordSpan('gl.upload', performance.now() - t0, {
+      width: img.width,
+      height: img.height,
+      bytes: img.width * img.height * 4,
+      reused: reused ? 1 : 0,
+    });
     return true;
   }
 
   setImage(img: { width: number; height: number; data: Uint8Array } | null) {
     this.hasImage = this.upload(this.image, img);
   }
-  /** The displayed sRGB byte triple at a device-px position (top-left origin). */
-  sample(x: number, y: number): [number, number, number] | null {
+
+  /**
+   * Start an asynchronous 1×1 readback of the displayed framebuffer at a
+   * device-px position (top-left origin). The pixel is copied into a PBO and
+   * guarded by a fence; `pollSample` collects it without blocking the UI on
+   * the GPU, which matters while the engine is rendering on the same device.
+   */
+  queueSample(x: number, y: number): boolean {
     const gl = this.gl;
+    if (this.packFence) return false;
     const px = Math.round(x);
     const py = Math.round(y);
-    if (px < 0 || py < 0 || px >= gl.drawingBufferWidth || py >= gl.drawingBufferHeight) return null;
-    const out = new Uint8Array(4);
-    gl.readPixels(px, gl.drawingBufferHeight - 1 - py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    if (px < 0 || py < 0 || px >= gl.drawingBufferWidth || py >= gl.drawingBufferHeight) {
+      this.packPos = { x: px, y: py };
+      this.packOut.set([0, 0, 0, 0]);
+      return false;
+    }
+    if (!this.packBuffer) this.packBuffer = gl.createBuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.packBuffer);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, 4, gl.STREAM_READ);
+    gl.readPixels(px, gl.drawingBufferHeight - 1 - py, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    this.packFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    this.packPos = { x: px, y: py };
+    return !!this.packFence;
+  }
+
+  /** Poll the pending sample: the RGB triple when ready, 'pending', or null. */
+  pollSample(): { rgb: [number, number, number] } | 'pending' | null {
+    const gl = this.gl;
+    const fence = this.packFence;
+    if (!fence) return null;
+    const status = gl.clientWaitSync(fence, 0, 0);
+    if (status === gl.TIMEOUT_EXPIRED) return 'pending';
+    gl.deleteSync(fence);
+    this.packFence = null;
+    if (status === gl.WAIT_FAILED) return null;
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.packBuffer);
+    gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, this.packOut);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     if (!this.sampleError && gl.getError() !== gl.NO_ERROR) {
-      this.sampleError = true;   // report once; the readout simply stays empty
+      this.sampleError = true;
       return null;
     }
-    return [out[0]!, out[1]!, out[2]!];
+    return { rgb: [this.packOut[0]!, this.packOut[1]!, this.packOut[2]!] };
+  }
+
+  clearTiles() {
+    const gl = this.gl;
+    if (this.tiles) gl.deleteTexture(this.tiles);
+    if (this.tileMap) gl.deleteTexture(this.tileMap);
+    this.tiles = null;
+    this.tileMap = null;
+    this.tileWidth = this.tileHeight = this.tileSize = 0;
+    this.tileCols = this.tileRows = 0;
+    this.tileToken = '';
+    this.tileReady = false;
+    this.tileUploaded.clear();
+    this.tileMapUploaded = new Uint8Array(0);
+  }
+
+  private ensureTileStorage(info: TileSetInfo) {
+    const same = this.tiles && this.tileWidth === info.width && this.tileHeight === info.height && this.tileSize === info.tileSize;
+    if (same) return;
+    this.clearTiles();
+    const gl = this.gl;
+    const cols = Math.ceil(info.width / info.tileSize);
+    const rows = Math.ceil(info.height / info.tileSize);
+    this.tiles = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, info.tileSize, info.tileSize, TILE_SLOTS);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D_ARRAY, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.tileMap = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.tileMap);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, cols, rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(cols * rows * 4));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    this.tileWidth = info.width;
+    this.tileHeight = info.height;
+    this.tileSize = info.tileSize;
+    this.tileCols = cols;
+    this.tileRows = rows;
+  }
+
+  /**
+   * Synchronise the array texture and the cell→layer map. Only tiles in
+   * `uploads` are considered loaded; all other cells make the shader fall
+   * back to the preview texture.
+   */
+  syncTiles(info: TileSetInfo | null, uploads: TileUpload[]) {
+    if (!info) {
+      if (this.tiles || this.tileMap) this.clearTiles();
+      this.tileReady = false;
+      return;
+    }
+    if (uploads.length === 0) {
+      // Showing the preview only: do not allocate the 64 MB array texture just
+      // to draw the fallback. The next real upload creates or reuses storage.
+      this.tileReady = false;
+      if (this.tileToken !== info.token) {
+        this.tileToken = info.token;
+        this.tileUploaded.clear();
+      }
+      return;
+    }
+    this.ensureTileStorage(info);
+    const gl = this.gl;
+    if (this.tileToken !== info.token) {
+      this.tileToken = info.token;
+      this.tileUploaded.clear();
+    }
+    const tUpload = performance.now();
+    let uploadedTiles = 0;
+    let uploadedBytes = 0;
+    const map = new Uint8Array(this.tileCols * this.tileRows * 4);
+    for (const t of uploads) {
+      if (t.layer < 0 || t.layer >= TILE_SLOTS) continue;
+      if (this.tileUploaded.get(t.layer) !== t.key) {
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, t.layer, t.width, t.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, t.data);
+        this.tileUploaded.set(t.layer, t.key);
+        uploadedTiles++;
+        uploadedBytes += t.width * t.height * 4;
+      }
+      const cx = Math.floor(t.x / info.tileSize);
+      const cy = Math.floor(t.y / info.tileSize);
+      if (cx >= 0 && cy >= 0 && cx < this.tileCols && cy < this.tileRows) map[(cy * this.tileCols + cx) * 4] = t.layer + 1;
+    }
+    if (uploadedTiles) recordSpan('gl.tiles', performance.now() - tUpload, { count: uploadedTiles, bytes: uploadedBytes });
+    let changed = map.length !== this.tileMapUploaded.length;
+    if (!changed) {
+      for (let i = 0; i < map.length; i++) {
+        if (map[i] !== this.tileMapUploaded[i]) {
+          changed = true;
+          break;
+        }
+      }
+    }
+    if (changed) {
+      gl.bindTexture(gl.TEXTURE_2D, this.tileMap);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.tileCols, this.tileRows, gl.RGBA, gl.UNSIGNED_BYTE, map);
+      this.tileMapUploaded = map;
+    }
+    this.tileReady = uploads.length > 0;
   }
 
   setOriginal(img: { width: number; height: number; data: Uint8Array } | null) {
@@ -376,6 +611,7 @@ export class GLRenderer {
     if (key === this.curvesKey) return;
     this.curvesKey = key;
     const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.curves);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, CURVE_TABLE_SIZE, 5, 0, gl.RED, gl.FLOAT, curveTables(a.curves));
@@ -405,6 +641,16 @@ export class GLRenderer {
     gl.activeTexture(gl.TEXTURE2);
     gl.bindTexture(gl.TEXTURE_2D, this.curves);
     gl.uniform1i(this.u('uCurves'), 2);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tiles);
+    gl.uniform1i(this.u('uTiles'), 3);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.tileMap);
+    gl.uniform1i(this.u('uTileMap'), 4);
+    const useTiles = !offscreen && this.tileReady && !!this.tiles && !!this.tileMap;
+    gl.uniform1i(this.u('uHasTiles'), useTiles ? 1 : 0);
+    gl.uniform2f(this.u('uFullSize'), this.tileWidth, this.tileHeight);
+    gl.uniform1f(this.u('uTileSize'), this.tileSize || 1);
     gl.uniform1i(this.u('uHasImage'), this.hasImage ? 1 : 0);
     gl.uniform1i(this.u('uHasOriginal'), this.hasOriginal ? 1 : 0);
     gl.uniform2f(this.u('uViewport'), s.viewport.width, s.viewport.height);
@@ -460,6 +706,7 @@ export class GLRenderer {
    */
   renderOutput(s: DrawState, width: number, height: number): Uint8Array | null {
     if (!this.hasImage) return null;
+    const t0 = performance.now();
     const gl = this.gl;
     if (!this.fbo || this.fboSize.width !== width || this.fboSize.height !== height) {
       if (this.fbo) gl.deleteFramebuffer(this.fbo);
@@ -483,6 +730,7 @@ export class GLRenderer {
     const row = width * 4;
     const flipped = new Uint8Array(out.length);
     for (let y = 0; y < height; y++) flipped.set(out.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+    recordSpan('gl.output', performance.now() - t0, { width, height });
     return flipped;
   }
 }
