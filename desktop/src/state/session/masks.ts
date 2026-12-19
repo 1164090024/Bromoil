@@ -77,13 +77,21 @@ export function setMasks(fn: (masks: MaskLayer[]) => MaskLayer[], label: string)
   recordStep(
     'masks',
     takeLabel(label),
-    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: next },
+    {
+      params: s.sidecar.params,
+      adjustments: s.sidecar.adjustments,
+      geometry: s.sidecar.geometry,
+      decode: s.sidecar.decode,
+      masks: next,
+      unfiltered: s.sidecar.state === 'unprocessed',
+    },
   );
   const selectedMask = s.selectedMask && next.some((m) => m.id === s.selectedMask) ? s.selectedMask : null;
   set({ sidecar: { ...s.sidecar, masks: next }, selectedMask, status: tz('Local adjustment', '局部调整') });
   const cached = previewCache.get(previewCacheKey(s.selection, s.frames, s.sidecar.params, s.sidecar.decode, next));
   if (cached && frameImages.print !== cached) {
     frameImages.print = cached;
+    frameImages.full = null;
     set({ imageVersion: get().imageVersion + 1, badge: 'preview' });
   }
   scheduleSave();

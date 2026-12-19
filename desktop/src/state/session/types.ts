@@ -34,6 +34,11 @@ export interface EditSnapshot {
   geometry: Geometry;
   decode: DecodeSettings;
   masks: MaskLayer[];
+  /**
+   * A state from before any film/print render: the canvas shows the camera
+   * original and no film pass runs. Edits made after a film is chosen clear it.
+   */
+  unfiltered?: boolean;
 }
 
 /** One step of the editing history: the state after the step, with its name. */

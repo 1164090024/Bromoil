@@ -11,7 +11,7 @@ import { ADJUSTMENTS_DEFAULT, type Adjustments } from '@shared/adjustments';
 import { GEOMETRY_DEFAULT, type Geometry } from '@shared/geometry';
 import { FILM_FRAME_CUSTOM, clamp, filmFrameNamed, jsonEqual, normalizePositiveFilm, type FilmParams, type FilmSide } from '@shared/params';
 import { decodeSidecar, encodeSidecar, newSidecar, type DecodeSettings } from '@shared/sidecar';
-import { host } from '../../host/client';
+import { host, type RgbaImage } from '../../host/client';
 import { tz } from '../../i18n';
 import { platform } from '../../platform';
 import { frameImages } from '../frames';
@@ -23,7 +23,7 @@ import { fallbackLabel, firstChangedKey, noteEdit, recordStep, resetEditState, s
 import { scheduleMaskSync } from './masks';
 import { scheduleSave } from './persistence';
 import { runtime } from './runtime';
-import { requestPrint } from './scheduler';
+import { abandonRenders, requestPrint, setRenderHold } from './scheduler';
 import { get, set } from './store';
 import { noteError } from './errors';
 import type { HistoryStep } from './types';
@@ -34,6 +34,7 @@ function showCachedPreview(path: string | null, sidecar: ReturnType<typeof get>[
   const cached = previewCache.get(previewCacheKey(path, s.frames, sidecar.params, sidecar.decode, sidecar.masks));
   if (!cached || frameImages.print === cached) return;
   frameImages.print = cached;
+  frameImages.full = null;
   set({ imageVersion: s.imageVersion + 1, badge: 'preview' });
 }
 
@@ -45,16 +46,21 @@ export function setParams(fn: (p: FilmParams) => FilmParams) {
   // A slide is direct-scanned whatever door changed the film (picker, preset,
   // clipboard, old sidecar); keep `scan_film` honest at the one edit door.
   const next = normalizePositiveFilm(raw, s.catalog.isPositive(raw.filmStock));
-  if (jsonEqual(next, s.sidecar.params)) return;
+  // Choosing the film that matches the placeholder params while the frame is
+  // still unfiltered is still an edit: it must leave the original view.
+  const wasUnfiltered = s.sidecar.state === 'unprocessed';
+  if (!wasUnfiltered && jsonEqual(next, s.sidecar.params)) return;
   const key = firstChangedKey(s.sidecar.params, next) || 'params';
   recordStep(
     'params:' + key,
     takeLabel(fallbackLabel(key)),
-    { params: next, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks },
+    { params: next, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks, unfiltered: false },
   );
   set({ sidecar: { ...get().sidecar, params: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
   showCachedPreview(get().selection, get().sidecar);
   scheduleSave();
+  // A film edit leaves the original view and may start rendering.
+  setRenderHold(false);
   void requestPrint();
 }
 
@@ -67,7 +73,14 @@ export function setAdjustments(fn: (a: Adjustments) => Adjustments) {
   recordStep(
     'adjust:' + key,
     takeLabel(fallbackLabel(key)),
-    { params: s.sidecar.params, adjustments: next, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks },
+    {
+      params: s.sidecar.params,
+      adjustments: next,
+      geometry: s.sidecar.geometry,
+      decode: s.sidecar.decode,
+      masks: s.sidecar.masks,
+      unfiltered: s.sidecar.state === 'unprocessed',
+    },
   );
   set({ sidecar: { ...s.sidecar, adjustments: next } });
   scheduleSave();
@@ -83,7 +96,14 @@ export function setGeometry(fn: (g: Geometry) => Geometry, opts: { coalesce?: bo
   recordStep(
     'geometry:' + key,
     takeLabel(fallbackLabel(key)),
-    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: next, decode: s.sidecar.decode, masks: s.sidecar.masks },
+    {
+      params: s.sidecar.params,
+      adjustments: s.sidecar.adjustments,
+      geometry: next,
+      decode: s.sidecar.decode,
+      masks: s.sidecar.masks,
+      unfiltered: s.sidecar.state === 'unprocessed',
+    },
   );
   if (opts.coalesce) setGestureOpen(false);
   set({ sidecar: { ...s.sidecar, geometry: next }, savedGeometry: s.selection ? { ...s.savedGeometry, [s.selection]: next } : s.savedGeometry });
@@ -104,7 +124,14 @@ export function setDecode(fn: (d: DecodeSettings) => DecodeSettings) {
   recordStep(
     'decode',
     takeLabel(tz('White balance', '白平衡')),
-    { params: s.sidecar.params, adjustments: s.sidecar.adjustments, geometry: s.sidecar.geometry, decode: next, masks: s.sidecar.masks },
+    {
+      params: s.sidecar.params,
+      adjustments: s.sidecar.adjustments,
+      geometry: s.sidecar.geometry,
+      decode: next,
+      masks: s.sidecar.masks,
+      unfiltered: s.sidecar.state === 'unprocessed',
+    },
   );
   set({ sidecar: { ...get().sidecar, decode: next, state: get().sidecar.state === 'processed' ? 'stale' : get().sidecar.state } });
   showCachedPreview(get().selection, get().sidecar);
@@ -112,13 +139,59 @@ export function setDecode(fn: (d: DecodeSettings) => DecodeSettings) {
   scheduleRedecode();
 }
 
+/** Put the camera original back on the canvas for an unfiltered history state. */
+function showOriginal(selection: string | null) {
+  const show = (img: RgbaImage) => {
+    const s = get();
+    if (s.selection !== selection || s.sidecar.state !== 'unprocessed') return;
+    frameImages.original = img;
+    frameImages.print = img;
+    frameImages.full = null;
+    set({ imageVersion: s.imageVersion + 1, badge: null });
+  };
+  if (frameImages.original) {
+    show(frameImages.original);
+    return;
+  }
+  frameImages.print = null;
+  frameImages.full = null;
+  set({ imageVersion: get().imageVersion + 1, badge: null });
+  if (!selection) return;
+  // Older sessions may have let the original thumbnail expire; fetch it once.
+  void host()
+    .thumbnail(selection, 2048)
+    .then(show)
+    .catch(() => {});
+}
+
 function restore(e: HistoryStep) {
   const s = get();
+  const unfiltered = e.unfiltered === true;
   const decodeMoved = !jsonEqual(e.decode, s.sidecar.decode);
   const masksMoved = !jsonEqual(e.masks, s.sidecar.masks);
-  set({ sidecar: { ...s.sidecar, params: e.params, adjustments: e.adjustments, geometry: e.geometry, decode: e.decode, masks: e.masks } });
-  showCachedPreview(s.selection, get().sidecar);
+  set({
+    sidecar: {
+      ...s.sidecar,
+      params: e.params,
+      adjustments: e.adjustments,
+      geometry: e.geometry,
+      decode: e.decode,
+      masks: e.masks,
+      state: unfiltered ? 'unprocessed' : 'processed',
+    },
+  });
   scheduleSave();
+  if (unfiltered) {
+    // Nothing may land on top of the original: drop any film pass in flight
+    // and let the canvas show the camera image.
+    setRenderHold(true);
+    abandonRenders();
+    showOriginal(s.selection);
+    if (decodeMoved) scheduleRedecode();
+    return;
+  }
+  setRenderHold(false);
+  showCachedPreview(s.selection, get().sidecar);
   if (decodeMoved) scheduleRedecode();
   else if (masksMoved) scheduleMaskSync();
   else void requestPrint();
@@ -159,6 +232,7 @@ export function clearHistory() {
         geometry: s.sidecar.geometry,
         decode: s.sidecar.decode,
         masks: s.sidecar.masks,
+        unfiltered: s.sidecar.state === 'unprocessed',
       },
     ],
     historyIndex: 0,
@@ -178,7 +252,9 @@ export async function applyLookToPicked(label: string, params: FilmParams, adjus
       const loaded = raw ? decodeSidecar(raw) : newSidecar();
       const normalized = normalizePositiveFilm(params, s.catalog.isPositive(params.filmStock));
       const next = { ...loaded, params: normalized, adjustments, state: loaded.state === 'processed' ? ('stale' as const) : loaded.state };
-      await platform().sidecarSave(path, encodeSidecar(next));
+      const frame = s.frames.find((f) => f.path === path);
+      const stamp = frame ? { size: frame.size, mtime_ns: frame.mtime_ns } : undefined;
+      await platform().sidecarSave(path, encodeSidecar(next), stamp);
       written++;
     } catch {
       /* one unwritable sidecar must not hide the others */
@@ -194,13 +270,21 @@ export function applyLook(label: string, params: FilmParams, adjustments: Adjust
   if (s.batchExporting || !s.selection) return;
   const nextParams = normalizePositiveFilm(params, s.catalog.isPositive(params.filmStock));
   if (jsonEqual(nextParams, s.sidecar.params) && jsonEqual(adjustments, s.sidecar.adjustments)) return;
-  recordStep('look', label, { params: nextParams, adjustments, geometry: s.sidecar.geometry, decode: s.sidecar.decode, masks: s.sidecar.masks });
+  recordStep('look', label, {
+    params: nextParams,
+    adjustments,
+    geometry: s.sidecar.geometry,
+    decode: s.sidecar.decode,
+    masks: s.sidecar.masks,
+    unfiltered: false,
+  });
   set({
     sidecar: { ...s.sidecar, params: nextParams, adjustments, state: s.sidecar.state === 'processed' ? 'stale' : s.sidecar.state },
     status: tz(`Applied ${label}`, `已应用：${label}`),
   });
   showCachedPreview(get().selection, get().sidecar);
   scheduleSave();
+  setRenderHold(false);
   void requestPrint();
 }
 

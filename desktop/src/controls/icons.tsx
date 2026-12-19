@@ -125,6 +125,13 @@ export const Reset = ({ size, ...p }: P) => (
     <path d="M3 8a5 5 0 105-5H5.5M5.5 1l-2 2 2 2" />
   </svg>
 );
+export const Redo = ({ size, ...p }: P) => (
+  <svg {...base(size ?? 14, p)}>
+    <g transform="translate(16 0) scale(-1 1)">
+      <path d="M3 8a5 5 0 105-5H5.5M5.5 1l-2 2 2 2" />
+    </g>
+  </svg>
+);
 export const Ellipsis = ({ size, ...p }: P) => (
   <svg width={size ?? 16} height={5} viewBox="0 0 14 4" fill="currentColor" {...p} style={{ ...scaled(size ?? 16, 5), ...(p.style as CSSProperties | undefined) }}>
     <circle cx="2" cy="2" r="1.4" />

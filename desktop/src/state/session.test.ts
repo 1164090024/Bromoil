@@ -44,7 +44,7 @@ vi.mock('../platform', () => ({
   dirName: (p: string) => p,
 }));
 
-import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, sessionStore, setDecode, setGeometry, setMasks, setParams, toggleAdjustments, undo, wireParams } from './session';
+import { applyLook, beginGesture, endGesture, flagSelection, jumpTo, rateSelection, recomputeFilmFormat, resetPreviewFlow, sessionStore, setDecode, setGeometry, setMasks, setParams, toggleAdjustments, undo, wireParams } from './session';
 import { EMPTY_CATALOG, StockCatalog } from '@shared/stocks';
 import { previewCache } from './previewCache';
 import { EMPTY_RENDER_PERF } from './session/perf';
@@ -52,6 +52,8 @@ import { newMask } from '@shared/masks';
 import type { HelloResult } from '@shared/protocol';
 import { settingsStore } from './settings';
 import { newSidecar } from '@shared/sidecar';
+import { runtime } from './session/runtime';
+import { frameImages } from './frames';
 
 // Undo steps coalesce within 500 ms; each case starts well past the last one.
 let clock = 0;
@@ -60,6 +62,23 @@ beforeEach(() => {
   vi.spyOn(performance, 'now').mockReturnValue(clock);
   calls.length = 0;
   previewCache.clear();
+  if (runtime.fullTimer) clearTimeout(runtime.fullTimer);
+  if (runtime.refineTimer) clearTimeout(runtime.refineTimer);
+  if (runtime.decodeTimer) clearTimeout(runtime.decodeTimer);
+  runtime.fullTimer = null;
+  runtime.refineTimer = null;
+  runtime.decodeTimer = null;
+  runtime.inFlight = null;
+  runtime.wantedGen = 0;
+  runtime.sentParams = null;
+  runtime.sentPreviewEdge = null;
+  runtime.lastRequestAt = 0;
+  runtime.editTimes = [];
+  runtime.holdRenders = false;
+  resetPreviewFlow();
+  frameImages.original = null;
+  frameImages.print = null;
+  frameImages.full = null;
   const opened = newSidecar();
   sessionStore.setState({
     selection: '/x/a.cr2',
@@ -165,6 +184,42 @@ describe('the history', () => {
     const s = sessionStore.getState();
     expect(s.history).toHaveLength(3);
     expect(s.historyIndex).toBe(2);
+  });
+
+  it('undo back to the unfiltered open shows the original instead of rendering the default film', async () => {
+    const opened = newSidecar();
+    const original = { width: 2048, height: 1365, data: new Uint8Array(4), colorSpace: 'sRGB' };
+    frameImages.original = original;
+    sessionStore.setState({
+      sidecar: opened,
+      history: [
+        {
+          label: 'Open',
+          params: opened.params,
+          adjustments: opened.adjustments,
+          geometry: opened.geometry,
+          decode: opened.decode,
+          masks: opened.masks,
+          unfiltered: true,
+        },
+      ],
+      historyIndex: 0,
+    });
+    // The placeholder first film is also the default stock: picking it must
+    // still leave the original view and render the film.
+    setParams((p) => ({ ...p, filmStock: opened.params.filmStock }));
+    expect(sessionStore.getState().history).toHaveLength(2);
+    expect(sessionStore.getState().history[1]!.unfiltered).toBe(false);
+    await vi.waitFor(() => expect(sessionStore.getState().sidecar.state).toBe('processed'));
+    undo();
+    const s = sessionStore.getState();
+    expect(s.historyIndex).toBe(0);
+    expect(s.sidecar.state).toBe('unprocessed');
+    expect(runtime.holdRenders).toBe(true);
+    expect(frameImages.print).toBe(original);
+    jumpTo(1);
+    expect(sessionStore.getState().sidecar.state).toBe('processed');
+    expect(runtime.holdRenders).toBe(false);
   });
 });
 

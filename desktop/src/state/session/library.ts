@@ -22,7 +22,7 @@ import { recomputeFilmFormat } from './filmFormat';
 import { sendMasksForSession } from './masks';
 import { flushSave, scheduleSave } from './persistence';
 import { runtime } from './runtime';
-import { cancelActiveRender, previewEdge, requestPrint, wireParams } from './scheduler';
+import { cancelActiveRender, previewEdge, requestPrint, setRenderHold, wireParams } from './scheduler';
 import { beginRenderProgress, endRenderProgress } from './progress';
 import { get, set } from './store';
 
@@ -82,8 +82,10 @@ async function setLibrary(folder: string, files: FileEntry[]) {
   await flushSave();
   await closeEngineSession();
   thumbs.reset();
+  thumbs.setStamps(files);
   previewCache.clear();
   frameImages.print = null;
+  frameImages.full = null;
   frameImages.original = null;
   set({ folder, frames: files, selection: null, picked: [], savedGeometry: {}, marks: {}, thumbVersion: get().thumbVersion + 1, imageVersion: get().imageVersion + 1, badge: null });
   void platform().setTitle(`Bromoil — ${baseName(folder)}`);
@@ -104,17 +106,18 @@ async function setLibrary(folder: string, files: FileEntry[]) {
       set({ marks: { ...get().marks, ...fromCatalog } });
     })
     .catch(() => {});
-  // The thumbnails' crop masks come from each frame's saved geometry.
-  void Promise.all(
-    files.map(async (f) => {
-      const raw = await platform().sidecarLoad(f.path).catch(() => null);
-      return raw ? ([f.path, decodeSidecar(raw).geometry] as const) : null;
-    }),
-  ).then((rows) => {
-    const g: Record<string, Geometry> = {};
-    for (const r of rows) if (r) g[r[0]] = r[1];
-    set({ savedGeometry: { ...g, ...get().savedGeometry } });
-  });
+  // The thumbnails' crop masks come from each frame's saved geometry. One
+  // local-only Rust call reads the sidecars in a batch; no remote filename
+  // recovery and no per-frame IPC round trip.
+  void platform()
+    .sidecarLoadMany(files.map((f) => f.path))
+    .then((found) => {
+      if (!found) return;
+      const g: Record<string, Geometry> = {};
+      for (const [path, raw] of Object.entries(found)) g[path] = decodeSidecar(raw).geometry;
+      set({ savedGeometry: { ...g, ...get().savedGeometry } });
+    })
+    .catch(() => {});
 }
 
 async function closeEngineSession() {
@@ -188,7 +191,15 @@ export async function select(path: string): Promise<void> {
   const sidecar = params === loaded.params ? loaded : { ...loaded, params };
   const unfiltered = sidecar.state === 'unprocessed';
   frameImages.print = null;
+  frameImages.full = null;
   frameImages.original = null;
+  const openShot = {
+    params: sidecar.params,
+    adjustments: sidecar.adjustments,
+    geometry: sidecar.geometry,
+    decode: sidecar.decode,
+    masks: sidecar.masks,
+  };
   set({
     selection: path,
     picked: get().picked.includes(path) ? get().picked : [path],
@@ -202,17 +213,15 @@ export async function select(path: string): Promise<void> {
     selectedMask: null,
     badge: null,
     cursorPixel: null,
-    history: [
-      {
-        label: tz('Open', '打开'),
-        params: sidecar.params,
-        adjustments: sidecar.adjustments,
-        geometry: sidecar.geometry,
-        decode: sidecar.decode,
-        masks: sidecar.masks,
-      },
-    ],
-    historyIndex: 0,
+    // A saved, developed frame still offers the camera original as the first
+    // history step, so undo can always take the film look back off.
+    history: unfiltered
+      ? [{ label: tz('Open', '打开'), ...openShot, unfiltered: true }]
+      : [
+          { label: tz('Original', '原图'), ...openShot, unfiltered: true },
+          { label: tz('Open', '打开'), ...openShot, unfiltered: false },
+        ],
+    historyIndex: unfiltered ? 0 : 1,
     imageVersion: get().imageVersion + 1,
     view: { fit: true, zoom: 1, cx: 0.5, cy: 0.5 },
     showingOriginal: false,
@@ -226,16 +235,23 @@ export async function select(path: string): Promise<void> {
     }
   }
   if (params !== loaded.params) scheduleSave();
+  // An unfiltered open stays on the camera original; only a film edit may
+  // release the render hold (and undo back to the original re-applies it).
+  setRenderHold(unfiltered);
   beginRenderProgress('live', 'opening');
   const original = loadOriginal(path, gen, unfiltered);
   await closeEngineSession();
-  if (unfiltered) await original;
-  await develop(path, gen);
+  // A newer click while the old engine session closed supersedes this open.
+  if (gen !== runtime.openGen) return;
+  // The host open and original preview load together: on the host they
+  // single-flight the same source read, and neither waits on the other's
+  // decode/thumbnail work.
+  await Promise.all([original, develop(path, gen)]);
 }
 
 async function loadOriginal(path: string, gen: number, asPrint = false) {
   try {
-    const img = await host().thumbnail(path, 2048);
+    const img = await host().thumbnail(path, 2048, { cacheSource: true });
     if (gen !== runtime.openGen) return;
     frameImages.original = img;
     const s = get();
