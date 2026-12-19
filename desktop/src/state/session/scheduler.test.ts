@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   log: vi.fn(),
   setParams: vi.fn(async (_sid: string, _delta: Record<string, unknown>) => ({})),
   render: vi.fn(),
+  renderTiles: vi.fn(),
   cancel: vi.fn(async () => true),
   close: vi.fn(async () => undefined),
 }));
@@ -38,12 +39,14 @@ import { runtime, VIEWPORT_SETTLE_MS } from './runtime';
 import {
   adaptivePreviewEdge,
   cancelActiveRender,
+  FULL_UI_QUIET_MS,
   livePreviewEdge,
   noteViewportChanged,
   previewFlowSnapshot,
   requestPrint,
   resetPreviewFlow,
 } from './scheduler';
+import { noteActivity, resetActivity } from './activity';
 import { beginGesture, endGesture } from './history';
 import { get, set } from './store';
 
@@ -75,12 +78,20 @@ function reset() {
   runtime.sentPreviewEdge = null;
   runtime.lastRequestAt = 0;
   runtime.editTimes = [];
+  runtime.holdRenders = false;
+  resetActivity();
   frameImages.print = null;
+  frameImages.full = null;
   previewCache.clear();
   mocks.log.mockReset();
   mocks.setParams.mockReset();
   mocks.setParams.mockResolvedValue({});
   mocks.render.mockReset();
+  mocks.renderTiles.mockReset();
+  mocks.renderTiles.mockImplementation(async (sid: string, opts: { progressId?: string } = {}) => {
+    const r = await mocks.render(sid, 'full', opts);
+    return { ...r, data: null, tileToken: 't1', tileSize: 1024 };
+  });
   mocks.cancel.mockReset();
   mocks.cancel.mockResolvedValue(true);
   mocks.close.mockReset();
@@ -133,7 +144,7 @@ describe('the render scheduler', () => {
       return reply('live');
     });
 
-    await requestPrint();
+    await requestPrint({ settle: true });
     expect(get().imageVersion).toBe(1);
     // The full pass starts 400 ms after the last edit settled.
     await vi.advanceTimersByTimeAsync(400);
@@ -244,7 +255,7 @@ describe('the render scheduler', () => {
     expect(get().renderPerf.liveRenders).toBe(1);
   });
 
-  it('rapid drag edits leave the live pass to catch up instead of cancelling it', async () => {
+  it('rapid drag edits leave the live pass to catch up and paint only the newest frame', async () => {
     let resolveFirst!: (r: unknown) => void;
     mocks.render.mockImplementationOnce(
       () =>
@@ -265,18 +276,19 @@ describe('the render scheduler', () => {
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(mocks.render.mock.calls.filter((c) => c[1] === 'live')).toHaveLength(2);
     expect(frameImages.print?.width).toBe(7);
-    expect(get().imageVersion).toBe(2);
+    // The superseded first pass is cached but never painted — no stale flash.
+    expect(get().imageVersion).toBe(1);
   });
 
   it('backs the full pass off while a burst of edits is still settling', async () => {
     mocks.render.mockImplementation(async (_sid: string, tier: string) => reply(tier as 'live' | 'full'));
-    await requestPrint();
+    await requestPrint({ settle: true });
     await vi.advanceTimersByTimeAsync(50);
     set({ sidecar: { ...get().sidecar, params: { ...get().sidecar.params, filmStock: 'kodak_gold_200' } } });
-    await requestPrint();
+    await requestPrint({ settle: true });
     await vi.advanceTimersByTimeAsync(50);
     set({ sidecar: { ...get().sidecar, params: { ...get().sidecar.params, filmStock: 'kodak_portra_160' } } });
-    await requestPrint();
+    await requestPrint({ settle: true });
     expect(mocks.render.mock.calls.filter((c) => c[1] === 'full')).toHaveLength(0);
     await vi.advanceTimersByTimeAsync(400);
     expect(mocks.render.mock.calls.filter((c) => c[1] === 'full')).toHaveLength(0);
@@ -300,6 +312,26 @@ describe('the render scheduler', () => {
     for (let i = 0; i < 12; i++) await Promise.resolve();
     expect(mocks.setParams).toHaveBeenCalledWith('s1', expect.objectContaining({ preview_long_edge: 1080 }));
     expect(mocks.render.mock.calls.filter((c) => c[1] === 'live')).toHaveLength(2);
+  });
+
+  it('keeps the native render beside the preview until the canvas needs 1:1 detail', async () => {
+    mocks.render.mockImplementation(async (_sid: string, tier: string) => reply(tier as 'live' | 'full'));
+    await requestPrint({ settle: true });
+    expect(frameImages.print?.width).toBe(4);
+    await vi.advanceTimersByTimeAsync(400);
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+
+    // The full render marks the frame complete, but does not replace the
+    // viewport-sized preview on the canvas or force a texture upload at fit.
+    expect(get().badge).toBe('full');
+    expect(frameImages.print?.width).toBe(4);
+    expect(frameImages.full?.width).toBe(60);
+
+    // A new edit invalidates the native image with the preview it replaces.
+    set({ sidecar: { ...get().sidecar, params: { ...get().sidecar.params, exposureCompensationEV: 1 } } });
+    await requestPrint();
+    expect(frameImages.full).toBeNull();
+    expect(frameImages.print?.width).toBe(4);
   });
 
   it('records a render sample with the host timings breakdown', async () => {
@@ -370,6 +402,48 @@ describe('the render scheduler', () => {
     for (let i = 0; i < 6; i++) await Promise.resolve();
     expect(get().imageVersion).toBe(1);
     expect(frameImages.print?.width).toBe(5);
+  });
+
+  it('a full refine yields to UI activity and resumes after the quiet period', async () => {
+    let rejectFull!: (e: unknown) => void;
+    mocks.render.mockImplementation((_sid: string, tier: string) => {
+      if (tier === 'full') return new Promise((_resolve, reject) => (rejectFull = reject));
+      return Promise.resolve(reply('live'));
+    });
+    await requestPrint({ settle: true });
+    await vi.advanceTimersByTimeAsync(400);
+    expect(mocks.render.mock.calls.filter((c) => c[1] === 'full')).toHaveLength(1);
+
+    // Any user input cancels the running full pass instead of blocking the UI.
+    noteActivity();
+    expect(mocks.cancel).toHaveBeenCalledTimes(1);
+    const { HostCallError } = await import('../../host/client');
+    rejectFull(new HostCallError('render', 'cancelled', 'cancelled'));
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(get().renderProgress).toBeNull();
+
+    // It waits out the full quiet period before trying again.
+    await vi.advanceTimersByTimeAsync(FULL_UI_QUIET_MS - 150);
+    expect(mocks.render.mock.calls.filter((c) => c[1] === 'full')).toHaveLength(1);
+    mocks.render.mockImplementation(async (_sid: string, tier: string) => reply(tier as 'live' | 'full'));
+    await vi.advanceTimersByTimeAsync(200);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(mocks.render.mock.calls.filter((c) => c[1] === 'full')).toHaveLength(2);
+  });
+
+  it('draws an interactive edit at the capped edge and settles to the base edge after quiet', async () => {
+    mocks.render.mockImplementation(async (_sid: string, tier: string) => reply(tier as 'live' | 'full'));
+    set({ canvasPx: { width: 2000, height: 1500 }, sourceSize: { width: 6000, height: 4000 }, nativeSize: { width: 6000, height: 4000 } });
+    await requestPrint();
+    const edges = () => mocks.setParams.mock.calls.map((c) => (c[1] as { preview_long_edge?: number }).preview_long_edge).filter((v) => typeof v === 'number');
+    expect(edges()[0]).toBe(1440);
+    expect(mocks.render.mock.calls.filter((c) => c[1] === 'live')).toHaveLength(1);
+
+    // After the gesture/drag quiet window the settle pass restores the full viewport edge.
+    await vi.advanceTimersByTimeAsync(90);
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+    expect(mocks.render.mock.calls.filter((c) => c[1] === 'live')).toHaveLength(2);
+    expect(edges()).toContain(2560);
   });
 
   it('lowers the live edge on a slow drag and refines at full edge when the gesture ends', async () => {

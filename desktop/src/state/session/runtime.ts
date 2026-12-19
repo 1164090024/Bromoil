@@ -32,6 +32,11 @@ export const runtime = {
   editTimes: [] as number[],
   /** Guards an open that was superseded by a newer one. */
   openGen: 0,
+  /**
+   * The canvas is showing the unfiltered camera original (a fresh open or an
+   * undo to the original step); no film pass may run until an edit clears it.
+   */
+  holdRenders: false,
 };
 
 /** The full-resolution render waits this long after a single settled edit. */

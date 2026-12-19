@@ -71,6 +71,7 @@ export interface DiagInput {
   settings?: { previewLongEdge?: number; renderDevice?: number | null; interfaceScale?: string; language?: string };
   compat?: DiagCompat | null;
   frame?: DiagFrame | null;
+  trace?: string;
   notes?: string[];
 }
 
@@ -217,6 +218,8 @@ export function buildDiag(input: DiagInput): string {
     if (p.last) bits.push(`last=${p.last.kind ?? '?'} ${p.last.width ?? 0}x${p.last.height ?? 0} ${Math.round(p.last.totalMs ?? 0)}ms`);
     push('perf', bits.join(' '), 320);
   }
+
+  if (input.trace) push('trace', input.trace, 1000);
 
   if (input.compat) {
     const c = input.compat;

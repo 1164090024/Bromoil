@@ -9,9 +9,10 @@
 // real end-to-end cost of a drag frame. It is deliberately pure (no threads,
 // no host, no views) so the thresholds can be tested like arithmetic.
 //
-//   - levels are fractions of the viewport edge; 1.00 is native
-//   - the average clamps one sample so a GC pause cannot knock it down
-//   - a level only moves after two consecutive frames agree
+//   - levels are fractions of the viewport edge; 1.00 is capped by the
+//     interactive edge (the scheduler keeps live edits below the settled edge)
+//   - a slow frame immediately chooses the level whose pixel count fits the
+//     frame budget; recovery waits for consecutive fast frames
 //   - the edge is quantised, because changing preview_long_edge rebuilds the
 //     engine's live tier and cached negative; a 3 px cursor wobble must not.
 
@@ -21,6 +22,8 @@ export const PREVIEW_LEVELS = [0.55, 0.7, 0.82, 0.92, 1.0] as const;
 export const PREVIEW_FAST_MS = 18;
 /** Above this the frame is more than two refreshes behind the pointer; step down. */
 export const PREVIEW_SLOW_MS = 34;
+/** The interactive frame budget: a slow frame aims its next scale at this cost. */
+export const PREVIEW_TARGET_MS = 33;
 /** One sample may not move the average by more than this. */
 export const PREVIEW_SAMPLE_CLAMP_MS = 220;
 /** Floor in viewport pixels: below 720 a 3:4 frame reads soft. */
@@ -68,7 +71,14 @@ export class PreviewFlow {
   }
 
   /**
-   * One rendered drag frame's real end-to-end cost.
+   * One rendered live frame's real end-to-end cost.
+   *
+   * A frame over `PREVIEW_SLOW_MS` reacts on that frame: render cost is roughly
+   * proportional to pixel count (scale²), so the level is chosen so the next
+   * frame targets `PREVIEW_TARGET_MS` instead of spending three seconds inching
+   * down one step while the user watches a one-second preview. Recovery still
+   * needs consecutive fast frames so a single quiet render does not jump the
+   * scale back up.
    * @returns true when the level changed (worth logging / refreshing diagnostics).
    */
   onFrame(ms: number): boolean {
@@ -76,35 +86,48 @@ export class PreviewFlow {
     const sample = Math.min(ms, PREVIEW_SAMPLE_CLAMP_MS);
     this.emaMs = this.emaMs === 0 ? sample : this.emaMs * 0.65 + sample * 0.35;
 
-    let want: number;
-    if (this.emaMs <= PREVIEW_FAST_MS) want = this.levelIndex + 1;
-    else if (this.emaMs > PREVIEW_SLOW_MS) want = this.levelIndex - 1;
-    else {
+    if (sample > PREVIEW_SLOW_MS) {
+      const targetScale = this.scale() * Math.sqrt(PREVIEW_TARGET_MS / sample);
+      let target = 0;
+      for (let i = PREVIEW_LEVELS.length - 1; i >= 0; i--) {
+        if (PREVIEW_LEVELS[i]! <= targetScale + 1e-9) {
+          target = i;
+          break;
+        }
+      }
+      // A slow frame never leaves the scale where it was.
+      if (target >= this.levelIndex) target = Math.max(0, this.levelIndex - 1);
       this.agree = 0;
       this.lastWant = -1;
-      return false;
+      if (target === this.levelIndex) return false;
+      this.levelIndex = target;
+      this.clean = false;
+      return true;
     }
 
-    const clamped = Math.max(0, Math.min(PREVIEW_LEVELS.length - 1, want));
-    if (clamped === this.levelIndex) {
+    if (this.emaMs <= PREVIEW_FAST_MS) {
+      const want = Math.min(PREVIEW_LEVELS.length - 1, this.levelIndex + 1);
+      if (want === this.levelIndex) {
+        this.agree = 0;
+        this.lastWant = -1;
+        return false;
+      }
+      if (want === this.lastWant) ++this.agree;
+      else {
+        this.lastWant = want;
+        this.agree = 0;
+      }
+      if (this.agree < 2) return false;
+      this.levelIndex = want;
       this.agree = 0;
       this.lastWant = -1;
-      return false;
+      this.clean = false;
+      return true;
     }
 
-    if (want === this.lastWant) ++this.agree;
-    else {
-      this.lastWant = want;
-      this.agree = 0;
-    }
-    if (this.agree < 2) return false;
-
-    this.levelIndex = clamped;
     this.agree = 0;
     this.lastWant = -1;
-    // A resized frame is new pixels; the previous clean mark no longer applies.
-    this.clean = false;
-    return true;
+    return false;
   }
 
   /** The frame on screen was drawn at 100 % of the viewport. */

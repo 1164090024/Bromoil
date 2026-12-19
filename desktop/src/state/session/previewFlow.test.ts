@@ -10,21 +10,29 @@ import {
 } from './previewFlow';
 
 describe('the preview rate controller', () => {
-  it('starts at 100 % and stays there on one slow frame', () => {
+  it('reacts on the first slow frame with a level sized to the frame budget', () => {
     const f = new PreviewFlow();
     expect(f.scale()).toBe(1);
-    f.onFrame(PREVIEW_SLOW_MS + 20);
-    expect(f.scale()).toBe(1);
-    expect(f.interactiveEdge(1440)).toBe(1440);
+    // 60 ms at 100 % aims at the 33 ms budget: sqrt(33/60) ≈ 0.74 -> 70 % level.
+    f.onFrame(60);
+    expect(f.scale()).toBe(PREVIEW_LEVELS[1]);
+    expect(f.interactiveEdge(1440)).toBeLessThan(1440);
   });
 
-  it('steps down only after consecutive slow frames agree', () => {
+  it('collapses straight to the floor on a one-second render', () => {
+    const f = new PreviewFlow();
+    expect(f.onFrame(1000)).toBe(true);
+    expect(f.scale()).toBe(PREVIEW_LEVELS[0]);
+    expect(f.interactiveEdge(1440)).toBeGreaterThanOrEqual(PREVIEW_MIN_EDGE);
+    expect(f.interactiveEdge(1440)).toBeLessThan(1440);
+  });
+
+  it('steps down further while frames stay slow', () => {
     const f = new PreviewFlow();
     f.onFrame(60);
+    expect(f.scale()).toBe(PREVIEW_LEVELS[1]);
     f.onFrame(60);
-    expect(f.scale()).toBe(1);
-    f.onFrame(60);
-    expect(f.scale()).toBe(PREVIEW_LEVELS[3]);
+    expect(f.scale()).toBe(PREVIEW_LEVELS[0]);
   });
 
   it('steps back up when the average is comfortably fast', () => {
@@ -48,13 +56,11 @@ describe('the preview rate controller', () => {
     expect(f.scale()).toBe(1);
   });
 
-  it('clamps one catastrophic sample so a pause does not collapse the level', () => {
+  it('clamps one catastrophic sample but still reaches the floor', () => {
     const f = new PreviewFlow();
     f.onFrame(1000);
-    f.onFrame(1000);
-    f.onFrame(1000);
     expect(f.ema()).toBeLessThanOrEqual(220);
-    expect(f.scale()).toBe(PREVIEW_LEVELS[3]);
+    expect(f.scale()).toBe(PREVIEW_LEVELS[0]);
   });
 
   it('has a floor at 55 % and a minimum viewport edge', () => {

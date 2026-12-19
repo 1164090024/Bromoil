@@ -9,6 +9,8 @@ import { TooltipProvider } from './design/primitives';
 import { setLanguage } from './i18n';
 import { settingsStore } from './state/settings';
 import { boot } from './state/session';
+import { installActivityTracking } from './state/session/activity';
+import { installPerfMonitor, snapshotPerfTrace, resetPerfTrace, formatPerfSummary } from './shared/perfTrace';
 import { App } from './app/App';
 import { installKeys } from './app/keys';
 import { useSettings } from './state/settings';
@@ -34,6 +36,8 @@ settingsStore.subscribe((s) => {
 });
 
 installKeys();
+installActivityTracking();
+installPerfMonitor();
 
 // The webview's own context menu (Reload / Inspect) is not the app's.
 if (import.meta.env.PROD) window.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -59,4 +63,5 @@ void boot();
 // For the layout harness and for debugging from the webview inspector.
 import { sessionStore } from './state/session';
 import { frameImages } from './state/frames';
-(window as unknown as Record<string, unknown>).__spk = { sessionStore, settingsStore, frameImages };
+const perf = { snapshot: snapshotPerfTrace, reset: resetPerfTrace, summary: formatPerfSummary };
+(window as unknown as Record<string, unknown>).__spk = { sessionStore, settingsStore, frameImages, perf };

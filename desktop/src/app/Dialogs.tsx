@@ -14,6 +14,7 @@ import { useUiScale } from '../state/uiScale';
 import { featureGate } from '@shared/params';
 import { currentCompat } from '@shared/compat';
 import { buildDiag, safe } from '@shared/diag';
+import { formatPerfSummary, formatPerfTrail, snapshotPerfTrace } from '@shared/perfTrace';
 
 export function SettingsDialog() {
   const open = useSession((s) => s.settingsOpen);
@@ -250,6 +251,7 @@ export function SettingsDialog() {
                   onClick={() => {
                     const s = sessionStore.getState();
                     const flow = previewFlowSnapshot();
+                    const traceSnap = snapshotPerfTrace();
                     const report = buildDiag({
                       appVersion: paths?.version,
                       os: paths?.os,
@@ -277,6 +279,7 @@ export function SettingsDialog() {
                         const c = currentCompat();
                         return { rev: c.rev, plan: c.plan, fired: c.fired };
                       })(),
+                      trace: `${formatPerfSummary(traceSnap)}${traceSnap.events.length ? `; trail[${formatPerfTrail(12, traceSnap)}]` : ''}`,
                       notes: s.lastError ? [s.lastError] : [],
                     });
                     if (!safe(report)) return;
