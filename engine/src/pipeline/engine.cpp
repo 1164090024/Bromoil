@@ -2157,8 +2157,20 @@ spk_status spk_set_params(spk_session* session, const char* params_delta_json, c
         }
         fresh.settings = settings;
         Json carry = Json::object();
-        for (const auto& kv : current.fields())
-            if (kv.first != "film_stock" && kv.first != "print_stock") carry.set(kv.first, kv.second);
+        for (const auto& kv : current.fields()) {
+            if (kv.first == "film_stock" || kv.first == "print_stock") continue;
+            // The neutral filter pack is computed by `digest` from the film,
+            // paper and illuminant. Carrying the previous stock's pack onto a
+            // stock the database has no row for leaves the old film's colour
+            // cast in place (switching colour -> B&W, negative -> slide, or to
+            // a paper outside the table). Only an explicit override in this
+            // delta survives the stock change; `digest` below fills the rest.
+            if (kv.first == "c_filter_neutral" || kv.first == "m_filter_neutral" ||
+                kv.first == "y_filter_neutral") {
+                if (!delta.has(kv.first)) continue;
+            }
+            carry.set(kv.first, kv.second);
+        }
         apply_delta(fresh, carry);
         // After `carry`, for the reason given at the call site in `open_frame`:
         // `init_params` has just reset the tree to the new stock's defaults,
