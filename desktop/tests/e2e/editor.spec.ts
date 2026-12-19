@@ -59,6 +59,47 @@ test('the window: two rails, the bar, the canvas, the filmstrip', async ({ page 
   await expect(page.getByTestId('navigator').locator('canvas')).toBeVisible();
 });
 
+test('the GL surface renders in a worker and falls back to the main thread on request', async ({ page }) => {
+  const spans = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __spk: { perf: { snapshot(): { spans: Record<string, unknown> } } } };
+      return Object.keys(w.__spk.perf.snapshot().spans);
+    });
+  await openRoll(page);
+  await expect(page.getByTestId('histogram')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(spans).toContain('surface.output');
+  await page.evaluate(() => window.localStorage.setItem('bromoil.renderWorker', 'off'));
+  await openRoll(page);
+  await expect(page.getByTestId('histogram')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(spans).toContain('gl.output');
+  expect(await spans()).not.toContain('surface.output');
+});
+
+test('a rail drag paints the grid directly and the canvas settles to its new box', async ({ page }) => {
+  await openRoll(page);
+  const handle = page.getByRole('separator', { name: 'Resize the film rail' });
+  const box = (await handle.boundingBox())!;
+  const editor = page.getByTestId('editor');
+  const canvas = page.locator('canvas.canvas-gl');
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  const startWidth = await editor.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--left-col')));
+  const startCanvasWidth = await canvas.evaluate((el) => (el as HTMLCanvasElement).width);
+
+  const startStored = await page.evaluate(() => (window as unknown as { __spk: { settingsStore: { getState(): { leftWidth: number } } } }).__spk.settingsStore.getState().leftWidth);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 48, y, { steps: 6 });
+  // The live preview reaches the CSS variable before the settings store changes.
+  await expect.poll(() => editor.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue('--left-col')))).toBeGreaterThan(startWidth + 40);
+  expect(await page.evaluate(() => (window as unknown as { __spk: { settingsStore: { getState(): { leftWidth: number } } } }).__spk.settingsStore.getState().leftWidth)).toBe(startStored);
+  await page.mouse.up();
+
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __spk: { settingsStore: { getState(): { leftWidth: number } } } }).__spk.settingsStore.getState().leftWidth)).toBeGreaterThan(startStored + 40);
+  // Only after the drag goes quiet does the canvas backing store change size.
+  await expect.poll(() => canvas.evaluate((el) => (el as HTMLCanvasElement).width)).toBeLessThan(startCanvasWidth - 20);
+});
+
 test('the integrated title bar: Bromoil menu, drag region and no native chrome controls in the harness', async ({ page }) => {
   await openRoll(page);
   const menuButton = page.getByTestId('app-menu');
@@ -138,6 +179,26 @@ test('a film edit reaches the sidecar and the engine', async ({ page }) => {
   await expect(page.getByTestId('tier-badge')).toHaveText('full', { timeout: 20_000 });
   await page.keyboard.press('Control+z');
   expect(await state(page, 's.sidecar.params.filmStock')).toBe('kodak_portra_400');
+});
+
+test('native detail arrives as visible tiles, not one full-frame payload', async ({ page }) => {
+  await openRoll(page);
+  await page.locator('[data-stock="kodak_gold_200"]').click();
+  await expect(page.getByTestId('tier-badge')).toHaveText('full', { timeout: 20_000 });
+  // The host retains the native render; the JS frame holds only its descriptor.
+  const full = await page.evaluate(() => (window as unknown as { __spk: { frameImages: { full: Record<string, unknown> | null } } }).__spk.frameImages.full);
+  expect(full).toMatchObject({ width: 1800, height: 1200, tileSize: 1024 });
+  expect(full).not.toHaveProperty('data');
+  expect(await page.evaluate(() => (window as unknown as { __spkHostStats: { tiledFullPayload: number } }).__spkHostStats.tiledFullPayload)).toBe(0);
+
+  // 100 % needs more pixels than the viewport preview holds; the canvas asks
+  // the host only for the source cells under the viewport.
+  await page.keyboard.press('.');
+  await expect.poll(() => page.evaluate(() => (window as unknown as { __spkHostStats: { tileCalls: number } }).__spkHostStats.tileCalls), { timeout: 20_000 }).toBeGreaterThan(0);
+  const stats = await page.evaluate(() => (window as unknown as { __spkHostStats: { tiledFullPayload: number; tileCalls: number; maxTileOut: number } }).__spkHostStats);
+  expect(stats.tiledFullPayload).toBe(0);
+  expect(stats.maxTileOut).toBeLessThanOrEqual(1024 * 1024 * 4);
+  await expect(page.locator('.canvas-message')).toHaveCount(0);
 });
 
 test('trap 32: an arrow typed in a field does not change the frame', async ({ page }) => {
@@ -301,4 +362,73 @@ test('straighten by line levels the crop from a drawn line', async ({ page }) =>
   await expect.poll(() => state(page, 's.sidecar.geometry.angle')).not.toBe(0);
   expect(await state(page, 's.straightenLine')).toBe(false);
   expect(await state(page, 's.history[s.historyIndex].label')).toBe('Straighten');
+});
+
+test('undo returns to the unfiltered original, also after reopening a saved film', async ({ page }) => {
+  await openRoll(page);
+  // The default film stock is also the placeholder first row: choosing it
+  // must still apply a film and leave the original view.
+  await page.locator('[data-testid="film-list"] [data-stock="kodak_portra_400"]').click();
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('processed');
+  expect(await state(page, 's.history.map(h => [h.unfiltered === true, h.label])')).toEqual([
+    [true, 'Open'],
+    [false, 'Kodak Portra 400'],
+  ]);
+
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('unprocessed');
+  expect(await state(page, 's.historyIndex')).toBe(0);
+  await expect(page.getByTestId('unfiltered-hint')).toBeVisible();
+
+  await page.keyboard.press('Control+y');
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('processed');
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.startsWith('sidecar:') && (localStorage.getItem(k) ?? '').includes('"processed"')))).toBe(true);
+
+  // Reopening the saved film still offers the camera original as the prior step.
+  await openRoll(page);
+  expect(await state(page, 's.history.map(h => [h.unfiltered === true, h.label])')).toEqual([
+    [true, 'Original'],
+    [false, 'Open'],
+  ]);
+  expect(await state(page, 's.historyIndex')).toBe(1);
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('unprocessed');
+  expect(await state(page, 's.historyIndex')).toBe(0);
+  await expect(page.getByTestId('unfiltered-hint')).toBeVisible();
+});
+
+test('the history panel undo and redo buttons step the picture', async ({ page }) => {
+  await openRoll(page);
+  await page.getByRole('tab', { name: 'History' }).click();
+  // With only the Open step there is nothing to undo yet.
+  await expect(page.getByTestId('history-undo')).toBeDisabled();
+  await expect(page.getByTestId('history-redo')).toBeDisabled();
+
+  await page.getByRole('tab', { name: 'Film' }).click();
+  await page.locator('[data-testid="film-list"] [data-stock="kodak_portra_400"]').click();
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('processed');
+  await page.getByRole('tab', { name: 'History' }).click();
+
+  const undo = page.getByTestId('history-undo');
+  const redo = page.getByTestId('history-redo');
+  await expect(undo).toBeEnabled();
+  await expect(redo).toBeDisabled();
+  await undo.click();
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('unprocessed');
+  expect(await state(page, 's.historyIndex')).toBe(0);
+  expect(await state(page, 's.showingOriginal')).toBe(false);
+  await expect(undo).toBeDisabled();
+  await expect(redo).toBeEnabled();
+
+  await redo.click();
+  await expect.poll(() => state(page, 's.sidecar.state')).toBe('processed');
+  expect(await state(page, 's.historyIndex')).toBe(1);
+  await expect(undo).toBeEnabled();
+
+  // Clearing the ledger lives in the actions menu and leaves the picture as-is.
+  await page.getByTestId('history-actions').click();
+  await page.getByRole('menuitem', { name: 'Clear the history' }).click();
+  await expect.poll(() => state(page, 's.history.length')).toBe(1);
+  expect(await state(page, 's.history[0].label')).toBe('Current');
+  await expect(undo).toBeDisabled();
 });

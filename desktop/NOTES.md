@@ -3,6 +3,22 @@
 Running log for whoever picks this up next (a restarted worker or a human).
 Newest state first in each list. Read with `git log --oneline -20 -- desktop`.
 
+## Status (2026-12-19, History panel undo/redo buttons)
+
+- The circular arrow in the History panel header was the Clear-the-history control, so clicking it never reverted the picture. The header now has real Undo/Redo icon buttons wired to `undo`/`redo` (disabled at ledger ends, tooltip names the step) and Clear the history moved into an ellipsis actions menu. New e2e covers button undo to original, redo, and menu clear.
+
+## Status (2026-12-19, SMB/remote share optimisation)
+
+- **File commands off the UI path:** Tauri `list_images`, `expand_paths`, sidecar and thumbnail-cache/store commands are async `spawn_blocking` work. Folder listing takes one metadata pass per entry and emits an exact `mtime_ns` stamp; thumbnail cache and sidecar saves accept stamps so they avoid remote stats. Sidecar load uses the local keyed file only and skips legacy neighbour/rename recovery on UNC/mapped drives; folder geometry uses one batch command.
+- **Selection and thumbnail scheduling:** `select` starts the original preview (`thumbnail` with `cache_source: true`) alongside `open` with a supersede guard; the host prioritises interactive requests and places filmstrip thumbnails (without `cache_source`) in a background queue.
+- **Host source cache:** bounded 256 MB in-memory LRU (path+size+mtime) with 1 MB sequential reads; RAW decode/full upgrade/redecode/WB pick use LibRaw `open_buffer` from the cached bytes, RAW thumbnail opens LibRaw once for metadata+preview, raster thumbnail/decode reads the file once. No disk copy of remote originals. Smoke covers cached-source thumbnail parity and post-open thumbnail reuse.
+
+## Status (2026-12-19, Phase 2 GL worker + Phase 3 background full refine)
+
+- **Worker GL surface:** `features/develop/canvas/renderWorker.ts` owns the OffscreenCanvas WebGL2 context, texture/tile uploads, draws, output readback and PBO sampling; `renderWorkerClient.ts` bridges compact `DrawState`/tile requests and host tile fetches with zero-copy `ArrayBuffer` transfer. Boot waits one task so StrictMode cannot transfer the canvas twice; `bromoil.renderWorker='off'` and WebViews without OffscreenCanvas fall back to the main-thread `GLRenderer` on a fresh canvas.
+- **Host background refine:** `render.background: true` (sent by `renderTiles`) runs full passes at below-normal priority with half the transform pool and brief yields between engine nodes; output pixels match foreground renders within film-grain sampling noise (smoke checks mean diff and peak).
+- **Verification:** `npm run check` (194 passed, 1 skipped), `npm run test:e2e` (20 passed, including worker/fallback span check), host smoke quick passed with background tile render and parity check; `fullTiles` LRU now one screenful (`TILE_SLOTS`).
+
 ## Status (2026-12-16, Safelight completion and design review)
 
 - **Contrast and readability:** `--rule` `#2f3a44`, `--rule-strong`/`--control-border` `#5a6a77` (≥3:1 on card/field), hover fills use a stronger `--pill-hover` (`#2c3945`), and inset `--field` is darker than `--card`. `tokens.test.ts` locks these ratios.

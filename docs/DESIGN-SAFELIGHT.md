@@ -288,6 +288,10 @@ for ticks and a fader.
 - **Icons**: 18 px box, 1.75 px stroke, round caps and joins, colour inherits
   `currentColor`. 16 px only inline with 12.5 px text. Active marks (star,
   flag) are filled. Every icon-only control needs `aria-label` and a tooltip.
+- **Scrollbars**: thin and token-coloured (`--rule-strong`, hover `--dim`) on
+  every scroll region; the thumb is inset with a transparent border so it
+  reads as part of the rail rather than a system bar. Rail content keeps a
+  bottom padding so the last row can always clear the card edge.
 - **Focus**: `outline: 2px solid var(--focus-ring); outline-offset: 2px;` on
   every interactive element via `:focus-visible`. The ring is never removed
   without a replacement.
@@ -332,8 +336,9 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
 - Below it the three-column catalogue with 8 px gutters: left roots card
   (240 units, radius 14, 1 px `--rule`), centre thumbnail grid on `--ground`,
   right facts card (280 units, radius 14), and a 32 px status-bar card.
-- Thumbnail: radius 10, `--card`, 1 px `--rule` outline, image `contain`;
-  caption row 6 px below with a mono contact-sheet frame number (`--fs-caption`,
+- Thumbnail: radius 10, `--card`, 1 px `--rule` outline, image `contain`; a
+  decoded grid thumbnail fades in over `duration.fast`; caption row 6 px below
+  with a mono contact-sheet frame number (`--fs-caption`,
   `--dim`, amber when selected), name at 12.5 `--secondary-text` and marks at
   12.5. Hover brightens the outline and the name; selected gets a 2 px
   `--accent` outline and a small round "grease-pencil" tick on the frame
@@ -350,7 +355,10 @@ Floating cards on the ground plane: `.window` sits on `--ground`, padded
   right output-strip card (240 units), 8 px gutters. Format chips use capsules.
   When a batch finishes, the strip opens with a completion readout: written
   count over total in `--fs-readout-lg` mono amber, with a caption breaking out
-  skipped/failed outcomes.
+  skipped/failed outcomes. At the top of the strip an **Output** header names
+  the recipe and its `format · bit depth · colour space` line with the output
+  dimensions right-aligned, separated from the frame cells by a hairline, so a
+  single-frame batch still says what will be written.
 
 ### 6.4 Overlays
 
@@ -543,6 +551,25 @@ supported language, shorten the label — do not shrink the type.
 - **List rows** (film, paper, presets): min-height 34, radius 8, padding 0 8–10;
   hover `--pill-hover`; selected `--accent-soft` with a 2 px inset `--accent`
   bar at the left, text stays `--text` (not accent-coloured). Disabled rows 0.4.
+  The film and paper listboxes use one roving tab stop: Arrow keys, Home and
+  End move focus, Enter and Space select. Export recipe rows are native buttons.
+- **Settings clipboard groups**: inclusion checkboxes in two compact columns
+  (18 px box, 12.5 px label, 32 px row hit area), not switches — six switches
+  in a column outweighed the film and paper selection below. Checked state is
+  still `--accent` with `--on-accent` tick.
+- **History and the original**: history steps carry `unfiltered` when they
+  show the camera original. A fresh frame opens as a single `Open` step
+  (unfiltered); choosing a film — including the default stock that matches
+  the placeholder params — starts a render step and leaves the original view.
+  Undo to an unfiltered step sets the sidecar back to `unprocessed`, drops any
+  film/full pass in flight, and puts the camera original back on the canvas;
+  redo renders the chosen film again. A saved processed frame opens with
+  `Original` (unfiltered) under `Open`, so undo can always take the film look
+  off, and the scene-latitude reading clears whenever the `full` tier leaves.
+  The History panel header carries real Undo and Redo icon buttons (disabled
+  at the ends of the ledger, tooltip naming the destination step) plus an
+  actions menu holding Clear the history; clearing the ledger no longer wears
+  the undo arrow.
 - **Facts block**: label 12.5 `--dim` over value 14/500 or mono readout 15.
 
 ### 7.7 Filmstrip
@@ -581,7 +608,23 @@ supported language, shorten the label — do not shrink the type.
 
 - **Histogram**: plot background `--plot`, grid `--plot-grid`, channels per
   semantic tokens, 1 px axes in `--rule-strong`; container is a `--well` inset
-  with radius 10. Data never animates with the chrome.
+  with radius 10. On the canvas it floats in the top-right corner as a
+  `--scrim-floating` card (1 px `--rule`, `--radius-md`, `--shadow-menu`), with
+  the tier badge below as a matching capsule. Data never animates with the chrome.
+- **Canvas display**: the on-screen draw adds static half-step dither before
+  quantising to 8 bits so smooth skies and paper gradients do not band;
+  offscreen outputs (histogram, navigator, export proof) stay undithered.
+  Clipping warnings draw as a diagonal hatch blending `--danger` (highlights) or
+  `--hist-b` (shadows) over the picture instead of flat blocks, and the
+  post-readback canvas redraw keeps the warning enabled. The preview and
+  original textures upload level 0 with `LINEAR` and reuse same-size GPU
+  allocations through `texSubImage2D`; mipmap generation is deliberately not
+  on the interactive upload path (synchronous `generateMipmap` stalled slider
+  frames). The canvas context is opaque and requests the high-performance
+  adapter. Pixel readout uses a PBO + fence polled asynchronously instead of a
+  blocking `readPixels` on the UI thread.
+- **Latitude**: until the full frame can be measured, the latitude well shows a
+  bordered `--plot` caption (`latitudeEmpty`) rather than an empty chart frame.
 - **Navigator**: `--navigator-well` letterbox, view rectangle in
   `--selection-frame`; geometry follows canvas pixels, not `--ui-scale`.
 - **Latitude bar**: tokens per 2.3; labels 12.5 `--dim`.
@@ -620,6 +663,91 @@ supported language, shorten the label — do not shrink the type.
   `duration.pulse` linear, off otherwise. This is the only glow outside the
   slider fader.
 
+### 7.11 Render scheduling and frame budget
+
+- **Newest generation only**: a live/host render that has been superseded by
+  a newer edit is cached for a later revisit but never painted or uploaded;
+  intermediate film clicks no longer flash stale frames through the canvas.
+- **Progress coalescing**: engine node-boundary progress events are merged to
+  at most one store commit per 50 ms (`PROGRESS_INTERVAL_MS`), monotonic per
+  render, and the canvas progress card is its own small subscriber so progress
+  ticks never re-render the canvas surface.
+- **Interactive preview budget (Phase 1.5)**: live edits draw at a capped
+  interactive edge (`INTERACTIVE_MAX_EDGE = 1440`) through the rate controller;
+  the first frame over `PREVIEW_SLOW_MS` (34 ms) immediately chooses the level
+  whose pixel count targets `PREVIEW_TARGET_MS` (33 ms) instead of stepping
+  down after three frames (a 1 s preview collapses straight to the 55 % level),
+  and every landed live frame (drag, film click or settle) teaches the
+  controller. The settle refine after quiet renders at the full viewport edge
+  and clears the pending state; recovery up the levels still needs consecutive
+  fast frames.
+- **Full-refine yielding**: the original-resolution pass starts only after
+  `FULL_UI_QUIET_MS` (650 ms) without drag/click/wheel/scroll/key input, no
+  gesture in progress, no open menu/dialog or full-page overlay, the window
+  visible, and no export running. Any user input while a full pass is running
+  cancels it through the host progress id; it restarts after the quiet window.
+  The render operation ends before the filmstrip thumbnail refresh so user
+  activity during thumbnail encoding is not counted as a cancelled pass;
+  `full.cancelRequested` / `full.canceledByUi` / `full.cancelMissed` distinguish
+  a request from the host's actual `was_running` answer. `document.hidden` parks
+  the pending pass until visibility returns.
+- **Interactive hot path**: same-size preview uploads reuse GPU storage, mipmaps
+  are off the hot path, output/histogram readback waits for interaction and
+  render-progress quiet, tile notifications coalesce to one animation frame,
+  and pixel sampling is non-blocking PBO + fence.
+- **GL worker surface (Phase 2)**: with `workerRenderSupported()`, the canvas
+  transfers its control to an `OffscreenCanvas` owned by a module Worker
+  (`canvas/renderWorker.ts` + `renderProtocol.ts`/`renderWorkerClient.ts`).
+  WebGL2 context creation, preview/original texture uploads, native tile array
+  texture uploads, draws, `renderOutput` readback and PBO sampling all run off
+  the UI thread; the main thread only posts compact `DrawState` and receives
+  transferred output pixels. Tile fetches go host → transferable `ArrayBuffer`
+  → worker LRU (`TILE_SLOTS + 8` cells); output and sample results return via
+  promise. Boot is deferred one task so StrictMode's setup/cleanup cycle cannot
+  transfer a canvas twice; `bromoil.renderWorker = 'off'` in localStorage or a
+  WebView without `transferControlToOffscreen` uses the original main-thread
+  `GLRenderer` on a fresh canvas. The main-thread tile cache LRU is one
+  screenful (`TILE_SLOTS`, 64 MB) for the fallback. On the mock canvas the
+  main-thread `surface.image` upload is ~0.6 ms with no upload long task, and
+  histogram readback (`surface.output`) runs entirely in the worker.
+- **Background full refine (Phase 3)**: `Host.renderTiles` sends
+  `background: true`; the host scope lowers process priority (Windows
+  `BELOW_NORMAL`, POSIX nice 10), halves the output-transform worker pool and
+  yields 1 ms between engine nodes roughly every 16 ms so the window compositor
+  keeps GPU/CPU slices. The scope restores every previous value on exit and
+  non-background renders/exports keep full priority and threads; host smoke
+  checks background vs foreground preview pixels agree within film-grain
+  sampling noise (mean diff < 0.5, peak ≤ 8 8-bit steps).
+- **Remote/SMB share (files and panels)**: Tauri file commands (`list_images`,
+  `expand_paths`, `sidecar_load/save`, `sidecar_load_many`, `sidecar_remove`,
+  `thumb_cache_read/write`, `store_read/write`, `path_exists`, `ensure_dir`)
+  are async and run on blocking workers instead of the command/main thread.
+  `list_images` performs one metadata query per directory entry and returns an
+  exact `mtime_ns` stamp; thumbnail cache reads/writes and sidecar saves accept
+  that folder-listing stamp, so they never stat the remote photo. The sidecar
+  load path reads only the local keyed sidecar and skips legacy neighbour/rename
+  recovery for UNC paths and mapped network drives; folder geometry prefetch is
+  one local-only batch command. The frontend starts the selected frame's
+  original preview (`thumbnail` with `cache_source: true`) alongside `open`
+  (guarded against a superseded selection), and the host queues filmstrip
+  thumbnails behind interactive requests. The host keeps a bounded 256 MB
+  in-memory source LRU (path + size + mtime): the first open/preview reads the
+  file once in 1 MB sequential chunks and open/decode, full-size refine,
+  redecode, white-balance pick and frame previews decode from memory (LibRaw
+  `open_buffer`); RAW thumbnails use one LibRaw open for metadata + embedded
+  preview, raster thumbnail/decode read the file once, and no extra disk copy
+  is made.
+- **Instrumentation (Phase 0)**: `shared/perfTrace.ts` keeps a small event
+  ring, per-name span aggregates (`gl.upload`, `gl.tiles`, `gl.output`,
+  `canvas.draw`, `canvas.output`, `paint.delay`, `render.live`, `render.full`,
+  `render.*.stale`, `ipc.unpack`, `ipc.roundtrip`, `main.longtask`), frame-gap
+  health and `PerformanceObserver('longtask')` data. It is exposed as
+  `window.__spk.perf` (`snapshot` / `reset` / `summary`) and a compact,
+  path-free summary is appended to the copied diagnostics report as `trace=`
+  together with a short `trail[...]` of recent notable events (long tasks,
+  render start/end, stale drops, IPC, uploads, canvas output) and JS heap size
+  where the WebView exposes `performance.memory`.
+
 ## 8. Motion
 
 The tokens in `desktop/src/motion/tokens.ts` and `motion.css` are unchanged and
@@ -645,6 +773,8 @@ a literal duration.
 | Hold-to-confirm | `duration.hold` 800 ms, linear | fill progress |
 | Spinner / pulse / working lamp | `duration.spin` / `duration.pulse`, linear | rotation / opacity |
 | Staggered list entrance | `stagger.item` .035 s capped at .3 s | transform + opacity only |
+| History / preset row add or remove | `itemIn` / `itemOut` via `LayoutItem` | 4 px lift + fade in, fade out; siblings reposition, never resize |
+| Press feedback (every clickable control, marks, chips, grid cells, filmstrip cells, clipboard toggles) | `duration.instant` | scale to 0.98 only while `:active`; never on hover |
 
 Rules:
 
